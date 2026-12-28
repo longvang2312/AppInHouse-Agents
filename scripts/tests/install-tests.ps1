@@ -71,6 +71,7 @@ try {
     Write-Text $app 'README.md' 'my app'
     Write-Text $app 'CLAUDE.md' 'my own rules'
     Write-Text $app 'PROGRESS.md' 'my progress'
+    Write-Text $app '01_Input/spec.md' 'my spec'
     Write-Text $app '.gitignore' "node_modules/`r`n.claude/skills/"
     Save-Commit $app
 
@@ -80,6 +81,7 @@ try {
     Invoke-Script $template 'install-harness.ps1' @('-Target', $app)
     Assert 'install succeeds and records the version' ($script:code -eq 0 -and (Read-Text $app '.harness-lock').StartsWith("version 2.5.0`n"))
     Assert 'existing project files are untouched' ((Read-Text $app 'README.md') -eq 'my app' -and (Read-Text $app 'CLAUDE.md') -eq 'my own rules' -and (Read-Text $app 'PROGRESS.md') -eq 'my progress')
+    Assert 'an existing 01_Input/ is left alone' (@(Get-ChildItem (Join-Path $app '01_Input') -Force).Count -eq 1 -and (Test-File $template '01_Input/README.md'))
     Assert 'a file both sides have is offered as .harness-new' ((Read-Text $app 'CLAUDE.md.harness-new') -eq (Read-Text $template 'CLAUDE.md'))
     Assert 'template-only files are not copied' (-not (Test-File $app 'scripts/install-harness.ps1') -and -not (Test-File $app 'scripts/tests/install-tests.ps1') -and -not (Test-File $app 'INSTALL.md'))
     $ignore = Read-Text $app '.gitignore'

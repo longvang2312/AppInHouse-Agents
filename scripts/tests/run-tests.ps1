@@ -158,33 +158,21 @@ try {
     Write-RepoFile $handoff $text.Replace('review_verdict: CHANGES_REQUESTED', 'review_verdict: BLOCKED_RESCOPE')
     Assert-Run 'third failed round with BLOCKED_RESCOPE passes' 0 '' $validator
 
-    # --- 01_Input/ is add-only, including its manifest ---
-    $manifest = '01_Input/.input-manifest.sha256'
+    # --- 01_Input/ belongs to the user: any change is fine, also after review ---
     Start-Case
-    Write-RepoFile '01_Input/spec-a.md' 'a'
-    Assert-Run 'first manifest is created' 0 'Updated' 'preflight.ps1' @('-LockInputHashes')
-    Assert-Run 'new spec and first manifest pass' 0 'Preflight PASSED\.' 'preflight.ps1'
-    $null = Invoke-GitQuiet add -A
-    Write-RepoFile '01_Input/spec-b.md' 'b'
-    Assert-Run 'manifest is extended before its first commit' 0 'Updated' 'preflight.ps1' @('-LockInputHashes')
-    Assert-Run 'staged, then extended first manifest passes' 0 'Preflight PASSED\.' 'preflight.ps1'
-    $sha = Save-Commit 'specs'
-    Write-RepoFile '01_Input/spec-c.md' 'c'
-    Assert-Run 'committed manifest is extended' 0 'Updated' 'preflight.ps1' @('-LockInputHashes')
-    $sinceSpecs = @('-BaseRef', $sha, '-CheckGitDiff')
-    Assert-Run 'appended manifest passes preflight' 0 'Preflight PASSED\.' 'preflight.ps1'
-    Assert-Run 'appended manifest passes the validator' 0 '' $validator $sinceSpecs
-    $lines = @([System.IO.File]::ReadAllLines((Join-Path $work $manifest)))
-    Write-RepoFile $manifest (($lines[1..($lines.Count - 1)] -join "`n") + "`n")
-    Assert-Run 'removed manifest line fails preflight' 1 'existing entry was modified or removed' 'preflight.ps1'
-    Assert-Run 'removed manifest line fails the validator' 1 'existing entry was modified or removed' $validator $sinceSpecs
-    $null = Invoke-GitQuiet reset -q --hard
-    Write-RepoFile '01_Input/spec-a.md' 'changed'
-    Assert-Run 'edited spec fails preflight' 1 'ADD-ONLY' 'preflight.ps1'
-    Assert-Run 'edited spec fails the validator' 1 'READ-ONLY violation' $validator $sinceSpecs
-    Remove-Item (Join-Path $work '01_Input/spec-a.md')
-    Assert-Run 'deleted spec fails preflight' 1 'ADD-ONLY' 'preflight.ps1'
-    Assert-Run 'deleted spec fails the validator' 1 'READ-ONLY violation' $validator $sinceSpecs
+    Write-RepoFile '01_Input/spec-a.md' 'a'; Write-RepoFile '01_Input/spec-b.md' 'b'; Write-RepoFile 'src/core/a.txt' 'some code'; $sha = Save-Commit 'code + specs'
+    Write-Handoff -Status APPROVED -Commit $sha; $null = Save-Commit 'approve'
+    $null = Invoke-GitQuiet branch -f with-specs
+    Write-RepoFile '01_Input/spec-a.md' 'edited'; Write-RepoFile '01_Input/sub/new.md' 'n'
+    Remove-Item (Join-Path $work '01_Input/spec-b.md'), (Join-Path $work '01_Input/README.md')
+    Assert-Run 'uncommitted 01_Input/ changes pass preflight' 0 'Preflight PASSED\.' 'preflight.ps1'
+    $null = Save-Commit 'user changes specs'
+    Assert-Run '01_Input/ changes after review keep the approval valid' 0 '' $validator $ciArgs
+    $null = Invoke-GitQuiet checkout -q -B feat/input-only with-specs
+    Write-RepoFile '01_Input/spec-a.md' 'edited'; Remove-Item (Join-Path $work '01_Input/spec-b.md'); $null = Save-Commit 'specs only'
+    Assert-Run 'PR with only 01_Input/ changes needs no handoff' 0 '' $validator @('-BaseRef', 'with-specs', '-CheckGitDiff', '-CheckCommit', '-RequireApproved')
+    $null = Invoke-GitQuiet mv src/core/a.txt 01_Input/a.txt; $null = Save-Commit 'move code'
+    Assert-Run 'moving code into 01_Input/ still needs a handoff' 1 'without any added or modified handoff' $validator @('-BaseRef', 'with-specs', '-CheckGitDiff', '-CheckCommit', '-RequireApproved')
 
     # --- Repository without any commit ---
     Start-Case

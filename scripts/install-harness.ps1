@@ -122,6 +122,7 @@ $unchanged = 0
 $newLock = New-Object System.Collections.Generic.List[string]
 $newLock.Add("version $version")
 $managed = @{}
+$hasInputFolder = Test-Path (Join-Path $Target '01_Input')
 
 foreach ($rel in @(Invoke-GitQuiet -C $source -c core.quotepath=off ls-files)) {
     if (@($excludePatterns | Where-Object { $rel -cmatch $_ }).Count -gt 0) { continue }
@@ -129,7 +130,9 @@ foreach ($rel in @(Invoke-GitQuiet -C $source -c core.quotepath=off ls-files)) {
 
     if ($rel -cmatch $seedPattern) {
         $newLock.Add("seed $rel")
-        if (-not (Test-Path $dest) -and -not $lockedSeeds.ContainsKey($rel)) {
+        # An existing 01_Input/ is the user's: add nothing to it
+        $skip = $hasInputFolder -and $rel -clike '01_Input/*'
+        if (-not (Test-Path $dest) -and -not $lockedSeeds.ContainsKey($rel) -and -not $skip) {
             Write-TargetFile $rel (Read-Normalized (Join-Path $source $rel))
             $added += $rel
         }

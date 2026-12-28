@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   harness-gate:
-    name: Enforced Harness & Add-Only Input Guard
+    name: Enforced Harness
     runs-on: ubuntu-latest
     steps:
       - name: Checkout exact PR head SHA (no merge commit)
@@ -17,52 +17,6 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
-
-      - name: Verify base ref exists & 01_Input/ add-only immutability
-        shell: pwsh
-        run: |
-          $baseRef = "origin/${{ github.base_ref }}"
-          & git rev-parse --verify $baseRef 2>$null
-          if ($LASTEXITCODE -ne 0) {
-            Write-Host "::error::Base ref '$baseRef' does not exist in Git."
-            exit 1
-          }
-
-          $diffLines = @(& git diff --name-status -M "$baseRef...HEAD" -- 01_Input/)
-          $violations = @()
-          foreach ($dl in $diffLines) {
-            if ([string]::IsNullOrWhiteSpace($dl)) { continue }
-            $cols = $dl -split "`t"
-            $st = $cols[0].Trim().Substring(0, 1)
-            if ($cols.Count -ge 3 -and ($st -eq 'R' -or $st -eq 'C')) {
-              $violations += "$($cols[1]) -> $($cols[2]) (status=$st)"
-            } elseif ($cols.Count -ge 2) {
-              $p = $cols[1].Trim().Replace('\', '/')
-              if ($p -ieq '01_Input/.input-manifest.sha256') {
-                if ($st -eq 'D') {
-                  $violations += "01_Input/.input-manifest.sha256 deleted"
-                } elseif ($st -eq 'M') {
-                  $oldLines = @(& git show "${baseRef}:01_Input/.input-manifest.sha256" 2>$null)
-                  $newLines = @(Get-Content -Path '01_Input/.input-manifest.sha256' -Encoding UTF8 | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
-                  foreach ($ol in $oldLines) {
-                    $t = $ol.Trim()
-                    if ($t -ne '' -and ($newLines -notcontains $t)) {
-                      $violations += "01_Input/.input-manifest.sha256 modified/removed existing entry: $t"
-                    }
-                  }
-                }
-              } elseif ($st -ne 'A') {
-                $violations += "$p (status=$st)"
-              }
-            }
-          }
-
-          if ($violations.Count -gt 0) {
-            Write-Host "::error::01_Input/ is ADD-ONLY for users (existing files cannot be modified, deleted, or renamed):"
-            $violations | ForEach-Object { Write-Host "  - $_" }
-            exit 1
-          }
-          Write-Host "01_Input/ add-only immutability verified against $baseRef."
 
       - name: Verify Committed Adapters & Zero Drift (.github/skills/)
         shell: pwsh
@@ -85,6 +39,11 @@ jobs:
         shell: pwsh
         run: |
           ./scripts/tests/run-tests.ps1
+
+      - name: Test 01_Input/ Agent Guard
+        shell: pwsh
+        run: |
+          ./scripts/tests/input-guard-tests.ps1
 
       - name: Test Harness Installer (template repository only)
         if: ${{ hashFiles('scripts/install-harness.ps1') != '' }}

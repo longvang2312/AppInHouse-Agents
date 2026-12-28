@@ -23,7 +23,7 @@ AppInHouse-Agents/
 │   ├── workflows/              # End-to-end execution workflow
 │   └── local.config.example.json # Example for external/temporary skill folders (gitignored)
 │
-├── 01_Input/                   # [READ-ONLY] Original user/PO source docs (4-layer protected + SHA-256)
+├── 01_Input/                   # [USER-OWNED] Source docs: users edit freely, agents only read
 ├── 02_Process/                 # [WAVE PLANNING] plans/ & audits/
 ├── 03_Output/                  # [HUMAN-FACING DELIVERABLES] guides/ & reports/
 │
@@ -39,7 +39,7 @@ AppInHouse-Agents/
 │   ├── VERSION                 # Harness version
 │   ├── install-harness.ps1     # Installs or updates the harness in another repository (template repo only)
 │   ├── init.ps1                # One-command workspace bootstrap (sync + verify + preflight)
-│   ├── preflight.ps1           # 01_Input guard + SHA-256 hash check + Git status + Handoff + Build/Test
+│   ├── preflight.ps1           # Git status + Handoff + Build/Test
 │   ├── validate-handoff.ps1    # Enforces YAML schema, review_history, commit binding & full Git diff whitelist
 │   ├── handoff-status.ps1      # Scans YAML frontmatter for status, AC progress, stale commit & alerts
 │   ├── sync-adapters.ps1       # Validates SKILL.md & syncs (-Sync / -Check; .github/skills/ committed for CI)

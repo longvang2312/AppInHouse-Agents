@@ -94,11 +94,11 @@ foreach ($f in $files) {
             if ($LASTEXITCODE -ne 0) {
                 $isStale = $true
             } else {
-                $postDiff = @(Invoke-GitQuiet -C $repoRoot diff --name-only $verCommit) + @(Invoke-GitQuiet -C $repoRoot ls-files --others --exclude-standard)
+                $postDiff = @(Invoke-GitQuiet -C $repoRoot diff --name-only --no-renames $verCommit) + @(Invoke-GitQuiet -C $repoRoot ls-files --others --exclude-standard)
                 foreach ($pf in $postDiff) {
                     $normPf = $pf.Trim().Trim('"').Replace('\', '/')
                     if ([string]::IsNullOrWhiteSpace($normPf)) { continue }
-                    if ($normPf -ine $relPath -and $normPf -ine 'PROGRESS.md') {
+                    if ($normPf -ine $relPath -and $normPf -ine 'PROGRESS.md' -and $normPf -inotmatch '^01_Input/') {
                         $isStale = $true
                         break
                     }

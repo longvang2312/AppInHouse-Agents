@@ -49,7 +49,7 @@ Before creating a task, classify it by **risk** (not just file count):
 ## 3. Day-to-Day Prompt Playbook
 
 ### Step A — Plan a Wave (Standard Lane)
-1. Drop your raw requirements/specs into `01_Input/` *(read-only forever)*.
+1. Drop your raw requirements/specs into `01_Input/` *(your folder: edit it whenever you like; agents only read it)*.
 2. Prompt `@arch`:
    > `@arch Read PROGRESS.md and 01_Input/<spec>.md. Inspect the live codebase, create a Wave plan at 02_Process/plans/PLAN-wave1.md (plus an ADR in docs/architecture/ if needed), and create the first Task Handoff (TASK-001) in docs/handoffs/<module>/ using TASK-TEMPLATE.md.`
 
@@ -123,8 +123,8 @@ Keep personal or shared company skills in a separate local folder (e.g., `D:\Sha
 | :--- | :--- | :--- |
 | `scripts/init.ps1` | One-command bootstrap: syncs adapters, verifies adapters, and runs preflight | `-ExtraSkillDirs` |
 | `scripts/handoff-status.ps1` | Dashboard of all tasks, lanes, AC progress, stale verification, and `review_round/3` alerts | `-Module <name>`, `-Json` |
-| `scripts/validate-handoff.ps1` | Enforces YAML schema, `implementer != reviewer`, Fast Lane (≤3 files & risk), State Machine, Circuit Breaker, ancestor commit-binding, `01_Input/` add-only, and PR-scoped Whitelist | `-Path <file>`, `-BaseRef <ref>`, `-CheckGitDiff`, `-CheckCommit`, `-RequireApproved` (CI) |
-| `scripts/preflight.ps1` | Checks `01_Input/` add-only immutability + SHA-256 manifest, Git status, Handoff validity, Build, and Tests | `-Test`, `-RequireCleanWorkingTree`, `-LockInputHashes`, `-BaseRef <ref>` |
+| `scripts/validate-handoff.ps1` | Enforces YAML schema, `implementer != reviewer`, Fast Lane (≤3 files & risk), State Machine, Circuit Breaker, ancestor commit-binding, and PR-scoped Whitelist | `-Path <file>`, `-BaseRef <ref>`, `-CheckGitDiff`, `-CheckCommit`, `-RequireApproved` (CI) |
+| `scripts/preflight.ps1` | Checks Git status, Handoff validity, Build, and Tests | `-Test`, `-RequireCleanWorkingTree`, `-BaseRef <ref>` |
 | `scripts/sync-adapters.ps1` | Validates `SKILL.md` frontmatter and syncs `.agent/skills/` (+ external dirs to local mirrors only) | `-Sync`, `-Check`, `-ExtraSkillDirs`, `-Targets` |
 | `scripts/tests/run-tests.ps1` | Regression tests for the gates above, run in a temporary Git repo (also in CI) | — |
 | `scripts/verify-adapters.ps1` | Smoke-tests adapter entrypoints, Claude hooks JSON, rules, prompts, and skill sync | `-CiOnly`, `-ExtraSkillDirs` |
@@ -141,7 +141,7 @@ Before considering a project's Harness setup production-ready, verify:
 - [ ] `scripts/tests/run-tests.ps1` passes, and branch protection on the main branch requires the `ci-pr.yml` check.
 - [ ] `implementer != review_history[].reviewer` is enforced (declarative Maker–Checker guard).
 - [ ] `lane: FAST` fails when diff has > 3 non-handoff/non-PROGRESS files or touches DB/Auth/Security/CI paths.
-- [ ] `01_Input/` allows users to add new specs (and append-only `.input-manifest.sha256`), while blocking modification/deletion/rename across `preflight.ps1`, `validate-handoff.ps1`, and CI (`ci-pr.yml`); local Claude hook (`protect-input-guard.ps1`) acts as an assistant guardrail.
+- [ ] Users can change `01_Input/` freely; in Claude Code, `protect-input-guard.ps1` blocks agent writes to it (`scripts/tests/input-guard-tests.ps1` passes).
 - [ ] Outside Template Mode, missing `buildCommand`/`testCommand` or PRs without handoffs fail strictly.
 - [ ] All PowerShell scripts execute cleanly on Windows PowerShell 5.1 and `pwsh` 7+.
 
@@ -166,6 +166,7 @@ The target must be a Git repository without uncommitted changes. The script neve
 | Harness file, changed on both sides (or already present at first install) | Kept; the new version is written to `<file>.harness-new`. Merge it, then delete the `.harness-new` file |
 | Harness file, deleted by the project | Stays deleted. Note that `verify-adapters.ps1` (run by `init.ps1` and CI) expects all shipped IDE adapters to exist |
 | Project file: `PROGRESS.md`, `harness.config.json`, `.agent/knowledge/`, `06-lessons-learned.md`, `01_Input/`, `02_Process/`, `03_Output/`, `docs/runbooks/` | Created once, never updated |
+| Existing `01_Input/` | Never touched, not even to add a `README.md` |
 | `.gitignore` | Missing harness entries are appended |
 | `README.md` | Never touched |
 

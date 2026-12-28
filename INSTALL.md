@@ -95,10 +95,10 @@ Push nhánh, mở PR vào nhánh chính và merge khi CI xanh.
 
 ## Bước 7: Bật kiểm soát đầy đủ
 
-1. Trên GitHub, bật branch protection cho nhánh chính và bắt buộc check `Enforced Harness & Add-Only Input Guard`. Nếu không bật, PR có CI đỏ vẫn merge được.
+1. Trên GitHub, bật branch protection cho nhánh chính và bắt buộc check `Enforced Harness`. Nếu không bật, PR có CI đỏ vẫn merge được.
 2. Trong task đầu tiên, thay `<Project Name>` bằng tên thật. Task này phải dùng `TASK-TEMPLATE.md` và có `.agent/knowledge/**` trong whitelist. Sau đó, mọi PR có thay đổi code đều cần handoff đã `APPROVED`.
 
-Để bắt đầu, đặt tài liệu yêu cầu vào `01_Input/` rồi gọi `@arch` trong IDE của bạn. Quy trình hằng ngày nằm trong `docs/USAGE_GUIDE.md`.
+Để bắt đầu, đặt tài liệu yêu cầu vào `01_Input/`. Đây là thư mục của bạn: thêm, sửa, xóa lúc nào cũng được, còn agent chỉ được đọc. Sau đó gọi `@arch` trong IDE của bạn. Quy trình hằng ngày nằm trong `docs/USAGE_GUIDE.md`.
 
 ## Thành viên khác clone dự án về
 

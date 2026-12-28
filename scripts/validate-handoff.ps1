@@ -3,7 +3,7 @@
     Validates Handoff YAML frontmatter schema, Risk-Based Fast Lane eligibility,
     State Machine transition guards, Maker-Checker self-declared implementer vs reviewer,
     review_history & 3-round Circuit Breaker, ancestor-aware commit-bound verification,
-    01_Input/ add-only immutability, and PR-scoped Git Diff Whitelist compliance.
+    and PR-scoped Git Diff Whitelist compliance.
     Compatible with Windows PowerShell 5.1 and PowerShell 7+ (pwsh).
 
 .EXAMPLE
@@ -268,7 +268,7 @@ function Test-CommitBinding {
     $prevEap = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {
-        $diffFiles = @(& git -C $Root diff --name-only $RecordedSha 2>$null)
+        $diffFiles = @(& git -C $Root diff --name-only --no-renames $RecordedSha 2>$null)
         $untracked = @(& git -C $Root ls-files --others --exclude-standard 2>$null)
     } finally {
         $ErrorActionPreference = $prevEap
@@ -282,7 +282,7 @@ function Test-CommitBinding {
 
     $disallowed = New-Object System.Collections.Generic.List[string]
     foreach ($p in $postChanged) {
-        if ($p -ieq $HandoffRelPath -or $p -ieq 'PROGRESS.md') {
+        if ($p -ieq $HandoffRelPath -or $p -ieq 'PROGRESS.md' -or $p -imatch '^01_Input/') {
             continue
         }
         $disallowed.Add($p)
@@ -539,29 +539,19 @@ foreach ($ph in $parsedHandoffs) {
     }
 }
 
-# 2. Diff-scoped checks: 01_Input/ add-only guard, Commit-Binding, Whitelist & Fast Lane diff checks
+# 2. Diff-scoped checks: Commit-Binding, Whitelist & Fast Lane diff checks
 if ($hasGit -and ($CheckGitDiff -or $CheckCommit) -and $globalErrors.Count -eq 0) {
-    # 2a. 01_Input/ add-only immutability check (allows adding new files; blocks modify/delete/rename of existing files)
+    # 2a. 01_Input/ belongs to the user and may change freely: leave it out of all checks below.
+    # For a file moved into or out of it, the path outside 01_Input/ is still checked.
     $nonInputChanges = New-Object System.Collections.Generic.List[object]
     foreach ($ce in $changedEntries) {
-        $isOldInput = (-not [string]::IsNullOrWhiteSpace($ce.OldPath)) -and ($ce.OldPath -imatch '^01_Input/')
-        $isNewInput = ($ce.Path -imatch '^01_Input/')
-
-        if ($isOldInput -or $isNewInput) {
-            if ($ce.Path -ieq '01_Input/.input-manifest.sha256' -and (-not $isOldInput)) {
-                if ($ce.Status -eq 'D' -or $ce.Status -eq 'R') {
-                    $globalErrors.Add("01_Input/.input-manifest.sha256 cannot be deleted or renamed.")
-                } elseif ($ce.Status -eq 'M') {
-                    $mErr = Test-ManifestAppendOnly -Root $repoRoot -CompareRef $compareRef
-                    if ($mErr) { $globalErrors.Add($mErr) }
-                }
-            } elseif ($ce.Status -eq 'A' -and (-not $isOldInput)) {
-                # Adding a new spec file to 01_Input/ is allowed for users
-            } else {
-                $targetDesc = if ($isOldInput -and $ce.OldPath -ne $ce.Path) { "$($ce.OldPath) -> $($ce.Path)" } else { $ce.Path }
-                $globalErrors.Add("01_Input/ READ-ONLY violation: existing file '$targetDesc' cannot be modified, deleted, or renamed (status=$($ce.Status)).")
-            }
-        } else {
+        $newInInput = $ce.Path -imatch '^01_Input/'
+        $oldInInput = $ce.OldPath -imatch '^01_Input/'
+        if ($newInInput -and $ce.OldPath -and -not $oldInInput) {
+            $nonInputChanges.Add([pscustomobject]@{ Status = 'D'; Path = $ce.OldPath; OldPath = '' })
+        } elseif ($oldInInput -and -not $newInInput) {
+            $nonInputChanges.Add([pscustomobject]@{ Status = 'A'; Path = $ce.Path; OldPath = '' })
+        } elseif (-not $newInInput) {
             $nonInputChanges.Add($ce)
         }
     }

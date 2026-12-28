@@ -1,0 +1,30 @@
+<#
+.SYNOPSIS
+    UserPromptSubmit Hook: reminds the agent to ask before editing, and records the state of the working
+    folder so that stop-handoff-check.ps1 knows what changed during this turn. Never blocks a message.
+    Compatible with Windows PowerShell 5.1 and PowerShell 7+ (pwsh).
+#>
+$ErrorActionPreference = 'SilentlyContinue'
+$repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+
+$payload = $null
+try { $payload = [Console]::In.ReadToEnd() | ConvertFrom-Json } catch { }
+[Console]::Out.WriteLine([System.IO.File]::ReadAllText((Join-Path $repoRoot '.agent/workflows/intake-reminder.txt')))
+
+try {
+    . (Join-Path $repoRoot 'scripts/lib/harness-common.ps1')
+    . (Join-Path $repoRoot 'scripts/lib/turn-state.ps1')
+    $statePath = Get-TurnStatePath -Root $repoRoot -SessionId ([string]$payload.session_id)
+    $tree = Get-WorkTreeId -Root $repoRoot
+    if ($statePath -and $tree) {
+        $dir = Split-Path -Parent $statePath
+        $null = New-Item -ItemType Directory -Force -Path $dir
+        Get-ChildItem -Path $dir -Filter '*.json' | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-7) } | Remove-Item -Force
+        $started = [int64]([DateTime]::UtcNow - [DateTime]'1970-01-01').TotalSeconds
+        [System.IO.File]::WriteAllText($statePath, (@{ tree = $tree; started = $started; blocks = 0; nudged = $false } | ConvertTo-Json))
+    } elseif ($statePath) {
+        Remove-Item -Path $statePath -Force
+    }
+} catch { }
+exit 0

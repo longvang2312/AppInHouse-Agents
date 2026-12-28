@@ -255,6 +255,66 @@ try {
     Assert-Run 'sync removes a generated skill that left the source' 0 "\[REMOVE\] 'shared'" $sync @('-Sync')
     Assert-That 'only the generated skill is removed' (-not (Test-Path "$claude/shared") -and (Test-Path "$claude/later/SKILL.md") -and (Test-Path "$claude/brand/SKILL.md"))
 
+    # --- Stop hook: a turn that changed code cannot end without the task flow ---
+    $sid = 'test-session'
+    $transcript = Join-Path $work '.git/transcript.jsonl'
+    function Invoke-Hook {
+        param([string]$Name)
+        $json = @{ session_id = $sid; transcript_path = $transcript } | ConvertTo-Json -Compress
+        $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+        $script:hookOutput = ($json | & $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $work "scripts/hooks/$Name") 2>&1 | Out-String)
+        $script:hookCode = $LASTEXITCODE
+        $ErrorActionPreference = $prev
+    }
+    function Assert-Stop {
+        param([string]$Name, [int]$Exit, [string]$Match = '')
+        Invoke-Hook 'stop-handoff-check.ps1'
+        $ok = ($script:hookCode -eq $Exit -and ((-not $Match) -or ($script:hookOutput -replace '\s+', ' ') -match $Match))
+        Assert-That $Name $ok
+        if (-not $ok) { Write-Host "exit=$($script:hookCode)`n$($script:hookOutput)" }
+    }
+    [System.IO.File]::WriteAllText($transcript, "{}`n")
+
+    Start-Case
+    Write-RepoFile 'src/core/user.txt' 'edited by the user before the message'
+    Invoke-Hook 'request-intake.ps1'
+    Assert-That 'the intake hook prints the reminder' ($script:hookCode -eq 0 -and $script:hookOutput -match 'STOP before you edit')
+    Assert-Stop 'stop: a question with unfinished user edits is not blocked' 0
+    Write-RepoFile '02_Process/plans/PLAN-x.md' 'plan'
+    Assert-Stop 'stop: planning files need no handoff' 0
+    $staged = (Invoke-GitQuiet diff --cached --name-only)
+    Assert-That 'stop: the user''s index is not touched' (-not $staged)
+    Write-RepoFile 'src/core/a.txt' 'a'
+    Assert-Stop 'stop: code without a handoff is blocked' 2 'without any added or modified handoff'
+    Assert-Stop 'stop: blocked again' 2
+    Assert-Stop 'stop: blocked a third time' 2
+    Assert-Stop 'stop: then lets go and tells the user' 0 'systemMessage'
+
+    Start-Case
+    $null = Invoke-GitQuiet checkout -q main
+    Invoke-Hook 'request-intake.ps1'
+    Write-Handoff; Write-RepoFile 'src/core/a.txt' 'a'
+    Assert-Stop 'stop: editing on the main branch is blocked' 2 'Create a task branch'
+
+    Start-Case
+    Invoke-Hook 'request-intake.ps1'
+    Write-Handoff; Write-RepoFile 'src/core/a.txt' 'a'
+    Assert-Stop 'stop: an unfinished task is sent back once' 2 'still IN_PROGRESS'
+    Assert-Stop 'stop: then the agent may stop to ask the user' 0
+    $sha = Save-Commit 'code'
+    Write-Handoff -Status REVIEW_PASSED -Commit $sha; $null = Save-Commit 'review'
+    Assert-Stop 'stop: a self-written review is blocked, also when committed' 2 'reviewed your own code'
+    [System.IO.File]::WriteAllText($transcript, '{"type":"tool_use","name":"Agent","input":{}}' + "`n")
+    Assert-Stop 'stop: a finished task with a subagent review passes' 0
+
+    Invoke-Hook 'request-intake.ps1'
+    $null = Invoke-GitQuiet checkout -q main
+    Assert-Stop 'stop: switching branches is not an edit' 0
+    Start-Case
+    Write-RepoFile '.agent/knowledge/01-project-overview.md' '<Project Name>'; $null = Save-Commit 'template mode'
+    Invoke-Hook 'request-intake.ps1'; Write-RepoFile 'src/core/a.txt' 'a'
+    Assert-Stop 'stop: Template Mode is not blocked' 0
+
     # --- Repository without any commit ---
     Start-Case
     $null = Invoke-GitQuiet checkout -q --orphan unborn

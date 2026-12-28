@@ -12,6 +12,10 @@ function Test-TemplateMode {
     return ($raw -match '<Project Name>')
 }
 
+# Planning and reporting artifacts: a diff containing only these needs no task handoff.
+# Handoff templates are part of the harness, not planning artifacts.
+$HarnessPlanningRegex = '^(PROGRESS\.md$|docs/handoffs/(?!.*TEMPLATE\.md$)|docs/architecture/|02_Process/|03_Output/)'
+
 # Reads harness.config.json. A missing file yields defaults; invalid JSON or an invalid pattern throws.
 function Get-HarnessConfig {
     param([string]$Root)

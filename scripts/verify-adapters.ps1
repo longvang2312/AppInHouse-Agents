@@ -55,6 +55,11 @@ if (-not (Test-Path $claudeSettingsPath)) {
                 foreach ($sub in $h.hooks) { if ($sub.command) { $hookCommands += $sub.command } }
             }
         }
+        if ($cfg.hooks.UserPromptSubmit) {
+            foreach ($h in $cfg.hooks.UserPromptSubmit) {
+                foreach ($sub in $h.hooks) { if ($sub.command) { $hookCommands += $sub.command } }
+            }
+        }
         if ($cfg.hooks.Stop) {
             foreach ($h in $cfg.hooks.Stop) {
                 foreach ($sub in $h.hooks) { if ($sub.command) { $hookCommands += $sub.command } }

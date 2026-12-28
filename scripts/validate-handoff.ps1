@@ -359,9 +359,7 @@ $validPreflight = @('NOT_RUN', 'PASSED', 'FAILED')
 # Built-in patterns also cover the harness itself; harness.config.json can only add patterns, never remove these
 $highRiskRegex  = '(migration|schema|auth|security|secret|\.github/workflows|^scripts/|^\.agent/|^\.claude/|^\.cursor/|^\.github/(skills|instructions|prompts)/|^\.github/copilot-instructions\.md$|^(AGENTS|CLAUDE|GEMINI)\.md$|^\.windsurfrules$|^harness\.config\.json$|^\.harness-lock$|^docs/handoffs/.*TEMPLATE\.md$)'
 foreach ($pattern in $config.extraHighRiskPatterns) { $highRiskRegex += "|($pattern)" }
-# Planning and reporting artifacts: a diff containing only these needs no task handoff.
-# Handoff templates are part of the harness, not planning artifacts.
-$planningRegex  = '^(PROGRESS\.md$|docs/handoffs/(?!.*TEMPLATE\.md$)|docs/architecture/|02_Process/|03_Output/)'
+$planningRegex  = $HarnessPlanningRegex
 
 # Parse all handoffs first
 $parsedHandoffs = New-Object System.Collections.Generic.List[object]

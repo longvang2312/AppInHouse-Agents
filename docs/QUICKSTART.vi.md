@@ -63,7 +63,7 @@ Muốn đổi ý lúc tóm tắt thì cứ nói, AI sẽ tóm tắt lại. Muố
 
 Hỏi chen ngang lúc AI đang làm task cũng được: AI trả lời rồi làm tiếp. Bản tóm tắt luôn ghi tên dự án, nên hãy nhìn dòng đó trước khi nói "ok".
 
-Đây là quy tắc AI phải theo, không phải khóa tuyệt đối. Muốn chắc hơn, mở phiên ở chế độ chỉ lập kế hoạch (Plan mode trong Claude Code), khi đó AI chỉ được đọc cho tới khi bạn duyệt.
+Đây là quy tắc AI phải theo, không phải khóa tuyệt đối. Riêng Claude Code có thêm một chốt: nếu AI đã sửa code mà thiếu nhánh riêng, thiếu handoff hoặc tự chấm bài mình, nó bị giữ lại để làm tiếp, tối đa 3 lần rồi báo cho bạn phần còn thiếu. Muốn chắc hơn, mở phiên ở chế độ chỉ lập kế hoạch (Plan mode trong Claude Code), khi đó AI chỉ được đọc cho tới khi bạn duyệt.
 
 Phần dưới là cách tự điều khiển từng bước.
 

@@ -1,0 +1,158 @@
+# Hướng dẫn nhanh: code một dự án với AI agent
+
+Dành cho người làm việc hằng ngày trong một dự án **đã cài** harness này. Nếu dự án chưa cài, xem [hướng dẫn cài đặt](https://github.com/longvang2312/AppInHouse-Agents/blob/main/INSTALL.md) trước.
+
+Bạn ra yêu cầu và quyết định. Agent lập kế hoạch, viết code và review. Mỗi việc cần làm là một **task**, được ghi trong một file **handoff** ở `docs/handoffs/`: mục tiêu, các file được phép sửa (whitelist), tiêu chí hoàn thành và kết quả review.
+
+## Bắt đầu một phiên làm việc
+
+Mở thư mục dự án trong IDE (không phải thư mục template) và gõ vào khung chat:
+
+> Đọc AGENTS.md và PROGRESS.md, cho tôi biết đang làm tới đâu.
+
+Muốn tự xem trạng thái các task:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\handoff-status.ps1
+```
+
+## Làm một tính năng: 5 bước
+
+Ví dụ dưới đây làm chức năng đăng nhập, task `TASK-001`. Các dòng trích dẫn là câu bạn gõ cho AI.
+
+### Bước 1: Đưa yêu cầu
+
+Tạo file `01_Input/dang-nhap.md` và viết bằng lời thường những gì bạn muốn: ai dùng, làm được gì, trường hợp nào phải báo lỗi. Có tài liệu, ảnh hay file mẫu thì bỏ chung vào `01_Input/`, rồi commit.
+
+Đây là thư mục của bạn, thêm, sửa, xóa lúc nào cũng được. Agent chỉ được đọc.
+
+### Bước 2: Lập kế hoạch
+
+Tạo nhánh `plan/dang-nhap`, rồi gõ:
+
+> @arch Đọc 01_Input/dang-nhap.md, lập kế hoạch trong 02_Process/plans/ và tạo handoff TASK-001.
+
+Đọc lại handoff và kiểm tra ba điểm:
+
+- Mục tiêu có đúng ý bạn không.
+- Whitelist có đủ file cần sửa không, kể cả `README.md` nếu cách cài đặt hoặc cấu hình thay đổi.
+- Tiêu chí hoàn thành có đủ rõ để kiểm tra không.
+
+Ổn thì mở PR và merge riêng phần kế hoạch vào nhánh chính. Đừng để chung với code, vì CI sẽ báo file kế hoạch nằm ngoài whitelist.
+
+### Bước 3: Viết code
+
+Tạo nhánh mới từ nhánh chính, ví dụ `feat/dang-nhap`, rồi gõ:
+
+> @backend Làm TASK-001 đúng whitelist, chạy test, commit rồi chuyển sang READY_FOR_REVIEW.
+
+Dùng `@fe` cho giao diện và `@data` cho database.
+
+### Bước 4: Review
+
+Mở **phiên chat mới** hoặc dùng một AI khác, để bên viết code không tự chấm bài mình:
+
+> @reviewer Review độc lập TASK-001 theo docs/roles/CODE_REVIEWER.md.
+
+| Kết quả | Việc tiếp theo |
+| :--- | :--- |
+| `REVIEW_PASSED` | Sang Bước 5 |
+| `CHANGES_REQUESTED` | Quay lại Bước 3: `@backend Sửa các lỗi review của TASK-001.` Sau đó review lại |
+| `BLOCKED_RESCOPE` | Đã qua 3 vòng mà chưa đạt. Dừng code: `@arch TASK-001 bị BLOCKED_RESCOPE, hãy xem lại yêu cầu hoặc chia nhỏ task.` |
+
+Sau khi review đạt, đừng sửa code hay `README.md` nữa. Nếu sửa thì phải test và review lại.
+
+### Bước 5: Duyệt và merge
+
+Tự chạy thử tính năng. Đúng ý bạn thì gõ lần lượt:
+
+> @doc Cập nhật PROGRESS.md.
+
+> @pm Kiểm tra tiêu chí và ký APPROVED cho TASK-001, rồi commit.
+
+> @devops Chạy preflight, push nhánh và mở PR.
+
+CI xanh thì merge, rồi sang task tiếp theo.
+
+## Việc nhỏ: đi đường tắt
+
+Dùng cho sửa chữ, CSS hoặc lỗi nhỏ, **tối đa 3 file**. Bỏ qua Bước 1 và 2, thay bằng:
+
+> @arch Tạo MINI-TASK sửa màu nút Lưu.
+
+Sau đó làm tiếp Bước 3, 4 và 5.
+
+Không được đi đường tắt nếu đụng tới database, đăng nhập và phân quyền, bảo mật, CI/CD hoặc file của harness. Script kiểm tra sẽ từ chối.
+
+## Giao cả task một lần bằng goal
+
+Thay vì ra lệnh từng bước, bạn có thể giao một goal: AI tự lập kế hoạch, viết code và review, bạn chỉ trả lời khi được hỏi và duyệt ở cuối. Cách này hợp với task có yêu cầu rõ ràng. Việc lớn hoặc còn mơ hồ thì nên duyệt kế hoạch trước (Bước 2), rồi mới dùng goal.
+
+1. Viết yêu cầu vào `01_Input/dang-nhap.md`, commit, rồi tạo nhánh `feat/dang-nhap`.
+2. Cho phép AI tự chạy lệnh (trong Claude Code là auto mode), nếu không nó vẫn dừng lại hỏi quyền.
+3. Dán nội dung sau, thay tên file và mã task:
+
+```text
+/goal Hoàn thành TASK-001 theo yêu cầu trong 01_Input/dang-nhap.md, đúng quy trình AGENTS.md:
+1. Đóng vai @arch: lập kế hoạch trong 02_Process/plans/ và tạo handoff TASK-001. Whitelist phải gồm cả file kế hoạch này.
+2. Đóng vai @backend/@fe/@data: viết code và test đúng whitelist, commit, chuyển sang READY_FOR_REVIEW.
+3. Giao subagent qa-agent và security-reviewer review độc lập. Không tự review. Có lỗi thì sửa rồi review lại, tối đa 3 vòng.
+Đạt khi: handoff có status REVIEW_PASSED, và đã in ra kết quả exit 0 của "preflight.ps1 -Test" và "validate-handoff.ps1 -CheckGitDiff -CheckCommit".
+Dừng ngay và báo lại nếu: status là BLOCKED_RESCOPE, yêu cầu chưa rõ cần tôi quyết định, hoặc đã qua 30 lượt.
+Không được: ghi vào 01_Input/, ký APPROVED, push, merge, hạ tiêu chí hoặc bỏ test để cho qua.
+```
+
+4. Khi goal xong, làm Bước 5: chạy thử, ký duyệt, mở PR. Nếu chưa ưng, nói trước khi ký duyệt để AI sửa và review lại.
+
+Mỗi goal chỉ làm một task trên một nhánh. Goal chạy nhiều lượt liên tục nên tốn token hơn cách làm từng bước.
+
+### Lệnh ở từng công cụ
+
+| Công cụ | Cách giao |
+| :--- | :--- |
+| Claude Code | `/goal <nội dung>`. Xem tiến độ bằng `/goal`, hủy bằng `/goal clear`. Nếu extension trong IDE không nhận lệnh, chạy `claude` trong terminal |
+| Codex | `/goal <nội dung>`, từ bản 0.128.0. Không thấy lệnh thì chạy `codex features enable goals` |
+| Antigravity | `/goal <nội dung>` |
+| Cursor | `/goal <nội dung>`. Nên theo dõi, vì có người dùng báo goal chạy nhiều giờ không dừng |
+| GitHub Copilot CLI | Bấm `Shift+Tab` tới chế độ autopilot, rồi dán nội dung, bỏ chữ `/goal` |
+| Công cụ khác | Dán nội dung như câu chat thường, bỏ chữ `/goal`. AI dừng giữa chừng thì gõ "làm tiếp" |
+
+`qa-agent` và `security-reviewer` là subagent của Claude Code. Với công cụ khác, đổi hai dòng sau rồi tự làm Bước 4:
+
+```text
+3. Dừng ở READY_FOR_REVIEW và báo tôi. Không tự review code của mình.
+Đạt khi: handoff có status READY_FOR_REVIEW, và đã in ra kết quả exit 0 của "preflight.ps1 -Test" và "validate-handoff.ps1 -CheckGitDiff -CheckCommit".
+```
+
+### Dùng nhiều AI cho một task
+
+Goal không chuyển được giữa các công cụ, nhưng tiến độ nằm trong file handoff nên AI khác mở repo ra là làm tiếp được. Ví dụ: Codex viết code tới `READY_FOR_REVIEW`, sau đó Claude Code review trên cùng nhánh. Người viết và người chấm khác nhau nên review khách quan hơn.
+
+Đừng để hai AI cùng sửa một thư mục cùng lúc. Chờ AI này xong và commit rồi mới sang AI kia.
+
+## Gọi ai khi nào
+
+| Gõ | Để làm gì |
+| :--- | :--- |
+| `@arch` | Phân tích yêu cầu, lập kế hoạch, tạo handoff |
+| `@backend` | Viết logic, API và test |
+| `@fe` | Làm giao diện |
+| `@data` | Thiết kế database, migration |
+| `@reviewer` | Review độc lập, không sửa code |
+| `@sec` | Kiểm tra bảo mật |
+| `@doc` | Cập nhật tài liệu |
+| `@pm` | Ký duyệt task |
+| `@devops` | Kiểm tra lần cuối, push, mở PR |
+
+## Task đầu tiên của dự án
+
+Nhờ `@arch` đưa thêm `.agent/knowledge/**` vào whitelist của task đầu tiên, và yêu cầu người làm thay `<Project Name>` trong `.agent/knowledge/01-project-overview.md` bằng tên thật. Từ lúc đó, mọi PR có thay đổi code đều phải có handoff đã `APPROVED`.
+
+## Mẹo
+
+- Mỗi lần chỉ làm một task. Task nhỏ thì review nhanh và ít lỗi hơn.
+- Yêu cầu càng cụ thể, kết quả càng đúng. Nên kèm ví dụ dữ liệu vào và kết quả mong muốn.
+- AI làm lệch phạm vi thì nhắc: `Chỉ sửa file trong whitelist của TASK-001.`
+- Commit tài liệu trong `01_Input/` ngay sau khi thêm, để luôn lấy lại được.
+
+Chi tiết về các script và cấu hình nằm trong [USAGE_GUIDE.md](USAGE_GUIDE.md).

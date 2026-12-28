@@ -2,6 +2,8 @@
 
 This guide explains how to bootstrap a new project with **AppInHouse-Agents**, run day-to-day workflows across multiple AI IDEs, enforce quality/security gates, and plug in external skills or MCP tools.
 
+> Bản hướng dẫn nhanh bằng tiếng Việt: [QUICKSTART.vi.md](QUICKSTART.vi.md).
+
 ---
 
 ## 1. Bootstrapping a New Project (5 Minutes)

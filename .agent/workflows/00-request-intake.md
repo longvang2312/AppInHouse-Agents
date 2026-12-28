@@ -63,7 +63,7 @@ Will not do:      <explicitly out of scope>
 Done when:        <checks the user can recognize; these become the ACs>
 Assumptions:      <what I decided for you, and why>
 Lane and tasks:   <FAST or STANDARD; list of tasks if more than one>
-I will ask again: before push, merge, deploy, deleting data, and final approval
+I will ask again: before final approval, deploying, deleting data, and (releaseMode "ask") every push and merge
 Shall I start?
 ```
 
@@ -84,6 +84,21 @@ Start the independent review in a subagent or a new session. If the tool has nei
 - the work needs a file, behavior, or dependency outside the confirmed summary;
 - the code or data turns out to differ from what was agreed;
 - the task becomes `BLOCKED_RESCOPE`;
-- before each of these: push, merge, deploy, deleting data or files the task did not create, signing `APPROVED`.
+- before each of these: signing `APPROVED`, deploying, deleting data or files the task did not create, and every push or merge that the release mode below does not cover.
 
 Name the exact action and its effect. A yes covers only the action asked about.
+
+## Release Mode — Push and Merge
+
+The user chooses this per project: `releaseMode` in `harness.config.json` (missing = `ask`). Never change it unless the user asks for exactly that.
+
+| Mode | What agents do |
+| :--- | :--- |
+| `ask` | Ask before every push and every merge |
+| `auto` | The user's yes to `APPROVED` also covers releasing that task: follow the steps below without asking again |
+
+Steps in `auto`, only for work done in the task itself:
+1. **Push the task branch and open the pull request** when the handoff is `APPROVED`, `scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit -RequireApproved` passes, and the diff holds no secrets and no files from outside the task.
+2. **Merge the pull request** when CI has finished and passed on its exact latest commit and there is no conflict. CI that is missing, paused, skipped, still running, or red is not a pass.
+
+In both modes, always ask before: a force push, pushing or merging straight into the main branch without a pull request, bypassing checks or branch protection, a change to `.github/workflows/` or secrets, deleting a remote branch, and any merge that would deploy to production. If a step in `auto` cannot be met, stop and tell the user which one.

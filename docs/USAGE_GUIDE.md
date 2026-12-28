@@ -18,12 +18,14 @@ This guide explains how to bootstrap a new project with **AppInHouse-Agents**, r
    ```json
    {
      "mainBranch": "main",
+     "releaseMode": "ask",
      "buildCommand": "dotnet build --no-incremental",
      "testCommand": "dotnet test --no-build",
      "extraHighRiskPatterns": ["^src/billing/"]
    }
    ```
    - `mainBranch`: default base for diff checks. If it is not `main`, also change `branches:` in `.github/workflows/ci-pr.yml` and `base_ref` in the handoff templates.
+   - `releaseMode`: `ask` (default) = agents ask before every push and merge; `auto` = after you approve a task, agents push, open the PR, and merge it once CI passes. The installer sets it (`-Mode ask|auto`); changing it later is this one line. Rules: "Release Mode" in [`00-request-intake.md`](../.agent/workflows/00-request-intake.md).
    - `extraHighRiskPatterns`: regexes for paths that must use the Standard Lane, added to the built-in list (which cannot be reduced here).
    - In `ci-pr.yml`, fill in the `PROJECT TOOLCHAIN` step with whatever the build and test commands need.
 4. **Bootstrap, sync & verify baseline health**:
@@ -51,7 +53,7 @@ Before creating a task, classify it by **risk** (not just file count):
 ## 3. Day-to-Day Prompt Playbook
 
 ### Step 0 — Just Say What You Want
-Type the request in plain words, for example `I want users to be able to export orders to Excel`. The agent reads the repository, asks what is unclear, sends a short summary, and changes nothing until you say yes. After that it runs Steps A–C and stops at `REVIEW_PASSED`, or earlier when it needs a decision. Questions and off-topic messages are answered without touching files, and work on another project or the whole workspace is confirmed by name first. It asks again before push, merge, deploy, deletion, and final approval. Rules: [`.agent/workflows/00-request-intake.md`](../.agent/workflows/00-request-intake.md).
+Type the request in plain words, for example `I want users to be able to export orders to Excel`. The agent reads the repository, asks what is unclear, sends a short summary, and changes nothing until you say yes. After that it runs Steps A–C and stops at `REVIEW_PASSED`, or earlier when it needs a decision. Questions and off-topic messages are answered without touching files, and work on another project or the whole workspace is confirmed by name first. It asks again before deploy, deletion, and final approval, and before push and merge unless `releaseMode` is `auto`. Rules: [`.agent/workflows/00-request-intake.md`](../.agent/workflows/00-request-intake.md).
 
 The prompts below are for running each step yourself.
 
@@ -76,7 +78,7 @@ Open a **separate session/agent** (or switch IDE, e.g., Gemini reviewing Claude'
 Once `status: REVIEW_PASSED` (only the handoff and `PROGRESS.md` may change from here; `README.md` belongs in Step B):
 > `@doc Update PROGRESS.md truthfully against the codebase.`  
 > `@arch Verify all ACs and sign APPROVED in Section 6 (update YAML status: APPROVED).`  
-> `@devops Run scripts/preflight.ps1 -Test -RequireCleanWorkingTree and scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit, verify zero leaked secrets, push the feature branch, and open a PR.`
+> `@devops Run scripts/preflight.ps1 -Test -RequireCleanWorkingTree and scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit, verify zero leaked secrets, push the feature branch, and open a PR. Follow releaseMode for push and merge.`
 
 After a full Wave is `APPROVED`, ask `@doc` to publish human-facing guides or summary reports into `03_Output/guides/` or `03_Output/reports/`.
 
@@ -89,7 +91,7 @@ Every tool reads the **same Core** (`AGENTS.md` + `.agent/` + `docs/`):
 | Tool / IDE | Auto-Discovered Adapter | How to Use |
 | :--- | :--- | :--- |
 | **Antigravity / Gemini** | `GEMINI.md`, `AGENTS.md`, `.agents/skills/` | Use `@arch`, `@reviewer`, `@doc`, etc. directly in chat. |
-| **Claude Code** | `CLAUDE.md`, `.claude/agents/`, `.claude/skills/`, `.claude/settings.json` | Invoke subagents or `@alias`; `PreToolUse` & `Stop` hooks run locally as an assistant guardrail (**CI `ci-pr.yml` is the authoritative gate**). |
+| **Claude Code** | `CLAUDE.md`, `.claude/agents/`, `.claude/skills/`, `.claude/settings.json` | Invoke subagents or `@alias`; `UserPromptSubmit`, `PreToolUse` & `Stop` hooks run locally as an assistant guardrail (**CI `ci-pr.yml` is the authoritative gate**). |
 | **Cursor IDE** | `.cursor/rules/*.mdc`, `.cursor/commands/`, `.cursor/skills/` | Use `/plan-wave`, `/implement-task`, `/review-task`, `/release-task` in chat. |
 | **GitHub Copilot** | `.github/copilot-instructions.md`, `.github/instructions/`, `.github/prompts/`, `.github/skills/` | Trigger prompt files in Copilot Chat; PRs use `.github/PULL_REQUEST_TEMPLATE.md` & `ci-pr.yml`. |
 | **Windsurf / Codex CLI** | `.windsurfrules`, `AGENTS.md` | Prompt directly with `@alias`. |

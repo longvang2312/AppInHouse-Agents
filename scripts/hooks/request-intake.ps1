@@ -14,6 +14,9 @@ try { $payload = [Console]::In.ReadToEnd() | ConvertFrom-Json } catch { }
 
 try {
     . (Join-Path $repoRoot 'scripts/lib/harness-common.ps1')
+    $releaseMode = 'ask'
+    try { $releaseMode = (Get-HarnessConfig -Root $repoRoot).releaseMode } catch { }
+    [Console]::Out.WriteLine("Push and merge in this project: releaseMode is '$releaseMode' (see 'Release Mode' in the same file).")
     . (Join-Path $repoRoot 'scripts/lib/turn-state.ps1')
     $statePath = Get-TurnStatePath -Root $repoRoot -SessionId ([string]$payload.session_id)
     $tree = Get-WorkTreeId -Root $repoRoot

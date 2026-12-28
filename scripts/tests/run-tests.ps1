@@ -315,6 +315,44 @@ try {
     Invoke-Hook 'request-intake.ps1'; Write-RepoFile 'src/core/a.txt' 'a'
     Assert-Stop 'stop: Template Mode is not blocked' 0
 
+    # --- Release guard: which push and merge commands need the user's confirmation ---
+    function Assert-Guard {
+        param([string]$Name, [string]$Command, [bool]$Asks, [hashtable]$Payload)
+        if (-not $Payload) { $Payload = @{ tool_name = 'Bash'; tool_input = @{ command = $Command } } }
+        $output = (($Payload | ConvertTo-Json -Compress -Depth 5) | & $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $work 'scripts/hooks/release-guard.ps1') | Out-String)
+        $asked = $output -match '"permissionDecision":"ask"'
+        Assert-That "release guard ($Name): $(if ($Asks) { 'asks' } else { 'lets through' }): $Command" ($LASTEXITCODE -eq 0 -and $asked -eq $Asks)
+        if ($asked -ne $Asks) { Write-Host $output }
+    }
+    Start-Case
+    foreach ($command in @('git push', 'git push -u origin feat/case', 'git add a && git -C "my dir" push origin feat/case', 'git merge feat/x', 'git --no-pager merge x', 'gh pr merge 5 --merge', 'curl -X PUT https://api.github.com/repos/o/r/pulls/5/merge')) {
+        Assert-Guard 'releaseMode missing' $command $true
+    }
+    foreach ($command in @('git status', 'git stash push', 'git merge-base a b', 'git merge --abort', 'git log --grep push', 'git commit -m "explain git push and git merge"', 'gh pr view 5', 'npm run build')) {
+        Assert-Guard 'ask' $command $false
+    }
+    Write-RepoFile 'harness.config.json' '{ "mainBranch": "main", "releaseMode": "auto" }'
+    foreach ($command in @('git push', 'git push -u origin feat/case', 'git push origin HEAD', 'git push --follow-tags origin feat/case 2>&1 | tail -3', 'git merge main', 'gh pr merge 5 --merge')) {
+        Assert-Guard 'auto' $command $false
+    }
+    foreach ($command in @('git push --force origin feat/case', 'git push -f', 'git push --force-with-lease', 'git push origin +feat/case', 'git push origin --delete feat/case', 'git push origin :feat/case', 'git push origin main', 'git push origin HEAD:main', 'git push origin feat/case:refs/heads/main', 'git switch main && git merge feat/case', 'git checkout main; git push', 'gh pr merge 5 --admin')) {
+        Assert-Guard 'auto' $command $true
+    }
+    $null = Invoke-GitQuiet checkout -q main
+    Write-RepoFile 'harness.config.json' '{ "mainBranch": "main", "releaseMode": "auto" }'
+    Assert-Guard 'auto, on main' 'git push' $true
+    Assert-Guard 'auto, on main' 'git merge feat/case' $true
+    Assert-Guard 'auto' 'sed -i s/ask/auto/ harness.config.json # releaseMode' $true
+    Assert-Guard 'auto' '(edit releaseMode)' $true @{ tool_name = 'Edit'; tool_input = @{ file_path = 'C:\x\harness.config.json'; old_string = '"releaseMode": "ask"'; new_string = '"releaseMode": "auto"' } }
+    Assert-Guard 'auto' '(edit buildCommand)' $false @{ tool_name = 'Edit'; tool_input = @{ file_path = 'C:\x\harness.config.json'; old_string = 'a'; new_string = 'b' } }
+    Invoke-Hook 'request-intake.ps1'
+    Assert-That 'the intake hook states the release mode' ($script:hookOutput -match "releaseMode is 'auto'")
+    Write-RepoFile 'harness.config.json' '{ "mainBranch": "main", "releaseMode": "always" }'
+    Assert-Guard 'invalid value' 'git push' $true
+    Assert-Run 'an invalid releaseMode is reported' 1 "releaseMode must be 'ask' or 'auto'" $validator
+    $settings = [System.IO.File]::ReadAllText((Join-Path $work '.claude/settings.json'))
+    Assert-That 'Claude Code runs the release guard' ($settings -match 'release-guard\.ps1' -and $settings -notmatch 'git push')
+
     # --- Repository without any commit ---
     Start-Case
     $null = Invoke-GitQuiet checkout -q --orphan unborn

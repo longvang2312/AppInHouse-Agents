@@ -19,7 +19,7 @@ $HarnessPlanningRegex = '^(PROGRESS\.md$|docs/handoffs/(?!.*TEMPLATE\.md$)|docs/
 # Reads harness.config.json. A missing file yields defaults; invalid JSON or an invalid pattern throws.
 function Get-HarnessConfig {
     param([string]$Root)
-    $config = @{ mainBranch = 'main'; buildCommand = ''; testCommand = ''; extraHighRiskPatterns = @() }
+    $config = @{ mainBranch = 'main'; buildCommand = ''; testCommand = ''; extraHighRiskPatterns = @(); releaseMode = 'ask' }
     $configPath = Join-Path $Root 'harness.config.json'
     if (-not (Test-Path $configPath)) { return $config }
 
@@ -32,6 +32,10 @@ function Get-HarnessConfig {
         if ($json.PSObject.Properties[$key] -and -not [string]::IsNullOrWhiteSpace($json.$key)) {
             $config[$key] = ([string]$json.$key).Trim()
         }
+    }
+    if ($json.PSObject.Properties['releaseMode']) {
+        $config.releaseMode = "$($json.releaseMode)".Trim().ToLowerInvariant()
+        if ($config.releaseMode -notin @('ask', 'auto')) { throw "harness.config.json: releaseMode must be 'ask' or 'auto', not '$($json.releaseMode)'" }
     }
     if ($json.PSObject.Properties['extraHighRiskPatterns']) {
         $config.extraHighRiskPatterns = @($json.extraHighRiskPatterns | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })

@@ -45,7 +45,7 @@ function Save-Commit { param([string]$Root)
 }
 function Invoke-Script { param([string]$Root, [string]$Script, [string[]]$Arguments)
     $ErrorActionPreference = 'Continue'
-    $script:output = (& $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root "scripts/$Script") @Arguments 2>&1 | Out-String)
+    $script:output = (& $psExe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $Root "scripts/$Script") @Arguments 2>&1 | Out-String)
     $script:code = $LASTEXITCODE
 }
 function Assert { param([string]$Name, [bool]$Condition)
@@ -82,6 +82,7 @@ try {
 
     Invoke-Script $template 'install-harness.ps1' @('-Target', $app)
     Assert 'install succeeds and records the version' ($script:code -eq 0 -and (Read-Text $app '.harness-lock').StartsWith("version 2.5.0`n"))
+    Assert 'without -Mode and without a console, releaseMode is ask' ($script:output -match 'Release mode: ask' -and (Read-Text $app 'harness.config.json') -match '"releaseMode": "ask"')
     Assert 'existing project files are untouched' ((Read-Text $app 'README.md') -eq 'my app' -and (Read-Text $app 'CLAUDE.md') -eq 'my own rules' -and (Read-Text $app 'PROGRESS.md') -eq 'my progress')
     Assert 'an existing 01_Input/ is left alone' (@(Get-ChildItem (Join-Path $app '01_Input') -Force).Count -eq 1 -and (Test-File $template '01_Input/README.md'))
     Assert 'a file both sides have is offered as .harness-new' ((Read-Text $app 'CLAUDE.md.harness-new') -eq (Read-Text $template 'CLAUDE.md'))
@@ -129,6 +130,28 @@ try {
     Assert 'files deleted by the project stay deleted' (-not (Test-File $app '.cursor'))
     Assert 'dropped files are removed only if unedited' (-not (Test-File $app 'docs/obsolete.md') -and (Test-File $app 'docs/obsolete-edited.md'))
     Save-Commit $app
+
+    # --- Release mode ---
+    # The update test above left text after the JSON
+    Write-Text $template 'harness.config.json' (Read-Text $repoRoot 'harness.config.json'); Save-Commit $template
+    $auto = Join-Path $work 'auto'
+    New-Repo $auto; Save-Commit $auto
+    Invoke-Script $template 'install-harness.ps1' @('-Target', $auto, '-Mode', 'auto', '-DryRun')
+    Assert 'a dry run with -Mode writes nothing' ($script:code -eq 0 -and @(Invoke-GitQuiet -C $auto status --porcelain).Count -eq 0)
+    Invoke-Script $template 'install-harness.ps1' @('-Target', $auto, '-Mode', 'auto')
+    Assert '-Mode auto is written to a new config' ($script:code -eq 0 -and (Read-Text $auto 'harness.config.json') -match '"releaseMode": "auto"' -and (Get-HarnessConfig -Root $auto).mainBranch -eq 'main')
+    Save-Commit $auto
+    Invoke-Script $template 'install-harness.ps1' @('-Target', $auto)
+    Assert 'an update without -Mode keeps auto' ($script:code -eq 0 -and $script:output -match 'Release mode: auto' -and @(Invoke-GitQuiet -C $auto status --porcelain).Count -eq 0)
+    Invoke-Script $template 'install-harness.ps1' @('-Target', $app, '-Mode', 'auto')
+    $config = Get-HarnessConfig -Root $app
+    Assert '-Mode is added to an existing config and keeps the rest' ($script:code -eq 0 -and $config.releaseMode -eq 'auto' -and $config.buildCommand -eq 'make')
+    Save-Commit $app
+    Invoke-Script $template 'install-harness.ps1' @('-Target', $app, '-Mode', 'ask')
+    Assert '-Mode ask changes it back' ((Get-HarnessConfig -Root $app).releaseMode -eq 'ask' -and @(Invoke-GitQuiet -C $app status --porcelain).Count -eq 1)
+    Save-Commit $app
+    Invoke-Script $template 'install-harness.ps1' @('-Target', $app, '-Mode', 'always')
+    Assert 'an unknown mode is refused' ($script:code -ne 0 -and @(Invoke-GitQuiet -C $app status --porcelain).Count -eq 0)
 
     # --- Repository created from an older template, before .harness-lock existed ---
     $legacy = Join-Path $work 'legacy'

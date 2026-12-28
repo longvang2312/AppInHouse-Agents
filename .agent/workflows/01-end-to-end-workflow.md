@@ -2,7 +2,7 @@
 
 ```mermaid
 flowchart TD
-    I["1. 01_Input/\nSource Docs"] --> P["2. 02_Process/plans/\n@arch creates PLAN-wave & ADRs"]
+    I["1. 01_Input/ (Read-Only for agents)\nOriginal User Docs"] --> P["2. 02_Process/plans/\n@arch creates PLAN-wave & ADRs"]
     P --> H["3. docs/handoffs/TASK-xxx.md\n@arch creates Handoff (PENDING)\nSections 1-3: Spec + Whitelist + AC"]
     H --> C["4. Implementation (IN_PROGRESS)\n@backend / @data / @fe\nCode + README (if whitelisted) + Preflight + Full Tests → Section 4"]
     C --> R{"5. Independent Review (READY_FOR_REVIEW)\n@qa + @sec (read-only)\nPer docs/roles/CODE_REVIEWER.md"}

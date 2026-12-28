@@ -11,5 +11,6 @@ Before executing any request, you MUST read and follow:
 4. Independent review standard (when invoked as `@qa`, `@sec`, `@reviewer`): `docs/roles/CODE_REVIEWER.md`
 
 Hard constraints:
+- NEVER modify or delete files in `01_Input/`.
 - Restrict all code changes strictly to the Whitelist in `docs/handoffs/`.
 - Enforce the 3-round review circuit breaker (`BLOCKED_RESCOPE` if Round 3 still fails).

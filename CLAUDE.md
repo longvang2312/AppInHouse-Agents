@@ -6,4 +6,4 @@
 1. **Session Start**: Read `AGENTS.md`, `PROGRESS.md`, and `.agent/rules/06-lessons-learned.md`.
 2. **Subagents**: All 8 files under `.claude/agents/` are thin pointers to `.agent/skills/<role>/SKILL.md`. Do NOT duplicate rules here.
 3. **Typical Lead Roles (in multi-AI teams)**: `@backend`, `@data`, `@fe` (implementation, migrations, tests within Whitelist, Handoff Section 4) and `@reviewer` (independent read-only verification, Section 5).
-4. **Hooks**: `.claude/settings.json` reminds handoff updates on session stop.
+4. **Guardrail Hooks**: `.claude/settings.json` automatically blocks writes to `01_Input/` and reminds handoff updates on session stop.

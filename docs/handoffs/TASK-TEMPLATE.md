@@ -53,7 +53,7 @@ Define the business goal, API/DB/UI contracts, security constraints, and edge-ca
 
 > **Hard Constraint**: The Implementer is **ONLY** allowed to create, modify, rename, or delete files matching the `whitelist` patterns in the YAML frontmatter above. Enforced across staged, unstaged, untracked (`-uall`), renamed, and branch-committed diffs (`base_ref...HEAD`) via `scripts/validate-handoff.ps1 -CheckGitDiff`.
 
-**Explicitly Forbidden**: `AGENTS.md`, `docs/architecture/**`, `<unrelated modules>`.
+**Explicitly Forbidden**: `01_Input/**`, `AGENTS.md`, `docs/architecture/**`, `<unrelated modules>`.
 
 ---
 

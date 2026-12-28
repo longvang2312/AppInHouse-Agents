@@ -49,7 +49,7 @@ Before creating a task, classify it by **risk** (not just file count):
 ## 3. Day-to-Day Prompt Playbook
 
 ### Step A — Plan a Wave (Standard Lane)
-1. Drop your raw requirements/specs into `01_Input/` *(you and the agents can edit it at any time)*.
+1. Drop your raw requirements/specs into `01_Input/` *(your folder: edit it whenever you like; agents only read it)*.
 2. Prompt `@arch`:
    > `@arch Read PROGRESS.md and 01_Input/<spec>.md. Inspect the live codebase, create a Wave plan at 02_Process/plans/PLAN-wave1.md (plus an ADR in docs/architecture/ if needed), and create the first Task Handoff (TASK-001) in docs/handoffs/<module>/ using TASK-TEMPLATE.md.`
 
@@ -82,7 +82,7 @@ Every tool reads the **same Core** (`AGENTS.md` + `.agent/` + `docs/`):
 | Tool / IDE | Auto-Discovered Adapter | How to Use |
 | :--- | :--- | :--- |
 | **Antigravity / Gemini** | `GEMINI.md`, `AGENTS.md`, `.agents/skills/` | Use `@arch`, `@reviewer`, `@doc`, etc. directly in chat. |
-| **Claude Code** | `CLAUDE.md`, `.claude/agents/`, `.claude/skills/`, `.claude/settings.json` | Invoke subagents or `@alias`; a `Stop` hook reminds you to update the handoff (**CI `ci-pr.yml` is the authoritative gate**). |
+| **Claude Code** | `CLAUDE.md`, `.claude/agents/`, `.claude/skills/`, `.claude/settings.json` | Invoke subagents or `@alias`; `PreToolUse` & `Stop` hooks run locally as an assistant guardrail (**CI `ci-pr.yml` is the authoritative gate**). |
 | **Cursor IDE** | `.cursor/rules/*.mdc`, `.cursor/commands/`, `.cursor/skills/` | Use `/plan-wave`, `/implement-task`, `/review-task`, `/release-task` in chat. |
 | **GitHub Copilot** | `.github/copilot-instructions.md`, `.github/instructions/`, `.github/prompts/`, `.github/skills/` | Trigger prompt files in Copilot Chat; PRs use `.github/PULL_REQUEST_TEMPLATE.md` & `ci-pr.yml`. |
 | **Windsurf / Codex CLI** | `.windsurfrules`, `AGENTS.md` | Prompt directly with `@alias`. |
@@ -113,7 +113,7 @@ Keep personal or shared company skills in a separate local folder (e.g., `D:\Sha
 
 ### MCP Tools
 - **IDE/Plugin Built-in MCPs** (Antigravity Plugins Manager, Cursor Global MCP, VS Code User Settings, Claude Global) work out of the box — no repo config required.
-- **Guardrail**: `@reviewer` (`@qa` / `@sec`) must only use MCP tools in **read-only** mode, and no MCP tool may expose secrets/PII.
+- **Guardrail**: `@reviewer` (`@qa` / `@sec`) must only use MCP tools in **read-only** mode, and no MCP tool may modify `01_Input/` or expose secrets/PII.
 
 ---
 
@@ -141,6 +141,7 @@ Before considering a project's Harness setup production-ready, verify:
 - [ ] `scripts/tests/run-tests.ps1` passes, and branch protection on the main branch requires the `ci-pr.yml` check.
 - [ ] `implementer != review_history[].reviewer` is enforced (declarative Maker–Checker guard).
 - [ ] `lane: FAST` fails when diff has > 3 non-handoff/non-PROGRESS files or touches DB/Auth/Security/CI paths.
+- [ ] Users can change `01_Input/` freely; in Claude Code, `protect-input-guard.ps1` blocks agent writes to it (`scripts/tests/input-guard-tests.ps1` passes).
 - [ ] Outside Template Mode, missing `buildCommand`/`testCommand` or PRs without handoffs fail strictly.
 - [ ] All PowerShell scripts execute cleanly on Windows PowerShell 5.1 and `pwsh` 7+.
 

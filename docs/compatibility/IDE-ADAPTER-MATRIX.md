@@ -12,7 +12,7 @@ This matrix documents how each supported IDE/coding agent loads the **Core Contr
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Antigravity / Gemini** | `AGENTS.md` + `GEMINI.md` | `.agent/skills/` (native) + `.agents/skills/` (mirror) | `.agent/skills/` committed; `.agents/skills/` local-sync (gitignored) | `@alias` + workspace rules | `VERIFIED` *(workspace native)* |
 | **GitHub Copilot (Local & Cloud/CI)** | `.github/copilot-instructions.md` + `.github/instructions/*.instructions.md` | `.github/skills/` | **COMMITTED to Git** *(CI enforces zero drift via `sync-adapters.ps1 -Check -Targets github`)* | `.github/prompts/*.prompt.md` + `.github/workflows/ci-pr.yml` | `STRUCTURAL_PASS` *(verify per client)* |
-| **Claude Code** | `CLAUDE.md` + `.claude/agents/*.md` | `.claude/skills/` | Local-sync (gitignored); generated via `scripts/init.ps1` | `.claude/settings.json` (`Stop` PowerShell hook — reminder only; CI is the authoritative gate) | `STRUCTURAL_PASS` *(verify local CLI)* |
+| **Claude Code** | `CLAUDE.md` + `.claude/agents/*.md` | `.claude/skills/` | Local-sync (gitignored); generated via `scripts/init.ps1` | `.claude/settings.json` (`PreToolUse` + `Stop` PowerShell hooks — local assistant guardrail only; CI is the authoritative gate) | `STRUCTURAL_PASS` *(verify local CLI)* |
 | **Cursor IDE** | `.cursor/rules/*.mdc` (scoped rules) | `.cursor/skills/` | Local-sync (gitignored); generated via `scripts/init.ps1` | `.cursor/commands/*.md` slash commands | `STRUCTURAL_PASS` *(verify IDE version)* |
 | **Windsurf IDE** | `.windsurfrules` | *(Reads `.agent/skills/` via reference)* | Committed (thin pointer) | Workspace rules | `STRUCTURAL_PASS` *(verify IDE version)* |
 
@@ -30,7 +30,7 @@ This matrix documents how each supported IDE/coding agent loads the **Core Contr
 Before marking an adapter `VERIFIED` for a specific tool version:
 
 1. **Automated Structural Verification**: Run `powershell -ExecutionPolicy Bypass -File scripts\verify-adapters.ps1` (exit code `0`).
-2. **Core Contract Loaded**: Start a fresh session in the target IDE and ask *"What are the rules for the handoff whitelist and the 3-round review limit?"* — confirm it answers accurately from `AGENTS.md`.
+2. **Core Contract Loaded**: Start a fresh session in the target IDE and ask *"What are the rules for `01_Input/` and the 3-round review limit?"* — confirm it answers accurately from `AGENTS.md`.
 3. **Skill Discovery**: Invoke `@arch` or `@reviewer` and confirm the agent reads the corresponding `SKILL.md`.
 4. **Workflow / Command Trigger**: Trigger a workflow command (e.g., `/plan-wave` in Cursor, prompt file in Copilot, subagent in Claude Code).
 5. **Enforcement Check**: Verify `scripts/preflight.ps1` and `scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit` block unauthorized edits even if the model ignores prompt rules.

@@ -40,6 +40,11 @@ jobs:
         run: |
           ./scripts/tests/run-tests.ps1
 
+      - name: Test 01_Input/ Agent Guard
+        shell: pwsh
+        run: |
+          ./scripts/tests/input-guard-tests.ps1
+
       - name: Test Harness Installer (template repository only)
         if: ${{ hashFiles('scripts/install-harness.ps1') != '' }}
         shell: pwsh

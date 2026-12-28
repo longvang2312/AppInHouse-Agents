@@ -23,7 +23,7 @@ AppInHouse-Agents/
 │   ├── workflows/              # End-to-end execution workflow
 │   └── local.config.example.json # Example for external/temporary skill folders (gitignored)
 │
-├── 01_Input/                   # [SOURCE DOCS] Requirements & specs: users and agents edit freely
+├── 01_Input/                   # [USER-OWNED] Source docs: users edit freely, agents only read
 ├── 02_Process/                 # [WAVE PLANNING] plans/ & audits/
 ├── 03_Output/                  # [HUMAN-FACING DELIVERABLES] guides/ & reports/
 │
@@ -46,7 +46,7 @@ AppInHouse-Agents/
 │   ├── verify-adapters.ps1     # Smoke-tests adapter entrypoints, hooks JSON, rules & skill sync
 │   ├── lib/                    # Shared helpers (config loading, Git calls)
 │   ├── tests/                  # Regression tests for the gates and the installer
-│   └── hooks/                  # Stop reminder
+│   └── hooks/                  # PreToolUse & Stop guards
 │
 └── [MULTI-IDE ADAPTERS — POINTERS TO CORE]
     ├── GEMINI.md               # Antigravity / Gemini

@@ -153,6 +153,20 @@ try {
     Invoke-Script $template 'install-harness.ps1' @('-Target', $app, '-Mode', 'always')
     Assert 'an unknown mode is refused' ($script:code -ne 0 -and @(Invoke-GitQuiet -C $app status --porcelain).Count -eq 0)
 
+    foreach ($case in @(@('empty', ''), @('null', '{ "releaseMode": null, "buildCommand": "make" }'), @('other casing', '{ "ReleaseMode": "ask" }'))) {
+        Write-Text $app 'harness.config.json' $case[1]; Save-Commit $app
+        Invoke-Script $template 'install-harness.ps1' @('-Target', $app, '-Mode', 'AUTO')
+        Assert "-Mode works on a config with releaseMode: $($case[0])" ($script:code -eq 0 -and (Get-HarnessConfig -Root $app).releaseMode -eq 'auto' -and (Read-Text $app 'harness.config.json') -cmatch '"auto"')
+        Save-Commit $app
+    }
+    foreach ($case in @(@('broken JSON', '{ "mainBranch": ', 'not a valid JSON'), @('an unknown mode', '{ "releaseMode": "always" }', 'unknown releaseMode'))) {
+        Write-Text $app 'harness.config.json' $case[1]; Save-Commit $app
+        Invoke-Script $template 'install-harness.ps1' @('-Target', $app)
+        Assert "a config with $($case[0]) stops the installer" ($script:code -eq 1 -and $script:output -match $case[2] -and @(Invoke-GitQuiet -C $app status --porcelain).Count -eq 0)
+    }
+
+    Write-Text $app 'harness.config.json' '{ "releaseMode": "ask" }'; Save-Commit $app
+
     # --- Repository created from an older template, before .harness-lock existed ---
     $legacy = Join-Path $work 'legacy'
     New-Repo $legacy

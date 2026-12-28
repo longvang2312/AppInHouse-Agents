@@ -88,7 +88,8 @@ function Test-ShippedBefore {
 # The config text with releaseMode set; everything else in it stays as it is
 function Set-ReleaseMode {
     param([string]$Text, [string]$Value)
-    $existing = [regex]'("releaseMode"\s*:\s*)"[^"]*"'
+    if (-not $Text.Contains('{')) { $Text = "{}`n" } # an empty file
+    $existing = [regex]'(?i)("releaseMode"\s*:\s*)("[^"]*"|[\w.-]+)'
     if ($existing.IsMatch($Text)) { return $existing.Replace($Text, ('${1}"' + $Value + '"'), 1) }
     $nl = if ($Text.Contains("`r`n")) { "`r`n" } else { "`n" }
     $comma = if ($Text -match '^[^{]*\{\s*\}') { $nl } else { ',' }
@@ -104,6 +105,22 @@ if (-not (Test-Path (Join-Path $Target '.git'))) { Stop-Install "Target is not t
 if (@(Invoke-GitQuiet -C $source status --porcelain).Count -gt 0) { Stop-Install 'The template repository has uncommitted changes. Commit or stash them first.' }
 if ((-not $DryRun) -and @(Invoke-GitQuiet -C $Target status --porcelain).Count -gt 0) {
     Stop-Install 'The target repository has uncommitted changes. Commit or stash them first, so the harness changes can be reviewed on their own.'
+}
+
+# The project's releaseMode ('' when it has none)
+$configName = 'harness.config.json'
+$configPath = Join-Path $Target $configName
+$projectMode = ''
+if ($Mode) { $Mode = $Mode.ToLowerInvariant() }
+if (Test-Path $configPath) {
+    $configText = [System.IO.File]::ReadAllText($configPath)
+    if ($configText.Trim()) {
+        $config = $null
+        try { $config = $configText | ConvertFrom-Json } catch { }
+        if ($config -isnot [System.Management.Automation.PSCustomObject]) { Stop-Install "$configName in the target is not a valid JSON object. Fix it first: $configPath" }
+        $projectMode = "$($config.releaseMode)".Trim().ToLowerInvariant()
+    }
+    if (-not $Mode -and $projectMode -notin @('', 'ask', 'auto')) { Stop-Install "$configName in the target has an unknown releaseMode '$projectMode'. Use 'ask' or 'auto', or add -Mode to this command." }
 }
 
 # --- Existing lock: "version <v>", "seed <path>", "<blob id> <path>" ---
@@ -194,13 +211,10 @@ foreach ($rel in @($lockedFiles.Keys | Sort-Object)) {
 }
 
 # releaseMode: the only setting this script writes into an existing harness.config.json, and only when it was chosen
-$configName = 'harness.config.json'
-$configPath = Join-Path $Target $configName
 $configIsNew = $added -contains $configName
 $configText = "{}`n"
 if ($configIsNew) { $configText = Read-Normalized (Join-Path $source $configName) }
 elseif (Test-Path $configPath) { $configText = $latin1.GetString([System.IO.File]::ReadAllBytes($configPath)) }
-$projectMode = if ((-not $configIsNew) -and $configText -match '"releaseMode"\s*:\s*"([^"]*)"') { $Matches[1] } else { '' }
 $chosenMode = $Mode
 $modeNote = ''
 if (-not $chosenMode -and -not $oldVersion -and -not $projectMode) {

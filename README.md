@@ -1,4 +1,4 @@
-# AppInHouse-Agents — Coding Agent Framework v2.3 (Enforced Harness & Multi-IDE)
+# AppInHouse-Agents — Coding Agent Framework v2.4 (Enforced Harness & Multi-IDE)
 
 A clean, tool-agnostic **Development Harness** for running multiple AI coding agents / IDEs (Antigravity/Gemini, Claude Code, Cursor, GitHub Copilot, Windsurf, Codex CLI, etc.) on the same repository with **machine-enforced gates**, **commit-bound verification**, **zero rule duplication**, and **zero vendor lock-in**.
 
@@ -12,6 +12,7 @@ A clean, tool-agnostic **Development Harness** for running multiple AI coding ag
 AppInHouse-Agents/
 ├── AGENTS.md                   # [CORE CONTRACT] 8 roles & alias rules, rule tiers, state machine, verify cmds
 ├── PROGRESS.md                 # 1-page session summary (read in 30s at session start)
+├── harness.config.json         # Project settings: main branch, build/test commands, extra high-risk paths
 │
 ├── .agent/                     # [SHARED KWSR BRAIN — SINGLE SOURCE OF TRUTH]
 │   ├── knowledge/              # Project overview & tech stack reference
@@ -28,7 +29,7 @@ AppInHouse-Agents/
 │   ├── USAGE_GUIDE.md          # Complete setup & daily prompt playbook
 │   ├── architecture/           # ADR-TEMPLATE.md & accepted ADRs
 │   ├── compatibility/          # IDE-ADAPTER-MATRIX.md (per-IDE sync & smoke-test matrix)
-│   ├── handoffs/               # TASK-TEMPLATE.md, MINI-TASK-TEMPLATE.md (v2.3 YAML + implementer + review_history)
+│   ├── handoffs/               # TASK-TEMPLATE.md, MINI-TASK-TEMPLATE.md (v2.4 YAML + implementer + review_history)
 │   ├── roles/CODE_REVIEWER.md  # Independent review standard (max 3 rounds → BLOCKED_RESCOPE)
 │   └── runbooks/               # Operations runbooks
 │
@@ -39,6 +40,8 @@ AppInHouse-Agents/
 │   ├── handoff-status.ps1      # Scans YAML frontmatter for status, AC progress, stale commit & alerts
 │   ├── sync-adapters.ps1       # Validates SKILL.md & syncs (-Sync / -Check; .github/skills/ committed for CI)
 │   ├── verify-adapters.ps1     # Smoke-tests adapter entrypoints, hooks JSON, rules & skill sync
+│   ├── lib/                    # Shared helpers (config loading, Git calls)
+│   ├── tests/run-tests.ps1     # Regression tests for the harness gates
 │   └── hooks/                  # PreToolUse & Stop guards
 │
 └── [MULTI-IDE ADAPTERS — POINTERS TO CORE]
@@ -56,7 +59,8 @@ AppInHouse-Agents/
 1. **Copy this template** (or click **Use this template** on GitHub) into your new repository.
 2. **Fill in project specifics**:
    - `.agent/knowledge/01-project-overview.md` and `.agent/knowledge/02-tech-stack.md`
-   - `$BuildCommand` and `$TestCommand` in `scripts/preflight.ps1`
+   - `buildCommand`, `testCommand` and `mainBranch` in `harness.config.json`
+   - Toolchain setup step in `.github/workflows/ci-pr.yml` (and its `branches:` filter if the main branch is not `main`)
 3. **Bootstrap & verify**:
    ```powershell
    powershell -ExecutionPolicy Bypass -File scripts\init.ps1

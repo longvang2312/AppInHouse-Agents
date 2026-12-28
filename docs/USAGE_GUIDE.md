@@ -1,6 +1,6 @@
-# Usage Guide — AppInHouse-Agents v2.3 (Enforced Harness)
+# Usage Guide — AppInHouse-Agents v2.4 (Enforced Harness)
 
-This guide explains how to bootstrap a new project with **AppInHouse-Agents v2.3**, run day-to-day workflows across multiple AI IDEs, enforce quality/security gates, and plug in external skills or MCP tools.
+This guide explains how to bootstrap a new project with **AppInHouse-Agents v2.4**, run day-to-day workflows across multiple AI IDEs, enforce quality/security gates, and plug in external skills or MCP tools.
 
 ---
 
@@ -11,16 +11,23 @@ This guide explains how to bootstrap a new project with **AppInHouse-Agents v2.3
 2. **Fill in project facts** (keep 100% truthful to your codebase):
    - `.agent/knowledge/01-project-overview.md` — business objective, modules, security boundaries.
    - `.agent/knowledge/02-tech-stack.md` — exact runtime, frameworks, database, test stack.
-3. **Configure build & test commands** in `scripts/preflight.ps1`:
-   ```powershell
-   $BuildCommand = 'dotnet build --no-incremental'   # or 'npm run build', 'pytest', etc.
-   $TestCommand  = 'dotnet test --no-build'          # or 'npm test'
+3. **Configure the project** in `harness.config.json`:
+   ```json
+   {
+     "mainBranch": "main",
+     "buildCommand": "dotnet build --no-incremental",
+     "testCommand": "dotnet test --no-build",
+     "extraHighRiskPatterns": ["^src/billing/"]
+   }
    ```
+   - `mainBranch`: default base for diff checks. If it is not `main`, also change `branches:` in `.github/workflows/ci-pr.yml` and `base_ref` in the handoff templates.
+   - `extraHighRiskPatterns`: regexes for paths that must use the Standard Lane, added to the built-in list (which cannot be reduced here).
+   - In `ci-pr.yml`, fill in the `PROJECT TOOLCHAIN` step with whatever the build and test commands need.
 4. **Bootstrap, sync & verify baseline health**:
    ```powershell
    powershell -ExecutionPolicy Bypass -File scripts\init.ps1
    ```
-   *(Note: While `.agent/knowledge/01-project-overview.md` still contains `<Project Name>`, the repo runs in **Template Mode**, where unconfigured `$BuildCommand`/`$TestCommand` and PRs without handoffs emit warnings. Once you replace `<Project Name>`, those checks strictly **FAIL**.)*
+   *(Note: While `.agent/knowledge/01-project-overview.md` still contains `<Project Name>`, the repo runs in **Template Mode**, where unconfigured `buildCommand`/`testCommand` and PRs without handoffs emit warnings. Once you replace `<Project Name>`, those checks strictly **FAIL**.)*
 
 ---
 
@@ -34,7 +41,7 @@ Before creating a task, classify it by **risk** (not just file count):
 | New feature, multi-module change, or API contract change | **Standard Lane** | `docs/handoffs/TASK-TEMPLATE.md` |
 | **ANY** DB migration/schema, AuthN/AuthZ, Security, Secrets, or Prod CI/CD change *(even 1 file)* | **Standard Lane (Mandatory)** | `docs/handoffs/TASK-TEMPLATE.md` |
 
-> `scripts/validate-handoff.ps1` automatically rejects `lane: FAST` if `risk_level` is `HIGH`/`CRITICAL`, if actual diff exceeds 3 changed files (excluding handoff & `PROGRESS.md`), or if whitelist/actual changed files touch `migration`, `schema`, `auth`, `security`, `secret`, or `.github/workflows`.
+> `scripts/validate-handoff.ps1` automatically rejects `lane: FAST` if `risk_level` is `HIGH`/`CRITICAL`, if actual diff exceeds 3 changed files (excluding handoff & `PROGRESS.md`), or if whitelist/actual changed files touch `migration`, `schema`, `auth`, `security`, `secret`, `.github/workflows`, the harness itself (`scripts/`, `.agent/`, `.claude/`, `AGENTS.md`, `harness.config.json`), or a pattern in `extraHighRiskPatterns`.
 
 ---
 
@@ -47,7 +54,7 @@ Before creating a task, classify it by **risk** (not just file count):
 
 ### Step B — Implement the Task
 Prompt `@backend`, `@data`, or `@fe` (or combine them):
-> `@backend @data Implement docs/handoffs/<module>/TASK-001-*.md strictly within its YAML whitelist. Commit your code, run scripts/preflight.ps1 -Test and scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit, record verification.commit + verification.preflight: PASSED and Section 4 evidence, then commit the handoff and set status: READY_FOR_REVIEW.`
+> `@backend @data Implement docs/handoffs/<module>/TASK-001-*.md strictly within its YAML whitelist, including any README.md update it lists. Commit your code, run scripts/preflight.ps1 -Test and scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit, record verification.commit + verification.preflight: PASSED and Section 4 evidence, then commit the handoff and set status: READY_FOR_REVIEW.`
 
 ### Step C — Independent QA & Security Review (Max 3 Rounds)
 Open a **separate session/agent** (or switch IDE, e.g., Gemini reviewing Claude's code) and prompt `@reviewer`:
@@ -58,8 +65,8 @@ Open a **separate session/agent** (or switch IDE, e.g., Gemini reviewing Claude'
   > `@arch TASK-001 hit BLOCKED_RESCOPE after 3 review rounds. Review Section 5 findings, revise the spec/AC or split TASK-001 into smaller tasks.`
 
 ### Step D — Document, Approve & Release
-Once `status: REVIEW_PASSED`:
-> `@doc Update README.md (if needed) and PROGRESS.md truthfully against the codebase.`  
+Once `status: REVIEW_PASSED` (only the handoff and `PROGRESS.md` may change from here; `README.md` belongs in Step B):
+> `@doc Update PROGRESS.md truthfully against the codebase.`  
 > `@arch Verify all ACs and sign APPROVED in Section 6 (update YAML status: APPROVED).`  
 > `@devops Run scripts/preflight.ps1 -Test -RequireCleanWorkingTree and scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit, verify zero leaked secrets, push the feature branch, and open a PR.`
 
@@ -115,22 +122,24 @@ Keep personal or shared company skills in a separate local folder (e.g., `D:\Sha
 | :--- | :--- | :--- |
 | `scripts/init.ps1` | One-command bootstrap: syncs adapters, verifies adapters, and runs preflight | `-ExtraSkillDirs` |
 | `scripts/handoff-status.ps1` | Dashboard of all tasks, lanes, AC progress, stale verification, and `review_round/3` alerts | `-Module <name>`, `-Json` |
-| `scripts/validate-handoff.ps1` | Enforces YAML schema, `implementer != reviewer`, Fast Lane (≤3 files & risk), State Machine, Circuit Breaker, ancestor commit-binding, `01_Input/` add-only, and PR-scoped Whitelist | `-Path <file>`, `-BaseRef <ref>`, `-CheckGitDiff`, `-CheckCommit` |
+| `scripts/validate-handoff.ps1` | Enforces YAML schema, `implementer != reviewer`, Fast Lane (≤3 files & risk), State Machine, Circuit Breaker, ancestor commit-binding, `01_Input/` add-only, and PR-scoped Whitelist | `-Path <file>`, `-BaseRef <ref>`, `-CheckGitDiff`, `-CheckCommit`, `-RequireApproved` (CI) |
 | `scripts/preflight.ps1` | Checks `01_Input/` add-only immutability + SHA-256 manifest, Git status, Handoff validity, Build, and Tests | `-Test`, `-RequireCleanWorkingTree`, `-LockInputHashes`, `-BaseRef <ref>` |
 | `scripts/sync-adapters.ps1` | Validates `SKILL.md` frontmatter and syncs `.agent/skills/` (+ external dirs to local mirrors only) | `-Sync`, `-Check`, `-ExtraSkillDirs`, `-Targets` |
+| `scripts/tests/run-tests.ps1` | Regression tests for the gates above, run in a temporary Git repo (also in CI) | — |
 | `scripts/verify-adapters.ps1` | Smoke-tests adapter entrypoints, Claude hooks JSON, rules, prompts, and skill sync | `-CiOnly`, `-ExtraSkillDirs` |
 
 ---
 
-## 7. v2.3 Harness Acceptance Checklist
+## 7. v2.4 Harness Acceptance Checklist
 
 Before considering a project's Harness setup production-ready, verify:
 - [ ] All active IDEs load `AGENTS.md` and role skills cleanly (`scripts/init.ps1` passes).
 - [ ] `scripts/sync-adapters.ps1 -Check` passes, external skills stay out of `.github/skills/`, and drift is detected.
-- [ ] `scripts/validate-handoff.ps1 -BaseRef origin/main -CheckGitDiff -CheckCommit` runs in CI (`ci-pr.yml`) on exact PR head SHA.
+- [ ] `scripts/validate-handoff.ps1 -BaseRef origin/main -CheckGitDiff -CheckCommit -RequireApproved` runs in CI (`ci-pr.yml`) on exact PR head SHA.
 - [ ] `verification.commit` is ancestor-verified (committing handoff / `PROGRESS.md` after preflight passes; editing code after preflight fails).
+- [ ] `scripts/tests/run-tests.ps1` passes, and branch protection on the main branch requires the `ci-pr.yml` check.
 - [ ] `implementer != review_history[].reviewer` is enforced (declarative Maker–Checker guard).
 - [ ] `lane: FAST` fails when diff has > 3 non-handoff/non-PROGRESS files or touches DB/Auth/Security/CI paths.
 - [ ] `01_Input/` allows users to add new specs (and append-only `.input-manifest.sha256`), while blocking modification/deletion/rename across `preflight.ps1`, `validate-handoff.ps1`, and CI (`ci-pr.yml`); local Claude hook (`protect-input-guard.ps1`) acts as an assistant guardrail.
-- [ ] Outside Template Mode, missing `$BuildCommand`/`$TestCommand` or PRs without handoffs fail strictly.
+- [ ] Outside Template Mode, missing `buildCommand`/`testCommand` or PRs without handoffs fail strictly.
 - [ ] All PowerShell scripts execute cleanly on Windows PowerShell 5.1 and `pwsh` 7+.

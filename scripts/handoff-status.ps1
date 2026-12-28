@@ -18,6 +18,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $handoffsRoot = Join-Path $repoRoot 'docs\handoffs'
+. (Join-Path $PSScriptRoot 'lib\harness-common.ps1')
 
 if (-not (Test-Path $handoffsRoot)) {
     throw "Directory not found: $handoffsRoot"
@@ -89,11 +90,11 @@ foreach ($f in $files) {
         if ([string]::IsNullOrWhiteSpace($verCommit)) {
             $isStale = $true
         } else {
-            & git -C $repoRoot merge-base --is-ancestor $verCommit HEAD 2>$null
+            $null = Invoke-GitQuiet -C $repoRoot merge-base --is-ancestor $verCommit HEAD
             if ($LASTEXITCODE -ne 0) {
                 $isStale = $true
             } else {
-                $postDiff = @(& git -C $repoRoot diff --name-only $verCommit 2>$null) + @(& git -C $repoRoot ls-files --others --exclude-standard 2>$null)
+                $postDiff = @(Invoke-GitQuiet -C $repoRoot diff --name-only $verCommit) + @(Invoke-GitQuiet -C $repoRoot ls-files --others --exclude-standard)
                 foreach ($pf in $postDiff) {
                     $normPf = $pf.Trim().Trim('"').Replace('\', '/')
                     if ([string]::IsNullOrWhiteSpace($normPf)) { continue }
@@ -128,7 +129,7 @@ if ($Json) {
     exit 0
 }
 
-Write-Host "=== Handoff Status (Single Source: docs/handoffs/ YAML Frontmatter v2.3) ===" -ForegroundColor Cyan
+Write-Host "=== Handoff Status (Single Source: docs/handoffs/ YAML Frontmatter v2.4) ===" -ForegroundColor Cyan
 if ($rows.Count -eq 0) {
     Write-Host "No active handoffs yet (only templates found). Create your first task with @arch." -ForegroundColor Yellow
     exit 0

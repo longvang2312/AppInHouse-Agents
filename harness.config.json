@@ -1,0 +1,6 @@
+{
+  "mainBranch": "main",
+  "buildCommand": "",
+  "testCommand": "",
+  "extraHighRiskPatterns": []
+}

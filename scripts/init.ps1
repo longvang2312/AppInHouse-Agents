@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    One-command workspace bootstrapper (v2.2):
+    One-command workspace bootstrapper (v2.4):
     1. Syncs local IDE skill adapters (.agents/skills, .claude/skills, .cursor/skills, .github/skills).
     2. Runs adapter smoke verification (verify-adapters.ps1).
     3. Runs preflight validation (preflight.ps1).
@@ -18,7 +18,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 
-Write-Host "=== AppInHouse-Agents v2.3 Workspace Init ===" -ForegroundColor Cyan
+Write-Host "=== AppInHouse-Agents v2.4 Workspace Init ===" -ForegroundColor Cyan
 
 # 1. Sync all IDE skill adapters
 Write-Host "`n[1/3] Syncing IDE skill adapters..." -ForegroundColor Cyan
@@ -46,7 +46,7 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 # 4. Friendly onboarding check for template placeholders
 $overview = Join-Path $repoRoot '.agent\knowledge\01-project-overview.md'
 if ((Test-Path $overview) -and ((Get-Content -Path $overview -Raw -Encoding UTF8) -match '<Project Name>')) {
-    Write-Host "`n[TODO] Fill in .agent/knowledge/01-project-overview.md, 02-tech-stack.md, and `$BuildCommand/`$TestCommand in scripts/preflight.ps1." -ForegroundColor Yellow
+    Write-Host "`n[TODO] Fill in .agent/knowledge/01-project-overview.md, 02-tech-stack.md, and buildCommand/testCommand in harness.config.json." -ForegroundColor Yellow
 }
 
 Write-Host "`nWorkspace initialization complete." -ForegroundColor Green

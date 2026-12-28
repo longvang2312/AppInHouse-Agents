@@ -26,6 +26,7 @@ whitelist:
   - "src/<module>/**"
   - "tests/<module>/**"
   - "docs/handoffs/<module>/TASK-XXX-*.md"
+  # - "README.md" # add when setup, config, or public APIs change; edit it before READY_FOR_REVIEW
 ---
 # TASK-XXX: <Clear, Concise Task Title>
 
@@ -34,7 +35,7 @@ whitelist:
 - **Reviewer**: `@reviewer` (`@qa` + `@sec`, independent from Implementer)
 - **Reference**: `02_Process/plans/PLAN-<wave>.md` *(or direct user prompt)*
 
-> **Machine-Readable Metadata (v2.3)**: Validated by `scripts/validate-handoff.ps1` and scanned by `scripts/handoff-status.ps1`.
+> **Machine-Readable Metadata (v2.4)**: Validated by `scripts/validate-handoff.ps1` and scanned by `scripts/handoff-status.ps1`.
 > - Valid `status`: `PENDING`, `IN_PROGRESS`, `READY_FOR_REVIEW`, `CHANGES_REQUESTED`, `BLOCKED_RESCOPE`, `REVIEW_PASSED`, `APPROVED`.
 > - Valid `lane`: `STANDARD`, `FAST` (DB/Auth/Security/Prod CI MUST be `STANDARD`; Fast Lane max 3 changed files excluding handoff & `PROGRESS.md`).
 > - `implementer`: Self-declared implementer alias (must not match any `review_history[].reviewer`; declarative check only, does not prove identity).

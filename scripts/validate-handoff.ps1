@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Validates Handoff YAML frontmatter schema (v2.3), Risk-Based Fast Lane eligibility,
+    Validates Handoff YAML frontmatter schema (v2.4), Risk-Based Fast Lane eligibility,
     State Machine transition guards, Maker-Checker self-declared implementer vs reviewer,
     review_history & 3-round Circuit Breaker, ancestor-aware commit-bound verification,
     01_Input/ add-only immutability, and PR-scoped Git Diff Whitelist compliance.
@@ -8,7 +8,8 @@
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts\validate-handoff.ps1
-    powershell -ExecutionPolicy Bypass -File scripts\validate-handoff.ps1 -BaseRef origin/main -CheckGitDiff -CheckCommit
+    powershell -ExecutionPolicy Bypass -File scripts\validate-handoff.ps1 -BaseRef origin/main -CheckGitDiff -CheckCommit -RequireApproved
+    powershell -ExecutionPolicy Bypass -File scripts\validate-handoff.ps1 -CheckGitDiff -CheckCommit   # base = mainBranch in harness.config.json
     powershell -ExecutionPolicy Bypass -File scripts\validate-handoff.ps1 -Path docs\handoffs\core\TASK-001.md -CheckGitDiff -CheckCommit
 #>
 [CmdletBinding()]
@@ -16,32 +17,50 @@ param(
     [string]$Path = '',
     [string]$BaseRef = '',
     [switch]$CheckGitDiff,
-    [switch]$CheckCommit
+    [switch]$CheckCommit,
+
+    # CI merge gate: only APPROVED handoffs authorize changes
+    [switch]$RequireApproved
 )
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $handoffsRoot = Join-Path $repoRoot 'docs\handoffs'
-
-function Test-TemplateMode {
-    param([string]$Root)
-    $overviewPath = Join-Path $Root '.agent\knowledge\01-project-overview.md'
-    if (-not (Test-Path $overviewPath)) { return $false }
-    $raw = Get-Content -Path $overviewPath -Raw -Encoding UTF8
-    return ($raw -match '<Project Name>')
-}
+. (Join-Path $PSScriptRoot 'lib\harness-common.ps1')
+$config = Get-HarnessConfig -Root $repoRoot
 
 function Clean-YamlScalar {
     param([string]$Val)
     if ($null -eq $Val) { return '' }
     $v = $Val.Trim()
-    if (-not ($v.StartsWith('"') -or $v.StartsWith("'"))) {
-        $hashIdx = $v.IndexOf(' #')
-        if ($hashIdx -ge 0) { $v = $v.Substring(0, $hashIdx).Trim() }
+    # Quoted scalar: take the content up to the closing quote (a trailing comment may follow)
+    if ($v -match '^"([^"]*)"\s*(#.*)?$' -or $v -match "^'([^']*)'\s*(#.*)?$") {
+        return $Matches[1].Trim()
     }
+    if ($v.StartsWith('#')) { return '' }
+    $hashIdx = $v.IndexOf(' #')
+    if ($hashIdx -ge 0) { $v = $v.Substring(0, $hashIdx).Trim() }
     $v = $v.Trim('"').Trim("'")
     if ($v -ieq 'null' -or $v -eq '~') { return '' }
     return $v
+}
+
+# Maps aliases of the same role to one name, so '@coder' cannot review '@backend'.
+# Accepts several identities in one value (e.g. "@backend / @data"); unknown names are kept as written.
+function Get-RoleIdentities {
+    param([string]$Val)
+    $aliases = @{
+        '@pm' = '@arch'; '@coder' = '@backend'; '@db' = '@data'; '@qa' = '@reviewer'
+        '@ui' = '@fe'; '@deploy' = '@devops'; '@ops' = '@devops'
+    }
+    $names = New-Object System.Collections.Generic.List[string]
+    foreach ($part in ($Val -split '\s*[,/+&]\s*|\s+(?=@)')) {
+        $name = $part.Trim().ToLowerInvariant()
+        if ($name -eq '') { continue }
+        if ($aliases.ContainsKey($name)) { $name = $aliases[$name] }
+        $names.Add($name)
+    }
+    return $names
 }
 
 function Parse-HandoffFrontmatter {
@@ -132,15 +151,30 @@ function Test-GlobMatch {
 function Resolve-CompareRef {
     param([string]$Root, [string]$RefName)
     if ([string]::IsNullOrWhiteSpace($RefName)) { return '' }
-    $null = & git -C $Root rev-parse --verify $RefName 2>$null
+    $null = Invoke-GitQuiet -C $Root rev-parse --verify "$RefName^{commit}"
     if ($LASTEXITCODE -ne 0) {
         return $null
     }
-    $mb = (& git -C $Root merge-base $RefName HEAD 2>$null)
+    $mb = (Invoke-GitQuiet -C $Root merge-base $RefName HEAD)
     if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($mb)) {
         return $mb.Trim()
     }
     return $RefName
+}
+
+# Resolves a branch name via both 'origin/<name>' and '<name>', keeping the merge-base closest to HEAD
+# (either copy may be stale). Returns $null when neither exists.
+function Resolve-BranchCompareRef {
+    param([string]$Root, [string]$Branch)
+    $best = $null
+    foreach ($candidate in @("origin/$Branch", $Branch)) {
+        $mb = Resolve-CompareRef -Root $Root -RefName $candidate
+        if ($null -eq $mb) { continue }
+        if ($null -eq $best) { $best = $mb; continue }
+        $null = Invoke-GitQuiet -C $Root merge-base --is-ancestor $best $mb
+        if ($LASTEXITCODE -eq 0) { $best = $mb }
+    }
+    return $best
 }
 
 function Get-ChangedEntries {
@@ -245,12 +279,12 @@ function Test-CommitBinding {
         return "verification.commit ('$RecordedSha') is missing or too short (minimum 7 hex chars)."
     }
 
-    $null = & git -C $Root rev-parse --verify "$RecordedSha^{commit}" 2>$null
+    $null = Invoke-GitQuiet -C $Root rev-parse --verify "$RecordedSha^{commit}"
     if ($LASTEXITCODE -ne 0) {
         return "verification.commit '$RecordedSha' does not resolve to a valid Git commit."
     }
 
-    & git -C $Root merge-base --is-ancestor $RecordedSha HEAD 2>$null
+    $null = Invoke-GitQuiet -C $Root merge-base --is-ancestor $RecordedSha HEAD
     if ($LASTEXITCODE -ne 0) {
         return "Stale verification: verification.commit '$RecordedSha' is not HEAD or an ancestor of HEAD."
     }
@@ -306,7 +340,7 @@ if (-not [string]::IsNullOrWhiteSpace($Path)) {
         Sort-Object FullName)
 }
 
-Write-Host "=== Validate Handoffs (Enforced Harness v2.3) ===" -ForegroundColor Cyan
+Write-Host "=== Validate Handoffs (Enforced Harness v2.4) ===" -ForegroundColor Cyan
 
 $totalErrors = 0
 $globalErrors = New-Object System.Collections.Generic.List[string]
@@ -328,7 +362,11 @@ $validRisks     = @('LOW', 'MEDIUM', 'HIGH', 'CRITICAL')
 $validVerdicts  = @('PENDING', 'REVIEW_PASSED', 'CHANGES_REQUESTED', 'BLOCKED_RESCOPE')
 $validResults   = @('REVIEW_PASSED', 'CHANGES_REQUESTED', 'BLOCKED_RESCOPE')
 $validPreflight = @('NOT_RUN', 'PASSED', 'FAILED')
-$highRiskRegex  = '(migration|schema|auth|security|secret|\.github/workflows)'
+# Built-in patterns also cover the harness itself; harness.config.json can only add patterns, never remove these
+$highRiskRegex  = '(migration|schema|auth|security|secret|\.github/workflows|^scripts/|^\.agent/|^\.claude/|^AGENTS\.md$|^harness\.config\.json$)'
+foreach ($pattern in $config.extraHighRiskPatterns) { $highRiskRegex += "|($pattern)" }
+# Planning and reporting artifacts: a diff containing only these needs no task handoff
+$planningRegex  = '^(PROGRESS\.md$|docs/handoffs/|docs/architecture/|02_Process/|03_Output/)'
 
 # Parse all handoffs first
 $parsedHandoffs = New-Object System.Collections.Generic.List[object]
@@ -345,15 +383,18 @@ foreach ($f in $files) {
     })
 }
 
-# If -Path was explicitly given without -BaseRef, resolve its base_ref strictly
-if ($hasGit -and ($CheckGitDiff -or $CheckCommit) -and [string]::IsNullOrWhiteSpace($BaseRef) -and (-not [string]::IsNullOrWhiteSpace($Path)) -and $parsedHandoffs.Count -eq 1) {
-    $pMeta = $parsedHandoffs[0].Meta
-    if ($null -ne $pMeta -and $pMeta.ContainsKey('base_ref') -and -not [string]::IsNullOrWhiteSpace($pMeta['base_ref'])) {
-        $compareRef = Resolve-CompareRef -Root $repoRoot -RefName $pMeta['base_ref']
-        if ($null -eq $compareRef) {
-            $parsedHandoffs[0].Errors.Add("Handoff base_ref '$($pMeta['base_ref'])' does not exist in Git.")
-            $compareRef = ''
-        }
+# Without -BaseRef, diff against the handoff's base_ref (-Path) or the configured main branch.
+# Comparing with HEAD instead would silently ignore everything already committed on the task branch.
+if ($hasGit -and ($CheckGitDiff -or $CheckCommit) -and [string]::IsNullOrWhiteSpace($BaseRef)) {
+    $baseBranch = $config.mainBranch
+    if ((-not [string]::IsNullOrWhiteSpace($Path)) -and $parsedHandoffs.Count -eq 1) {
+        $pMeta = $parsedHandoffs[0].Meta
+        if ($null -ne $pMeta -and -not [string]::IsNullOrWhiteSpace($pMeta['base_ref'])) { $baseBranch = $pMeta['base_ref'] }
+    }
+    $compareRef = Resolve-BranchCompareRef -Root $repoRoot -Branch $baseBranch
+    if ($null -eq $compareRef) {
+        $globalErrors.Add("Base branch '$baseBranch' does not exist in Git (tried 'origin/$baseBranch' and '$baseBranch'). Pass -BaseRef or set mainBranch in harness.config.json.")
+        $compareRef = ''
     }
 }
 
@@ -462,7 +503,7 @@ foreach ($ph in $parsedHandoffs) {
         }
         if (-not $entry.ContainsKey('reviewer') -or [string]::IsNullOrWhiteSpace($entry['reviewer'])) {
             $errors.Add("review_history round $expectedRound is missing 'reviewer'.")
-        } elseif (-not [string]::IsNullOrWhiteSpace($implementer) -and ($entry['reviewer'].Trim() -ieq $implementer.Trim())) {
+        } elseif (-not [string]::IsNullOrWhiteSpace($implementer) -and @(Get-RoleIdentities $entry['reviewer'] | Where-Object { @(Get-RoleIdentities $implementer) -contains $_ }).Count -gt 0) {
             $errors.Add("Maker-checker violation: review_history round $expectedRound reviewer '$($entry['reviewer'])' cannot match implementer '$implementer'.")
         }
         if (-not $entry.ContainsKey('commit') -or [string]::IsNullOrWhiteSpace($entry['commit'])) {
@@ -567,22 +608,39 @@ if ($hasGit -and ($CheckGitDiff -or $CheckCommit) -and $globalErrors.Count -eq 0
 
     # 2c. Whitelist & Fast Lane diff checks
     if ($CheckGitDiff) {
-        if ($nonInputChanges.Count -gt 0 -and $activeHandoffs.Count -eq 0) {
+        $planningOnly = @($nonInputChanges | Where-Object {
+            $_.Path -inotmatch $planningRegex -or
+            ($_.OldPath -and $_.OldPath -inotmatch $planningRegex) -or
+            ($_.Status -in @('D', 'R') -and "$($_.Path) $($_.OldPath)" -imatch 'docs/handoffs/')
+        }).Count -eq 0
+
+        # Handoffs that authorize changes: all active ones locally, only APPROVED ones with -RequireApproved
+        $authorizing = @($activeHandoffs | Where-Object {
+            $null -ne $_.Meta -and ((-not $RequireApproved) -or $_.Meta['status'] -eq 'APPROVED')
+        })
+        $handoffKind = if ($RequireApproved) { 'APPROVED handoff' } else { 'active handoff' }
+        $activeHandoffPaths = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
+        foreach ($ah in $activeHandoffs) { [void]$activeHandoffPaths.Add($ah.RelPath) }
+
+        if ($planningOnly) {
+            # Wave plans, ADRs, new handoffs and reports: nothing to authorize
+        } elseif ($activeHandoffs.Count -eq 0) {
             if ($isTemplateMode) {
                 $globalWarnings.Add("Diff has $($nonInputChanges.Count) changed file(s) without an added/modified handoff (Template Mode: WARN only).")
             } else {
                 $globalErrors.Add("Diff has $($nonInputChanges.Count) changed file(s) without any added or modified handoff in docs/handoffs/.")
             }
         } elseif ($activeHandoffs.Count -gt 0) {
-            # Every changed non-input file must match the whitelist of at least one active handoff
+            # Every changed non-input file must match the whitelist of at least one authorizing handoff.
+            # PROGRESS.md and the active handoff files themselves are always allowed.
             foreach ($ce in $nonInputChanges) {
                 $pathsToCheck = @($ce.Path)
                 if (-not [string]::IsNullOrWhiteSpace($ce.OldPath)) { $pathsToCheck += $ce.OldPath }
 
                 foreach ($p in $pathsToCheck) {
+                    if ($p -ieq 'PROGRESS.md' -or $activeHandoffPaths.Contains($p)) { continue }
                     $matched = $false
-                    foreach ($ah in $activeHandoffs) {
-                        if ($null -eq $ah.Meta) { continue }
+                    foreach ($ah in $authorizing) {
                         foreach ($pat in $ah.Meta['whitelist']) {
                             if (Test-GlobMatch -FilePath $p -Pattern $pat) {
                                 $matched = $true
@@ -592,15 +650,12 @@ if ($hasGit -and ($CheckGitDiff -or $CheckCommit) -and $globalErrors.Count -eq 0
                         if ($matched) { break }
                     }
                     if (-not $matched) {
-                        $globalErrors.Add("Whitelist violation: changed file '$p' does not match whitelist of any active handoff.")
+                        $globalErrors.Add("Whitelist violation: changed file '$p' does not match whitelist of any $handoffKind.")
                     }
                 }
             }
 
             # Fast Lane diff checks (file count <= 3 excluding handoffs & PROGRESS.md; actual changed files not in high-risk areas)
-            $activeHandoffPaths = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
-            foreach ($ah in $activeHandoffs) { [void]$activeHandoffPaths.Add($ah.RelPath) }
-
             foreach ($ah in $activeHandoffs) {
                 if ($null -eq $ah.Meta -or $ah.Meta['lane'] -ne 'FAST') { continue }
 

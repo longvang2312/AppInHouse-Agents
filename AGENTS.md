@@ -1,4 +1,4 @@
-# AGENTS.md — Single Source of Truth for All AI Agents & IDEs (v2.3 Enforced Harness)
+# AGENTS.md — Single Source of Truth for All AI Agents & IDEs (v2.4 Enforced Harness)
 
 This document governs **all AI agents and IDEs** (Antigravity/Gemini, Claude Code, Cursor, GitHub Copilot, Windsurf, Codex CLI, etc.) operating in this repository. All vendor-specific files (`GEMINI.md`, `CLAUDE.md`, `.cursor/`, `.github/`, `.windsurfrules`) are thin adapters pointing here.
 
@@ -8,7 +8,7 @@ This document governs **all AI agents and IDEs** (Antigravity/Gemini, Claude Cod
 
 1. **Core Contract** (`AGENTS.md`, `.agent/`, `docs/`): Tool-agnostic rules, roles, state machine, templates, and ownership boundaries.
 2. **IDE Adapters** (`GEMINI.md`, `CLAUDE.md`, `.claude/`, `.cursor/`, `.github/`, `.windsurfrules`): Tool-specific instruction loaders, skill mirrors, commands, and hooks. See [`docs/compatibility/IDE-ADAPTER-MATRIX.md`](docs/compatibility/IDE-ADAPTER-MATRIX.md) for verified support per IDE.
-3. **Enforcement Layer** (`scripts/`, `scripts/hooks/`, `.github/workflows/ci-pr.yml`): Machine-enforced validation, Git diff/whitelist gating, `01_Input/` immutability checks, and CI drift detection.
+3. **Enforcement Layer** (`harness.config.json`, `scripts/`, `scripts/hooks/`, `.github/workflows/ci-pr.yml`): Machine-enforced validation, Git diff/whitelist gating, `01_Input/` immutability checks, and CI drift detection.
 
 ---
 
@@ -29,7 +29,7 @@ When invoked with any alias below, adopt that role and read its `SKILL.md` under
 
 ### Alias & Separation-of-Duties Rules
 - **Alias Rule**: Aliases share a skill **only** when they share authority. When permissions diverge, separate the authority explicitly:
-  - **`@qa` vs `@reviewer` (Maker–Checker)**: A developer/agent who wrote code or tests for a task MUST NOT act as `@reviewer` to sign `REVIEW_PASSED` on that same task. `@reviewer` is strictly read-only on source code. `validate-handoff.ps1` enforces `implementer != review_history[].reviewer` *(declarative check only — does not cryptographically prove identity)*.
+  - **`@qa` vs `@reviewer` (Maker–Checker)**: A developer/agent who wrote code or tests for a task MUST NOT act as `@reviewer` to sign `REVIEW_PASSED` on that same task. `@reviewer` is strictly read-only on source code. `validate-handoff.ps1` enforces `implementer != review_history[].reviewer`, treating aliases of one role (e.g. `@backend`/`@coder`) as the same identity *(declarative check only — does not cryptographically prove identity)*.
   - **`@arch` vs `@pm`**: `@arch` owns technical architecture, ADRs, and whitelist design; `@pm` owns scope, Wave prioritization, AC acceptance, and final `APPROVED` sign-off. One agent may execute both sequentially on small teams, but transitions must still obey the state machine.
   - **`@devops` vs `@deploy`/`@ops`**: Local/CI packaging (`@devops`) must not implicitly grant production deployment or infrastructure mutation (`@ops`) without explicit human approval.
 
@@ -88,7 +88,8 @@ PENDING ──► IN_PROGRESS ──► READY_FOR_REVIEW ──► REVIEW_PASSED
 - **`IN_PROGRESS → READY_FOR_REVIEW`**: `verification.preflight == PASSED`, `verification.commit` is `HEAD` or an ancestor of `HEAD` with all subsequent changes (committed or uncommitted) restricted strictly to the active handoff file or `PROGRESS.md` (any code edit after preflight invalidates old verification), structured evidence recorded in Section 4, and all diff changes stay strictly within active handoff `whitelist` (for `FAST` lane: max 3 changed files excluding handoff & `PROGRESS.md`, and no high-risk paths).
 - **`READY_FOR_REVIEW → REVIEW_PASSED / CHANGES_REQUESTED / BLOCKED_RESCOPE`**: Only `@reviewer` appends a new entry to `review_history` (incrementing `review_round` to match `review_history.Count`, with `reviewer != implementer`) bound to the reviewed `commit`.
   - `REVIEW_PASSED` requires `0` blockers, `0` majors, all ACs checked `[x]`, and `review_history[-1].commit == verification.commit`.
-- **`REVIEW_PASSED → APPROVED`**: Only `@pm` / `@arch` may sign `APPROVED` after `review_verdict == REVIEW_PASSED`, `verification.preflight == PASSED`, and commit-bound integrity passes.
+- **`REVIEW_PASSED → APPROVED`**: Only `@pm` / `@arch` may sign `APPROVED` after `review_verdict == REVIEW_PASSED`, `verification.preflight == PASSED`, and commit-bound integrity passes. Any file that must change with the task (including `README.md`) is whitelisted and edited **before** `READY_FOR_REVIEW`; afterwards only the handoff file and `PROGRESS.md` may change.
+- **Merge gate (CI, `-RequireApproved`)**: only `APPROVED` handoffs authorize changes. A PR containing only planning/reporting files (`PROGRESS.md`, `docs/handoffs/`, `docs/architecture/`, `02_Process/`, `03_Output/`) needs no approved handoff.
 - **`CHANGES_REQUESTED → BLOCKED_RESCOPE`**: Mandatory when `review_round >= 3` and the latest review is not `REVIEW_PASSED`.
 
 ---
@@ -140,11 +141,15 @@ powershell -ExecutionPolicy Bypass -File scripts\init.ps1
 powershell -ExecutionPolicy Bypass -File scripts\handoff-status.ps1
 
 # Validate Handoff YAML schema, review_history, commit binding, and full Git diff vs Whitelist
+# (diff base: -BaseRef, else the handoff's base_ref with -Path, else mainBranch in harness.config.json)
 powershell -ExecutionPolicy Bypass -File scripts\validate-handoff.ps1
 powershell -ExecutionPolicy Bypass -File scripts\validate-handoff.ps1 -CheckGitDiff -CheckCommit
 
 # Run local preflight (01_Input guard + hash check + Git status + Handoff + Build + Test)
 powershell -ExecutionPolicy Bypass -File scripts\preflight.ps1 -Test -RequireCleanWorkingTree
+
+# Regression-test the harness itself (run after changing anything in scripts/)
+powershell -ExecutionPolicy Bypass -File scripts\tests\run-tests.ps1
 
 # Sync & verify IDE adapters
 powershell -ExecutionPolicy Bypass -File scripts\sync-adapters.ps1 -Sync

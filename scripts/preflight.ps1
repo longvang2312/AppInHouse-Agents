@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Generic Preflight Check (v2.3): verifies 01_Input/ add-only immutability (Git + optional SHA-256 manifest),
+    Generic Preflight Check (v2.4): verifies 01_Input/ add-only immutability (Git + optional SHA-256 manifest),
     Git working tree state, Handoff validation, and project-configured Build and Test commands.
     Safe by design: NEVER runs git reset, git clean, or deletes user changes.
     Compatible with Windows PowerShell 5.1 and PowerShell 7+ (pwsh).
@@ -26,18 +26,12 @@ $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 Push-Location $repoRoot
 
-# === CONFIGURE FOR YOUR PROJECT ===
-$BuildCommand = ''   # e.g., 'dotnet build --no-incremental' or 'npm run build'
-$TestCommand  = ''   # e.g., 'dotnet test --no-build' or 'npm test'
-# ==================================
+. (Join-Path $PSScriptRoot 'lib\harness-common.ps1')
 
-function Test-TemplateMode {
-    param([string]$Root)
-    $overviewPath = Join-Path $Root '.agent\knowledge\01-project-overview.md'
-    if (-not (Test-Path $overviewPath)) { return $false }
-    $raw = Get-Content -Path $overviewPath -Raw -Encoding UTF8
-    return ($raw -match '<Project Name>')
-}
+# Project-specific commands live in harness.config.json, so harness updates never overwrite them
+$config = Get-HarnessConfig -Root $repoRoot
+$BuildCommand = $config.buildCommand
+$TestCommand  = $config.testCommand
 
 function Get-InputFilesHashMap {
     param([string]$InputDir)
@@ -80,7 +74,7 @@ function Test-ManifestAppendOnly {
 }
 
 try {
-    Write-Host "=== Coding Agent v2.3 Preflight ===" -ForegroundColor Cyan
+    Write-Host "=== Coding Agent v2.4 Preflight ===" -ForegroundColor Cyan
     $failed = $false
     $skippedSteps = New-Object System.Collections.Generic.List[string]
     $isTemplateMode = Test-TemplateMode -Root $repoRoot
@@ -124,12 +118,12 @@ try {
         Write-Host "Branch : $branch (HEAD: $headSha)"
 
         if (-not [string]::IsNullOrWhiteSpace($BaseRef)) {
-            $null = & git rev-parse --verify $BaseRef 2>$null
+            $null = Invoke-GitQuiet rev-parse --verify $BaseRef
             if ($LASTEXITCODE -ne 0) {
                 Write-Host "[FAIL] BaseRef '$BaseRef' does not exist in Git." -ForegroundColor Red
                 $failed = $true
             } else {
-                $mb = (& git merge-base $BaseRef HEAD 2>$null)
+                $mb = (Invoke-GitQuiet merge-base $BaseRef HEAD)
                 $compareRef = if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($mb)) { $mb.Trim() } else { $BaseRef }
             }
         }
@@ -138,7 +132,7 @@ try {
         $inputAdded = New-Object System.Collections.Generic.List[string]
 
         if (-not [string]::IsNullOrWhiteSpace($compareRef)) {
-            $diffLines = @(& git diff --name-status -M $compareRef -- 01_Input/ 2>$null)
+            $diffLines = @(Invoke-GitQuiet diff --name-status -M $compareRef '--' 01_Input/)
             foreach ($dl in $diffLines) {
                 if ([string]::IsNullOrWhiteSpace($dl)) { continue }
                 $cols = $dl -split "`t"
@@ -269,10 +263,10 @@ try {
             Write-Host "[PASS] Build clean." -ForegroundColor Green
         }
     } elseif ($isTemplateMode) {
-        Write-Host "`n[WARN] `$BuildCommand is not configured in scripts/preflight.ps1 (Template Mode: skipped)." -ForegroundColor Yellow
+        Write-Host "`n[WARN] buildCommand is not configured in harness.config.json (Template Mode: skipped)." -ForegroundColor Yellow
         $skippedSteps.Add('Build')
     } else {
-        Write-Host "`n[FAIL] `$BuildCommand is not configured in scripts/preflight.ps1 (required outside Template Mode)." -ForegroundColor Red
+        Write-Host "`n[FAIL] buildCommand is not configured in harness.config.json (required outside Template Mode)." -ForegroundColor Red
         $failed = $true
     }
 
@@ -289,10 +283,10 @@ try {
                 Write-Host "[PASS] All tests passed." -ForegroundColor Green
             }
         } elseif ($isTemplateMode) {
-            Write-Host "[WARN] `$TestCommand is not configured in scripts/preflight.ps1 (Template Mode: skipped)." -ForegroundColor Yellow
+            Write-Host "[WARN] testCommand is not configured in harness.config.json (Template Mode: skipped)." -ForegroundColor Yellow
             $skippedSteps.Add('Test')
         } else {
-            Write-Host "[FAIL] `$TestCommand is not configured in scripts/preflight.ps1 (required with -Test outside Template Mode)." -ForegroundColor Red
+            Write-Host "[FAIL] testCommand is not configured in harness.config.json (required with -Test outside Template Mode)." -ForegroundColor Red
             $failed = $true
         }
     }

@@ -1,8 +1,8 @@
-name: PR Quality & Harness Gate (v2.3)
+name: PR Quality & Harness Gate (v2.4)
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main] # keep in sync with mainBranch in harness.config.json
 
 permissions:
   contents: read
@@ -72,8 +72,24 @@ jobs:
       - name: Validate Handoff Schema, Whitelist, Commit Binding, Maker-Checker & Fast Lane
         shell: pwsh
         run: |
-          ./scripts/validate-handoff.ps1 -BaseRef "origin/${{ github.base_ref }}" -CheckGitDiff -CheckCommit
+          ./scripts/validate-handoff.ps1 -BaseRef "origin/${{ github.base_ref }}" -CheckGitDiff -CheckCommit -RequireApproved
+
+      # One harness script per step: a later script would overwrite the exit code of an earlier one
+      - name: Show Handoff Status
+        if: always()
+        shell: pwsh
+        run: |
           ./scripts/handoff-status.ps1
+
+      - name: Run Harness Regression Tests
+        shell: pwsh
+        run: |
+          ./scripts/tests/run-tests.ps1
+
+      # PROJECT TOOLCHAIN: install what buildCommand/testCommand in harness.config.json need, e.g.
+      # - uses: actions/setup-node@v4
+      #   with:
+      #     node-version: 22
 
       - name: Run Preflight Check
         shell: pwsh

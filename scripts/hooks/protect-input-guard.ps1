@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    PreToolUse Hook (v2.3): Blocks agent write, edit, copy, or delete operations targeting 01_Input/.
+    PreToolUse Hook (v2.4): Blocks agent write, edit, copy, or delete operations targeting 01_Input/.
     Parses JSON hook payload from stdin (Claude Code hook format). Exits with code 2 to block.
     Note: This hook is a local assistant guardrail only; CI (ci-pr.yml) is the authoritative gate.
     Compatible with Windows PowerShell 5.1 and PowerShell 7+ (pwsh).

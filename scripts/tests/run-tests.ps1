@@ -1,0 +1,179 @@
+<#
+.SYNOPSIS
+    Regression tests for the harness gates. Copies this repository into a temporary Git repo and runs the
+    real scripts against real branches and commits. No external dependencies (no Pester required).
+    Compatible with Windows PowerShell 5.1 and PowerShell 7+ (pwsh).
+
+.EXAMPLE
+    powershell -ExecutionPolicy Bypass -File scripts\tests\run-tests.ps1
+#>
+$ErrorActionPreference = 'Stop'
+$repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+. (Join-Path $repoRoot 'scripts\lib\harness-common.ps1')
+
+$psExe = (Get-Process -Id $PID).Path
+$work = Join-Path ([System.IO.Path]::GetTempPath()) ("harness-tests-" + [guid]::NewGuid().ToString('N'))
+$handoff = 'docs/handoffs/core/TASK-001-demo.md'
+$script:passed = 0
+$script:failures = New-Object System.Collections.Generic.List[string]
+
+function Write-RepoFile {
+    param([string]$RelPath, [string]$Text)
+    $full = Join-Path $work $RelPath
+    $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $full)
+    [System.IO.File]::WriteAllText($full, $Text)
+}
+
+function Save-Commit {
+    param([string]$Message)
+    $null = Invoke-GitQuiet add -A
+    $null = Invoke-GitQuiet commit -q -m $Message
+    if ($LASTEXITCODE -ne 0) { throw "Test setup: commit '$Message' failed." }
+    return (Invoke-GitQuiet rev-parse HEAD)
+}
+
+function Start-Case {
+    $null = Invoke-GitQuiet reset -q --hard
+    $null = Invoke-GitQuiet clean -fdq
+    $null = Invoke-GitQuiet checkout -q -B feat/case main
+    if ($LASTEXITCODE -ne 0) { throw 'Test setup: checkout failed.' }
+}
+
+# Fills in the shipped template, so the tests also cover the template's own format and comments
+function Write-Handoff {
+    param([string]$Status = 'IN_PROGRESS', [string]$Commit = '', [string]$Reviewer = '@reviewer', [string]$ExtraWhitelist = '', [string]$Template = 'TASK-TEMPLATE.md')
+    $text = [System.IO.File]::ReadAllText((Join-Path $work "docs/handoffs/$Template")) -replace "`r`n", "`n"
+    $text = $text.Replace('MINI-TASK-XXX', 'TASK-001').Replace('TASK-XXX', 'TASK-001').Replace('<module>', 'core')
+    $text = $text -replace '(?m)^status: .*$', "status: $Status"
+    if ($ExtraWhitelist) { $text = $text -replace '(?m)^whitelist:$', "whitelist:`n  - `"$ExtraWhitelist`"" }
+    if ($Commit) {
+        $text = $text -replace '(?m)^  commit: null$', "  commit: $Commit" -replace '(?m)^  preflight: NOT_RUN$', '  preflight: PASSED'
+    }
+    if ($Commit -and $Status -in @('REVIEW_PASSED', 'APPROVED')) {
+        $entry = "review_history:`n  - round: 1`n    reviewer: `"$Reviewer`"`n    commit: $Commit`n    result: REVIEW_PASSED`n    blockers: 0`n    majors: 0"
+        $text = $text -replace '(?m)^review_history: \[\]$', $entry
+        $text = $text -replace '(?m)^review_round: 0$', 'review_round: 1' -replace '(?m)^review_verdict: PENDING$', 'review_verdict: REVIEW_PASSED'
+        $text = $text -replace '(?m)^- \[ \] \*\*AC', '- [x] **AC'
+    }
+    Write-RepoFile $handoff $text
+}
+
+function Assert-Run {
+    param([string]$Name, [int]$Exit, [string]$Match, [string]$Script, [string[]]$Arguments = @())
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    $output = (& $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $work "scripts/$Script") @Arguments 2>&1 | Out-String)
+    $code = $LASTEXITCODE
+    $ErrorActionPreference = $prev
+    if ($code -eq $Exit -and ((-not $Match) -or $output -match $Match)) {
+        $script:passed++
+        Write-Host "[PASS] $Name" -ForegroundColor Green
+    } else {
+        $script:failures.Add($Name)
+        Write-Host "[FAIL] $Name (exit=$code, expected=$Exit, pattern='$Match')`n$output" -ForegroundColor Red
+    }
+}
+
+$validator = 'validate-handoff.ps1'
+$localArgs = @('-CheckGitDiff', '-CheckCommit')
+$ciArgs = @('-BaseRef', 'main', '-CheckGitDiff', '-CheckCommit', '-RequireApproved')
+
+try {
+    # --- Setup: a configured (non-Template Mode) project on 'main' ---
+    $null = New-Item -ItemType Directory -Path $work
+    foreach ($rel in @(& git -C $repoRoot -c core.quotepath=off ls-files -co --exclude-standard)) {
+        $src = Join-Path $repoRoot $rel
+        if (-not (Test-Path $src)) { continue }
+        $dst = Join-Path $work $rel
+        $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dst)
+        Copy-Item -Path $src -Destination $dst
+    }
+    Push-Location $work
+    $null = Invoke-GitQuiet init -q
+    # Later cases run 'git reset --hard' and 'git clean': make sure that can only hit the temporary repo
+    if (-not (Test-Path (Join-Path $work '.git'))) { throw 'Test setup: git init failed.' }
+    foreach ($kv in @(@('user.name', 'harness-test'), @('user.email', 'test@example.invalid'), @('core.autocrlf', 'false'), @('commit.gpgsign', 'false'))) {
+        $null = Invoke-GitQuiet config $kv[0] $kv[1]
+    }
+    # Drop real handoffs so the cases do not depend on project state
+    Get-ChildItem -Path 'docs/handoffs' -Recurse -File | Where-Object { $_.Name -notmatch 'TEMPLATE\.md$' } | Remove-Item -Force
+    Write-RepoFile '.agent/knowledge/01-project-overview.md' "# Demo`n"
+    Write-RepoFile 'harness.config.json' '{ "mainBranch": "main", "buildCommand": "git --version", "testCommand": "git --version", "extraHighRiskPatterns": ["^src/billing/"] }'
+    $null = Save-Commit 'base'
+    $null = Invoke-GitQuiet branch -M main
+
+    # --- Whitelist on committed changes ---
+    Start-Case
+    Write-Handoff; Write-RepoFile 'src/core/a.txt' 'a'; $null = Save-Commit 'in scope'
+    Assert-Run 'in-scope committed change passes without -BaseRef' 0 '' $validator $localArgs
+    Write-RepoFile 'other/b.txt' 'b'; $null = Save-Commit 'out of scope'
+    Assert-Run 'out-of-scope committed change fails without -BaseRef' 1 "Whitelist violation: changed file 'other/b.txt'" $validator $localArgs
+    Assert-Run 'nonexistent -BaseRef fails with a clear message' 1 "BaseRef 'nope' does not exist" $validator @('-BaseRef', 'nope', '-CheckGitDiff')
+
+    # --- Maker-checker ---
+    Start-Case
+    Write-RepoFile 'src/core/a.txt' 'a'; $sha = Save-Commit 'code'
+    Write-Handoff -Status REVIEW_PASSED -Commit $sha -Reviewer '@backend'
+    Assert-Run 'self-review fails with the template comment in place' 1 'Maker-checker violation' $validator $localArgs
+    Write-Handoff -Status REVIEW_PASSED -Commit $sha -Reviewer '@coder'
+    Assert-Run 'review by an alias of the same role fails' 1 'Maker-checker violation' $validator $localArgs
+    Write-Handoff -Status REVIEW_PASSED -Commit $sha -Reviewer '@qa + @sec'
+    Assert-Run 'independent review passes' 0 '' $validator $localArgs
+
+    # --- CI merge gate ---
+    $null = Save-Commit 'review passed'
+    Assert-Run 'REVIEW_PASSED is not enough to merge' 1 'does not match whitelist of any APPROVED handoff' $validator $ciArgs
+    Write-Handoff -Status APPROVED -Commit $sha
+    Write-RepoFile 'PROGRESS.md' 'updated'; $null = Save-Commit 'approve + progress'
+    Assert-Run 'APPROVED with a PROGRESS.md update merges' 0 '' $validator $ciArgs
+    Write-RepoFile 'README.md' 'late edit'; $null = Save-Commit 'late readme'
+    Assert-Run 'README edit after review is stale' 1 'Stale verification' $validator $ciArgs
+
+    Start-Case
+    Write-RepoFile 'src/core/a.txt' 'a'; Write-RepoFile 'README.md' 'edit'; $sha = Save-Commit 'code + readme'
+    Write-Handoff -Status APPROVED -Commit $sha -ExtraWhitelist 'README.md'; $null = Save-Commit 'approve'
+    Assert-Run 'whitelisted README edit before review merges' 0 '' $validator $ciArgs
+
+    # --- Planning-only pull requests ---
+    Start-Case
+    Write-Handoff -Status PENDING; Write-RepoFile '02_Process/plans/PLAN-wave1.md' 'plan'; $null = Save-Commit 'plan'
+    Assert-Run 'planning-only PR with a PENDING handoff merges' 0 '' $validator $ciArgs
+    Write-RepoFile 'src/core/a.txt' 'a'; $null = Save-Commit 'code'
+    Assert-Run 'PENDING handoff does not authorize code' 1 'any APPROVED handoff' $validator $ciArgs
+
+    # --- Fast Lane risk paths ---
+    foreach ($riskPath in @('scripts/preflight.ps1', 'src/billing/invoice.txt')) {
+        Start-Case
+        Write-Handoff -Template 'MINI-TASK-TEMPLATE.md' -ExtraWhitelist $riskPath
+        Assert-Run "Fast Lane rejects $riskPath" 1 'touches high-risk area' $validator
+    }
+
+    # --- Base branch and preflight configuration ---
+    Start-Case
+    Write-RepoFile 'harness.config.json' '{ "mainBranch": "trunk" }'
+    Assert-Run 'missing base branch fails instead of skipping' 1 "Base branch 'trunk' does not exist" $validator $localArgs
+    Assert-Run 'preflight fails when buildCommand is not configured' 1 'buildCommand is not configured' 'preflight.ps1'
+    Write-RepoFile 'harness.config.json' '{ "buildCommand": "git --version", "testCommand": "git no-such-command" }'
+    Assert-Run 'preflight fails when testCommand fails' 1 'Tests failed' 'preflight.ps1' @('-Test')
+    Write-RepoFile 'harness.config.json' '{ broken'
+    Assert-Run 'preflight fails on invalid config JSON' 1 'not valid JSON' 'preflight.ps1'
+    Start-Case
+    Assert-Run 'preflight passes with configured commands' 0 'Preflight PASSED\.' 'preflight.ps1' @('-Test', '-RequireCleanWorkingTree', '-BaseRef', 'main')
+
+    # --- CI workflow: a later script in the same step would overwrite the exit code of an earlier one ---
+    $ci = [System.IO.File]::ReadAllText((Join-Path $work '.github/workflows/ci-pr.yml'))
+    $shared = @(($ci -split '(?m)^\s+- name:') | Where-Object { [regex]::Matches($_, '(?m)^\s*(run:\s*)?\./scripts/\S+\.ps1').Count -gt 1 })
+    if ($shared.Count -eq 0 -and $ci -match 'validate-handoff\.ps1 .*-RequireApproved') {
+        $script:passed++; Write-Host '[PASS] CI runs one harness script per step, with -RequireApproved' -ForegroundColor Green
+    } else {
+        $script:failures.Add('CI steps'); Write-Host '[FAIL] CI must run one harness script per step, with -RequireApproved' -ForegroundColor Red
+    }
+}
+finally {
+    if ((Get-Location).Path -ne $repoRoot) { Set-Location $repoRoot }
+    if (Test-Path $work) { Remove-Item -Path $work -Recurse -Force }
+}
+
+Write-Host "`n$($script:passed) passed, $($script:failures.Count) failed."
+if ($script:failures.Count -gt 0) { exit 1 }
+exit 0

@@ -1,0 +1,49 @@
+<#
+.SYNOPSIS
+    One-command workspace bootstrapper (v2.2):
+    1. Syncs local IDE skill adapters (.agents/skills, .claude/skills, .cursor/skills, .github/skills).
+    2. Runs adapter smoke verification (verify-adapters.ps1).
+    3. Runs preflight validation (preflight.ps1).
+    4. Checks whether project knowledge placeholders still need to be filled in.
+    Compatible with Windows PowerShell 5.1 and PowerShell 7+ (pwsh).
+
+.EXAMPLE
+    powershell -ExecutionPolicy Bypass -File scripts\init.ps1
+#>
+[CmdletBinding()]
+param(
+    [string[]]$ExtraSkillDirs = @()
+)
+
+$ErrorActionPreference = 'Stop'
+$repoRoot = Split-Path -Parent $PSScriptRoot
+
+Write-Host "=== AppInHouse-Agents v2.2 Workspace Init ===" -ForegroundColor Cyan
+
+# 1. Sync all IDE skill adapters
+Write-Host "`n[1/3] Syncing IDE skill adapters..." -ForegroundColor Cyan
+if ($ExtraSkillDirs.Count -gt 0) {
+    & (Join-Path $PSScriptRoot 'sync-adapters.ps1') -Sync -ExtraSkillDirs $ExtraSkillDirs
+} else {
+    & (Join-Path $PSScriptRoot 'sync-adapters.ps1') -Sync
+}
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+# 2. Verify all adapters
+Write-Host "`n[2/3] Verifying IDE adapters..." -ForegroundColor Cyan
+& (Join-Path $PSScriptRoot 'verify-adapters.ps1')
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+# 3. Run Preflight
+Write-Host "`n[3/3] Running Preflight..." -ForegroundColor Cyan
+& (Join-Path $PSScriptRoot 'preflight.ps1')
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+# 4. Friendly onboarding check for template placeholders
+$overview = Join-Path $repoRoot '.agent\knowledge\01-project-overview.md'
+if ((Test-Path $overview) -and ((Get-Content -Path $overview -Raw -Encoding UTF8) -match '<Project Name>')) {
+    Write-Host "`n[TODO] Fill in .agent/knowledge/01-project-overview.md, 02-tech-stack.md, and `$BuildCommand/`$TestCommand in scripts/preflight.ps1." -ForegroundColor Yellow
+}
+
+Write-Host "`nWorkspace initialization complete." -ForegroundColor Green
+exit 0

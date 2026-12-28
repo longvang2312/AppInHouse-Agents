@@ -4,11 +4,15 @@ module: core
 lane: FAST
 risk_level: LOW
 status: PENDING
+base_ref: main
 review_round: 0
 review_verdict: PENDING
-preflight: NOT_RUN
 approval_required: true
 created: YYYY-MM-DD
+verification:
+  commit: null
+  preflight: NOT_RUN
+review_history: []
 whitelist:
   - "path/to/file1"
   - "path/to/test1"
@@ -31,8 +35,9 @@ whitelist:
 
 ## 4. Independent Review (`@reviewer` — 1 round typical, max 3)
 - **Review Date (UTC)**: `YYYY-MM-DD`
+- **Reviewed Commit**: `<must match verification.commit>`
 - **Independent Build/Test & Whitelist Check**: ...
 - **Findings**: None / ...
 
-## 5. Final Sign-Off (`@arch` / `@pm`)
+## 5. Final Sign-Off (`@pm` / `@arch`)
 - **Decision**: `PENDING`

@@ -4,11 +4,23 @@ module: core
 lane: STANDARD
 risk_level: MEDIUM
 status: PENDING
+base_ref: main
 review_round: 0
 review_verdict: PENDING
-preflight: NOT_RUN
 approval_required: true
 created: YYYY-MM-DD
+verification:
+  commit: null
+  preflight: NOT_RUN
+review_history: []
+# Append an entry on each review round (do NOT overwrite previous rounds):
+# review_history:
+#   - round: 1
+#     reviewer: "@reviewer"
+#     commit: "<commit-sha>"
+#     result: CHANGES_REQUESTED
+#     blockers: 1
+#     majors: 0
 whitelist:
   - "src/<module>/**"
   - "tests/<module>/**"
@@ -18,13 +30,14 @@ whitelist:
 
 - **Orchestrator**: `@arch` / `@pm`
 - **Implementer**: `@backend` / `@data` / `@fe`
-- **Reviewer**: `@qa` + `@sec` (`@reviewer`)
+- **Reviewer**: `@reviewer` (`@qa` + `@sec`, independent from Implementer)
 - **Reference**: `02_Process/plans/PLAN-<wave>.md` *(or direct user prompt)*
 
-> **Machine-Readable Metadata**: The YAML frontmatter above is validated by `scripts/validate-handoff.ps1` and scanned by `scripts/handoff-status.ps1`.
-> Valid `status`: `PENDING`, `IN_PROGRESS`, `READY_FOR_REVIEW`, `CHANGES_REQUESTED`, `BLOCKED_RESCOPE`, `REVIEW_PASSED`, `APPROVED`.
-> Valid `lane`: `STANDARD`, `FAST` (DB/Auth/Security/Prod CI MUST be `STANDARD`).
-> Valid `preflight`: `NOT_RUN`, `PASSED`, `FAILED`.
+> **Machine-Readable Metadata (v2.2)**: Validated by `scripts/validate-handoff.ps1` and scanned by `scripts/handoff-status.ps1`.
+> - Valid `status`: `PENDING`, `IN_PROGRESS`, `READY_FOR_REVIEW`, `CHANGES_REQUESTED`, `BLOCKED_RESCOPE`, `REVIEW_PASSED`, `APPROVED`.
+> - Valid `lane`: `STANDARD`, `FAST` (DB/Auth/Security/Prod CI MUST be `STANDARD`).
+> - Valid `verification.preflight`: `NOT_RUN`, `PASSED`, `FAILED`. `verification.commit` MUST match the verified `HEAD` commit; any subsequent code edit invalidates prior verification.
+> - `review_round` MUST equal the number of entries in `review_history`.
 
 ---
 
@@ -35,7 +48,7 @@ Define the business goal, API/DB/UI contracts, security constraints, and edge-ca
 
 ## 2. File Scope & Whitelist
 
-> **Hard Constraint**: The Implementer is **ONLY** allowed to create or modify files matching the `whitelist` patterns in the YAML frontmatter above. Enforced via `scripts/validate-handoff.ps1 -CheckGitDiff`.
+> **Hard Constraint**: The Implementer is **ONLY** allowed to create, modify, rename, or delete files matching the `whitelist` patterns in the YAML frontmatter above. Enforced across staged, unstaged, untracked (`-uall`), renamed, and branch-committed diffs (`base_ref...HEAD`) via `scripts/validate-handoff.ps1 -CheckGitDiff`.
 
 **Explicitly Forbidden**: `01_Input/**`, `AGENTS.md`, `docs/architecture/**`, `<unrelated modules>`.
 
@@ -52,8 +65,8 @@ Define the business goal, API/DB/UI contracts, security constraints, and edge-ca
 ## 4. Implementation Report & Structured Verification Evidence (Implementer)
 
 - **Files Changed**: ...
-- **Verification Evidence** *(Required before `READY_FOR_REVIEW`)*:
-  - **Git Commit / Base**: `<commit-sha or branch>`
+- **Verification Evidence** *(Required before `READY_FOR_REVIEW`; `verification.commit` must match HEAD)*:
+  - **Git Commit / Base**: `<commit-sha>` (base: `main`)
   - **Timestamp (UTC)**: `YYYY-MM-DDTHH:MM:SSZ`
   - **Commands & Exit Codes**:
     - `scripts/preflight.ps1 -Test` → Exit Code: `<0>`
@@ -63,26 +76,27 @@ Define the business goal, API/DB/UI contracts, security constraints, and edge-ca
 
 ---
 
-## 5. Independent Code Review (`@qa` + `@sec` — Max 3 Rounds)
+## 5. Independent Code Review (`@reviewer` — Max 3 Rounds)
 
-- **Reviewer**: `@qa` + `@sec`
+- **Reviewer**: `@reviewer` (`@qa` + `@sec`)
 - **Review Date (UTC)**: `YYYY-MM-DD`
-- **Review Round**: *(must match frontmatter `review_round`: 1..3)*
+- **Reviewed Commit**: `<must match verification.commit>`
+- **Review Round**: *(must match frontmatter `review_round` & `review_history.Count`: 1..3)*
 - **Verdict**: *(must match frontmatter `review_verdict`: `REVIEW_PASSED` | `CHANGES_REQUESTED` | `BLOCKED_RESCOPE`)*
 
 ### Independent Verification
 - Re-run `scripts/preflight.ps1 -Test`: `<exit code & summary>`
-- Whitelist Check (`scripts/validate-handoff.ps1 -CheckGitDiff`): `<PASS / VIOLATION>`
+- Whitelist & Commit Check (`scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit`): `<PASS / VIOLATION>`
 
 ### Findings
-| # | Severity | File:Line | Issue | Recommendation |
-| :-: | :--- | :--- | :--- | :--- |
-| — | — | — | — | — |
+| # | Round | Severity | File:Line | Issue | Recommendation |
+| :-: | :-: | :--- | :--- | :--- | :--- |
+| — | — | — | — | — | — |
 
 ---
 
 ## 6. Final Sign-Off (`@pm` / `@arch`)
 
-- **Decision**: `PENDING` <!-- APPROVED | RESCOPED -->
+- **Decision**: `PENDING` *(set to `APPROVED` only when `review_verdict == REVIEW_PASSED` and `verification.preflight == PASSED`)*
+- **Approved By**: `@pm` / `@arch`
 - **Date (UTC)**: `YYYY-MM-DD`
-- **Notes**: ...

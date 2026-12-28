@@ -1,0 +1,13 @@
+---
+name: 02-implementation-backend
+description: Backend Developer role (@backend / @coder). Use when implementing business logic, APIs, SDKs, bug fixes, and Unit/Integration tests strictly within a Handoff Whitelist.
+---
+# Skill: Backend Implementation Agent (`@backend` / `@coder`)
+
+## Execution Steps
+1. Read Handoff Sections 1–3, `.agent/rules/01-architecture-and-code-rules.md`, and `.agent/rules/06-lessons-learned.md`.
+2. Set Handoff status to `IN_PROGRESS`.
+3. Implement code and tests **strictly inside the Whitelist (Section 2)**. Escalate to `@arch` before touching out-of-scope files.
+4. Run `scripts/preflight.ps1` and the full test suite — require **0 warnings, 0 errors, 0 failed, 0 skipped**.
+5. Record actual build/test evidence and changed files in **Section 4**, then set status to `READY_FOR_REVIEW`.
+6. On `CHANGES_REQUESTED`, address every finding ID, log "Fix Round X" in Section 4, re-run full build & tests, and return to `READY_FOR_REVIEW`.

@@ -2,13 +2,15 @@
 .SYNOPSIS
     Validates SKILL.md files in .agent/skills/ (and optional external dirs) and performs a
     one-way sync to IDE auto-discovery folders (.agents/skills, .claude/skills, .cursor/skills, .github/skills).
-    Supports -Check mode for CI drift detection (exits non-zero if any skill is invalid or out of sync).
+    Supports explicit -Sync and -Check modes (defaults to -Sync when neither is specified).
+    Note: .github/skills/ is committed to Git for GitHub Copilot cloud/CI; local mirrors are gitignored.
     Compatible with Windows PowerShell 5.1 and PowerShell 7+ (pwsh).
 
 .EXAMPLE
-    powershell -ExecutionPolicy Bypass -File scripts\sync-adapters.ps1
+    powershell -ExecutionPolicy Bypass -File scripts\sync-adapters.ps1 -Sync
     powershell -ExecutionPolicy Bypass -File scripts\sync-adapters.ps1 -Check
-    powershell -ExecutionPolicy Bypass -File scripts\sync-adapters.ps1 -ExtraSkillDirs "D:\Shared-Skills"
+    powershell -ExecutionPolicy Bypass -File scripts\sync-adapters.ps1 -Check -Targets github
+    powershell -ExecutionPolicy Bypass -File scripts\sync-adapters.ps1 -Sync -ExtraSkillDirs "D:\Shared-Skills"
 #>
 [CmdletBinding()]
 param(
@@ -17,10 +19,18 @@ param(
 
     [string[]]$ExtraSkillDirs = @(),
 
+    [switch]$Sync,
     [switch]$Check
 )
 
 $ErrorActionPreference = 'Stop'
+if ($Sync -and $Check) {
+    throw "Cannot combine -Sync and -Check in the same invocation. Run one mode at a time."
+}
+if (-not $Check) {
+    $Sync = $true
+}
+
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $sourceSkills = Join-Path $repoRoot '.agent\skills'
 $localConfigPath = Join-Path $repoRoot '.agent\local.config.json'
@@ -118,12 +128,13 @@ $targetMap = @{
 }
 
 if ($Check) {
-    Write-Host "=== Check Skills Sync & Schema (Core: $coreCount valid skill(s)) ===" -ForegroundColor Cyan
+    Write-Host "=== Check Skills Sync & Schema (Core: $coreCount valid skill(s) | Targets: $($Targets -join ', ')) ===" -ForegroundColor Cyan
     $driftCount = 0
     foreach ($t in $Targets) {
         $dest = $targetMap[$t]
+        $targetDrift = 0
         if (-not (Test-Path $dest)) {
-            Write-Host "[DRIFT] Target folder missing: $dest (run scripts/sync-adapters.ps1)" -ForegroundColor Red
+            Write-Host "[DRIFT] Target folder missing: $dest (run scripts/sync-adapters.ps1 -Sync)" -ForegroundColor Red
             $driftCount++
             continue
         }
@@ -132,6 +143,7 @@ if ($Check) {
             if (-not $skillMap.Contains($dName)) {
                 Write-Host "[DRIFT] Stale skill '$dName' exists in $dest but not in source." -ForegroundColor Red
                 $driftCount++
+                $targetDrift++
             }
         }
         foreach ($sName in $skillMap.Keys) {
@@ -140,24 +152,26 @@ if ($Check) {
             if (-not (Test-Path $dstFile)) {
                 Write-Host "[DRIFT] Missing '$sName/SKILL.md' in $dest." -ForegroundColor Red
                 $driftCount++
+                $targetDrift++
             } else {
                 $srcHash = (Get-FileHash -Path $srcFile -Algorithm SHA256).Hash
                 $dstHash = (Get-FileHash -Path $dstFile -Algorithm SHA256).Hash
                 if ($srcHash -ne $dstHash) {
                     Write-Host "[DRIFT] Content mismatch for '$sName/SKILL.md' in $dest." -ForegroundColor Red
                     $driftCount++
+                    $targetDrift++
                 }
             }
         }
-        if ($driftCount -eq 0) {
+        if ($targetDrift -eq 0) {
             Write-Host "[PASS] $dest is in sync ($($skillMap.Count) skill(s))." -ForegroundColor Green
         }
     }
     if ($driftCount -gt 0) {
-        Write-Host "`nSkill sync check FAILED ($driftCount drift issue(s)). Run scripts/sync-adapters.ps1." -ForegroundColor Red
+        Write-Host "`nSkill sync check FAILED ($driftCount drift issue(s)). Run scripts/sync-adapters.ps1 -Sync." -ForegroundColor Red
         exit 1
     }
-    Write-Host "`nAll skill adapters are valid and in sync." -ForegroundColor Green
+    Write-Host "`nAll requested skill adapters are valid and in sync." -ForegroundColor Green
     exit 0
 }
 
@@ -178,3 +192,4 @@ foreach ($t in $Targets) {
 }
 
 Write-Host "Done. Edit core skills in .agent/skills/ or configure external paths in .agent/local.config.json." -ForegroundColor Cyan
+exit 0

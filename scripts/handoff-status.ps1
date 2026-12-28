@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
     Scans docs/handoffs/**/*.md (YAML frontmatter Single Source of Truth) and prints
-    task status, lane, AC progress, and review round circuit-breaker alerts.
+    task status, lane, AC progress, verification commit freshness, and circuit-breaker alerts.
     Compatible with Windows PowerShell 5.1 and PowerShell 7+ (pwsh).
 
 .EXAMPLE
@@ -29,6 +29,12 @@ if (-not (Test-Path $searchRoot)) {
     exit 0
 }
 
+$headSha = ''
+if (Test-Path (Join-Path $repoRoot '.git')) {
+    $headSha = (& git -C $repoRoot rev-parse HEAD 2>$null)
+    if ($LASTEXITCODE -ne 0) { $headSha = '' }
+}
+
 $files = @(Get-ChildItem -Path $searchRoot -Recurse -Filter '*.md' |
     Where-Object { $_.Name -notmatch 'TEMPLATE\.md$' } |
     Sort-Object FullName)
@@ -45,27 +51,43 @@ foreach ($f in $files) {
     $lane      = 'STANDARD'
     $status    = 'UNKNOWN'
     $preflight = 'NOT_RUN'
+    $verCommit = ''
     $maxReview = 0
 
     if ($raw -match '(?s)\A---\r?\n(.*?)\r?\n---') {
         $yaml = $Matches[1]
-        if ($yaml -match '(?m)^task_id\s*:\s*(.+)$')      { $taskId    = $Matches[1].Trim().Trim('"') }
-        if ($yaml -match '(?m)^module\s*:\s*(.+)$')       { $mod       = $Matches[1].Trim().Trim('"') }
-        if ($yaml -match '(?m)^lane\s*:\s*(.+)$')         { $lane      = $Matches[1].Trim().Trim('"') }
-        if ($yaml -match '(?m)^status\s*:\s*(.+)$')       { $status    = $Matches[1].Trim().Trim('"') }
-        if ($yaml -match '(?m)^preflight\s*:\s*(.+)$')    { $preflight = $Matches[1].Trim().Trim('"') }
+        if ($yaml -match '(?m)^task_id\s*:\s*(.+)$')      { $taskId    = $Matches[1].Trim().Trim('"').Trim("'") }
+        if ($yaml -match '(?m)^module\s*:\s*(.+)$')       { $mod       = $Matches[1].Trim().Trim('"').Trim("'") }
+        if ($yaml -match '(?m)^lane\s*:\s*(.+)$')         { $lane      = $Matches[1].Trim().Trim('"').Trim("'") }
+        if ($yaml -match '(?m)^status\s*:\s*(.+)$')       { $status    = $Matches[1].Trim().Trim('"').Trim("'") }
         if ($yaml -match '(?m)^review_round\s*:\s*(\d+)') { $maxReview = [int]$Matches[1] }
+
+        # v2.2 nested verification block (with legacy fallback)
+        if ($yaml -match '(?m)^\s+preflight\s*:\s*(.+)$') {
+            $preflight = $Matches[1].Trim().Trim('"').Trim("'")
+        } elseif ($yaml -match '(?m)^preflight\s*:\s*(.+)$') {
+            $preflight = $Matches[1].Trim().Trim('"').Trim("'")
+        }
+        if ($yaml -match '(?m)^\s+commit\s*:\s*(.+)$') {
+            $c = $Matches[1].Trim().Trim('"').Trim("'")
+            if ($c -ine 'null' -and $c -ne '~') { $verCommit = $c }
+        }
     }
 
     $acDone  = ([regex]::Matches($raw, '(?m)^-\s*\[x\]\s*\*\*AC')).Count
     $acOpen  = ([regex]::Matches($raw, '(?m)^-\s*\[ \]\s*\*\*AC')).Count
     $acTotal = $acDone + $acOpen
 
-    $alert = ''
+    $alerts = New-Object System.Collections.Generic.List[string]
     if ($status -eq 'BLOCKED_RESCOPE') {
-        $alert = 'RESCOPE_REQUIRED'
+        $alerts.Add('RESCOPE_REQUIRED')
     } elseif ($maxReview -ge 3 -and $status -notin @('REVIEW_PASSED', 'APPROVED')) {
-        $alert = 'MAX_3_REVIEWS_REACHED'
+        $alerts.Add('MAX_3_REVIEWS_REACHED')
+    }
+    if ($status -in @('READY_FOR_REVIEW', 'REVIEW_PASSED') -and (-not [string]::IsNullOrWhiteSpace($headSha))) {
+        if ([string]::IsNullOrWhiteSpace($verCommit) -or (-not $headSha.StartsWith($verCommit, [System.StringComparison]::OrdinalIgnoreCase))) {
+            $alerts.Add('STALE_VERIFY')
+        }
     }
 
     $rows.Add([pscustomobject]@{
@@ -74,9 +96,10 @@ foreach ($f in $files) {
         Lane      = $lane
         Status    = $status
         Preflight = $preflight
+        Commit    = if ($verCommit) { $verCommit.Substring(0, [Math]::Min(7, $verCommit.Length)) } else { '-' }
         AC        = if ($acTotal -gt 0) { "$acDone/$acTotal" } else { '-' }
         Reviews   = "$maxReview/3"
-        Alert     = $alert
+        Alert     = ($alerts -join ',')
         File      = $relPath
     })
 }
@@ -86,7 +109,7 @@ if ($Json) {
     exit 0
 }
 
-Write-Host "=== Handoff Status (Single Source: docs/handoffs/ YAML Frontmatter) ===" -ForegroundColor Cyan
+Write-Host "=== Handoff Status (Single Source: docs/handoffs/ YAML Frontmatter v2.2) ===" -ForegroundColor Cyan
 if ($rows.Count -eq 0) {
     Write-Host "No active handoffs yet (only templates found). Create your first task with @arch." -ForegroundColor Yellow
     exit 0
@@ -97,4 +120,4 @@ $blocked  = @($rows | Where-Object { $_.Status -eq 'BLOCKED_RESCOPE' -or $_.Aler
 $open     = $rows.Count - $approved
 
 Write-Host "Total: $($rows.Count) | APPROVED: $approved | Open: $open | Alerts: $blocked`n"
-$rows | Format-Table -AutoSize Module, TaskId, Lane, Status, Preflight, AC, Reviews, Alert, File
+$rows | Format-Table -AutoSize Module, TaskId, Lane, Status, Preflight, Commit, AC, Reviews, Alert, File

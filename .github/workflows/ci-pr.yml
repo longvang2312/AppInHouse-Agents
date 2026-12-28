@@ -1,4 +1,4 @@
-name: PR Quality & Harness Gate (v2.1)
+name: PR Quality & Harness Gate (v2.2)
 
 on:
   pull_request:
@@ -28,13 +28,12 @@ jobs:
           fi
           echo "01_Input/ untouched."
 
-      - name: Validate Skill Schemas
+      - name: Verify Committed Adapters & Zero Drift (.github/skills/)
         shell: pwsh
         run: |
-          ./scripts/sync-adapters.ps1
-          ./scripts/sync-adapters.ps1 -Check
+          ./scripts/verify-adapters.ps1 -CiOnly
 
-      - name: Validate Handoff Schema, State Transitions & Circuit Breaker
+      - name: Validate Handoff Schema, Review History, Commit Binding & Circuit Breaker
         shell: pwsh
         run: |
           ./scripts/validate-handoff.ps1
@@ -43,4 +42,4 @@ jobs:
       - name: Run Preflight Check
         shell: pwsh
         run: |
-          ./scripts/preflight.ps1 -Test
+          ./scripts/preflight.ps1 -Test -RequireCleanWorkingTree

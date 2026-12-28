@@ -9,6 +9,9 @@
 .agent/local.config.json
 .agent/mcp.local.json
 
+# Editor settings (per developer)
+.vscode/
+
 # OS & temporary files
 .DS_Store
 Thumbs.db

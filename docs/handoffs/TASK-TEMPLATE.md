@@ -9,6 +9,7 @@ base_ref: main
 review_round: 0
 review_verdict: PENDING
 approval_required: true
+requirements_confirmed: null # YYYY-MM-DD the user said yes to the summary; required to leave PENDING
 created: YYYY-MM-DD
 verification:
   commit: null
@@ -46,6 +47,11 @@ whitelist:
 
 ## 1. Technical Objective
 Define the business goal, API/DB/UI contracts, security constraints, and edge-case semantics.
+
+**Confirmed with the user** (from `.agent/workflows/00-request-intake.md`):
+- **Will do / will not do**: ...
+- **Questions and answers**: ...
+- **Assumptions**: ...
 
 ---
 

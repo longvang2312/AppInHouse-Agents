@@ -2,6 +2,7 @@
 
 ```mermaid
 flowchart TD
+    Q["0. Request Intake\nClarify with the user → summary → user says yes\nNo file changes before that"] --> I
     I["1. 01_Input/ (Read-Only for agents)\nOriginal User Docs"] --> P["2. 02_Process/plans/\n@arch creates PLAN-wave & ADRs"]
     P --> H["3. docs/handoffs/TASK-xxx.md\n@arch creates Handoff (PENDING)\nSections 1-3: Spec + Whitelist + AC"]
     H --> C["4. Implementation (IN_PROGRESS)\n@backend / @data / @fe\nCode + README (if whitelisted) + Preflight + Full Tests → Section 4"]
@@ -15,4 +16,4 @@ flowchart TD
     DOC --> OUT["7. 03_Output/\nPublish human-facing deliverables (guides/, reports/)"]
 ```
 
-> For small tasks (≤ 3 files, no DB/Auth changes), use the **Fast Lane**: skip Steps 1–2 and create a compact handoff directly from `docs/handoffs/MINI-TASK-TEMPLATE.md`.
+> For small tasks (≤ 3 files, no DB/Auth changes), use the **Fast Lane**: skip Steps 1–2 (**never Step 0**, see `00-request-intake.md`) and create a compact handoff directly from `docs/handoffs/MINI-TASK-TEMPLATE.md`.

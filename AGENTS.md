@@ -49,7 +49,11 @@ To prevent context bloat as projects grow, `.agent/rules/` are split into 3 tier
 
 ## 4. Execution Flow & Risk-Based Lane Gate
 
+> **Step 0 — Clarify and confirm first (mandatory for every request that changes anything):** a request such as "I want X" is not permission to edit. Read the repository, ask the user what is still unclear, send a short summary (goal, will do, will not do, done when, assumptions), and **wait for a clear yes** before creating or changing any file, branch, or commit. After the yes, run the flow below to `REVIEW_PASSED` without asking at every step; ask again when the scope changes and before push, merge, deploy, deletion, and `APPROVED`. Full procedure: [`.agent/workflows/00-request-intake.md`](.agent/workflows/00-request-intake.md).
+
 ```text
+Step 0: Chat with user     (Any agent: clarify → summary → user says yes; no file changes before that)
+           ▼
 Step 1: 01_Input/          (User's own docs — users change them freely; READ-ONLY for agents)
            ▼
 Step 2: 02_Process/        (@arch authors Wave plan: plans/PLAN-*.md + ADRs if needed)
@@ -85,6 +89,7 @@ PENDING ──► IN_PROGRESS ──► READY_FOR_REVIEW ──► REVIEW_PASSED
 ```
 
 ### Mandatory Transition Guards (Enforced by `scripts/validate-handoff.ps1`)
+- **`PENDING → any other status`**: `requirements_confirmed` holds the date the user confirmed the summary from Step 0 *(self-declared; handoffs created before v2.8 without this field are still accepted)*.
 - **`IN_PROGRESS → READY_FOR_REVIEW`**: `verification.preflight == PASSED`, `verification.commit` is `HEAD` or an ancestor of `HEAD` with all subsequent changes (committed or uncommitted) restricted strictly to the active handoff file or `PROGRESS.md` (any code edit after preflight invalidates old verification), structured evidence recorded in Section 4, and all diff changes stay strictly within active handoff `whitelist` (for `FAST` lane: max 3 changed files excluding handoff & `PROGRESS.md`, and no high-risk paths).
 - **`READY_FOR_REVIEW → REVIEW_PASSED / CHANGES_REQUESTED / BLOCKED_RESCOPE`**: Only `@reviewer` appends a new entry to `review_history` (incrementing `review_round` to match `review_history.Count`, with `reviewer != implementer`) bound to the reviewed `commit`.
   - `REVIEW_PASSED` requires `0` blockers, `0` majors, all ACs checked `[x]`, and `review_history[-1].commit == verification.commit`.
@@ -105,7 +110,7 @@ This repository defines the **Development Harness** (for coding agents modifying
 
 ## 7. Hard Constraints & Ownership
 
-1. **Session Start**: Read `PROGRESS.md` and run `scripts/handoff-status.ps1`.
+1. **Session Start**: Read `PROGRESS.md` and run `scripts/handoff-status.ps1`. For a new request, start with Step 0 in Section 4.
 2. **Data Ownership (Anti-Drift)**:
    - `docs/handoffs/<module>/TASK-*.md` (YAML frontmatter) is the **only** authoritative source of task status.
    - `PROGRESS.md` is a 1-page session summary synced from Handoffs & Git.

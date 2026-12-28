@@ -11,6 +11,7 @@ Before executing any request, you MUST read and follow:
 4. Independent review standard (when invoked as `@qa`, `@sec`, `@reviewer`): `docs/roles/CODE_REVIEWER.md`
 
 Hard constraints:
+- Clarify first: for any new request that changes something, follow `.agent/workflows/00-request-intake.md` — ask the user what is unclear, summarize, and WAIT for a clear yes before creating or changing any file, branch, or commit.
 - NEVER modify or delete files in `01_Input/`.
 - Restrict all code changes strictly to the Whitelist in `docs/handoffs/`.
 - Enforce the 3-round review circuit breaker (`BLOCKED_RESCOPE` if Round 3 still fails).

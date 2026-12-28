@@ -9,6 +9,7 @@ base_ref: main
 review_round: 0
 review_verdict: PENDING
 approval_required: true
+requirements_confirmed: null # YYYY-MM-DD the user said yes to the summary; required to leave PENDING
 created: YYYY-MM-DD
 verification:
   commit: null
@@ -24,7 +25,7 @@ whitelist:
 > **Fast Lane Eligibility Gate**: Allowed ONLY for low-risk, isolated changes (≤ 3 changed files excluding this handoff & `PROGRESS.md`, **NO** DB migrations/schema, **NO** AuthN/AuthZ, **NO** Security/Secrets, **NO** Prod CI/CD — enforced on both whitelist and actual diff). Otherwise MUST use `TASK-TEMPLATE.md` (`lane: STANDARD`).
 
 ## 1. Objective
-<Short description of the fix or change>
+<Short description of the fix or change, as confirmed with the user>
 
 ## 2. Acceptance Criteria
 - [ ] **AC1**: <Expected behavior after change>

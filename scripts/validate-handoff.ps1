@@ -482,6 +482,11 @@ foreach ($ph in $parsedHandoffs) {
     if ($verdict -and ($validVerdicts -notcontains $verdict)) { $errors.Add("Invalid review_verdict '$verdict'.") }
     if ($preflight -and ($validPreflight -notcontains $preflight)) { $errors.Add("Invalid verification.preflight '$preflight'.") }
 
+    # Handoffs created before this field existed do not have the key and are accepted
+    if ($meta.ContainsKey('requirements_confirmed') -and $status -ne 'PENDING' -and $meta['requirements_confirmed'] -notmatch '^\d{4}-\d{2}-\d{2}$') {
+        $errors.Add("Status '$status' requires 'requirements_confirmed: YYYY-MM-DD' (the date the user confirmed the request summary, see .agent/workflows/00-request-intake.md).")
+    }
+
     $wl = $meta['whitelist']
     if ($null -eq $wl -or $wl.Count -eq 0) {
         $errors.Add("Whitelist cannot be empty.")

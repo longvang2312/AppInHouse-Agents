@@ -16,6 +16,44 @@ Muốn tự xem trạng thái các task:
 powershell -ExecutionPolicy Bypass -File scripts\handoff-status.ps1
 ```
 
+Hãy mở đúng thư mục dự án, không mở thư mục cha chứa nhiều dự án. Nếu mở thư mục cha, AI có thể không đọc `AGENTS.md`, và các chốt chặn của Claude Code không chạy.
+
+## Cách đơn giản nhất: nói điều bạn muốn
+
+Bạn không cần nhớ lệnh nào. Gõ một câu bình thường, AI sẽ hỏi lại cho rõ, tóm tắt, chờ bạn đồng ý rồi mới làm:
+
+> **Bạn:** Tôi muốn xuất danh sách đơn hàng ra Excel.
+>
+> **AI:** Tôi đã xem trang Đơn hàng. Cần bạn chốt 3 điểm:
+> 1. Xuất những đơn nào? a) Theo bộ lọc đang chọn *(đề xuất)* b) Tất cả
+> 2. Ai được xuất? a) Chỉ quản lý *(đề xuất)* b) Mọi người xem được trang
+> 3. Có xuất số điện thoại khách không? a) Không *(đề xuất)* b) Có
+>
+> **Bạn:** 1a, 2a, 3b
+>
+> **AI:** Tóm tắt:
+> - Mục tiêu: quản lý tải danh sách đơn hàng để đối soát.
+> - Sẽ làm: nút Xuất Excel theo bộ lọc, có cột số điện thoại, chỉ quản lý thấy nút.
+> - Không làm: xuất PDF, gửi email tự động.
+> - Xong khi: file tải về đúng số đơn đang lọc; nhân viên thường gọi trực tiếp cũng bị từ chối.
+> - Tự quyết: tối đa 10.000 dòng mỗi lần để tránh treo máy.
+> - Cách làm: 1 task, làn STANDARD vì có phân quyền.
+>
+> Tôi bắt đầu nhé?
+>
+> **Bạn:** ok
+
+Trước chữ "ok" đó, AI không được tạo hay sửa file nào. Sau đó AI tự lập kế hoạch, viết code, test và review. AI chỉ dừng lại hỏi khi:
+
+- có việc phát sinh ngoài phần đã tóm tắt, hoặc 3 vòng review vẫn chưa đạt;
+- sắp push, merge, deploy, xóa dữ liệu hoặc ký duyệt.
+
+Muốn đổi ý lúc tóm tắt thì cứ nói, AI sẽ tóm tắt lại. Muốn nhanh thì trả lời "theo đề xuất". Nếu AI làm luôn mà chưa hỏi, gõ: `Dừng lại, làm theo .agent/workflows/00-request-intake.md.`
+
+Đây là quy tắc AI phải theo, không phải khóa tuyệt đối. Muốn chắc hơn, mở phiên ở chế độ chỉ lập kế hoạch (Plan mode trong Claude Code), khi đó AI chỉ được đọc cho tới khi bạn duyệt.
+
+Phần dưới là cách tự điều khiển từng bước.
+
 ## Làm một tính năng: 5 bước
 
 Ví dụ dưới đây làm chức năng đăng nhập, task `TASK-001`. Các dòng trích dẫn là câu bạn gõ cho AI.

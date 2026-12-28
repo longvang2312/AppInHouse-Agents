@@ -41,10 +41,11 @@ function Start-Case {
 
 # Fills in the shipped template, so the tests also cover the template's own format and comments
 function Write-Handoff {
-    param([string]$Status = 'IN_PROGRESS', [string]$Commit = '', [string]$Reviewer = '@reviewer', [string]$ExtraWhitelist = '', [string]$Template = 'TASK-TEMPLATE.md')
+    param([string]$Status = 'IN_PROGRESS', [string]$Commit = '', [string]$Reviewer = '@reviewer', [string]$ExtraWhitelist = '', [string]$Template = 'TASK-TEMPLATE.md', [string]$Confirmed = '2026-01-01')
     $text = [System.IO.File]::ReadAllText((Join-Path $work "docs/handoffs/$Template")) -replace "`r`n", "`n"
     $text = $text.Replace('MINI-TASK-XXX', 'TASK-001').Replace('TASK-XXX', 'TASK-001').Replace('<module>', 'core')
     $text = $text -replace '(?m)^status: .*$', "status: $Status"
+    if ($Confirmed) { $text = $text -replace '(?m)^requirements_confirmed: null', "requirements_confirmed: $Confirmed" }
     if ($ExtraWhitelist) { $text = $text -replace '(?m)^whitelist:$', "whitelist:`n  - `"$ExtraWhitelist`"" }
     if ($Commit) {
         $text = $text -replace '(?m)^  commit: null$', "  commit: $Commit" -replace '(?m)^  preflight: NOT_RUN$', '  preflight: PASSED'
@@ -120,6 +121,20 @@ try {
     Write-RepoFile 'other/b.txt' 'b'; $null = Save-Commit 'out of scope'
     Assert-Run 'out-of-scope committed change fails without -BaseRef' 1 "Whitelist violation: changed file 'other/b.txt'" $validator $localArgs
     Assert-Run 'nonexistent -BaseRef fails with a clear message' 1 "BaseRef 'nope' does not exist" $validator @('-BaseRef', 'nope', '-CheckGitDiff')
+
+    # --- User confirmation before work starts ---
+    foreach ($template in @('TASK-TEMPLATE.md', 'MINI-TASK-TEMPLATE.md')) {
+        Start-Case
+        Write-Handoff -Template $template -Confirmed ''
+        Assert-Run "$template cannot start without the user's confirmation" 1 'requires .requirements_confirmed' $validator
+        Write-Handoff -Template $template -Confirmed 'yes'
+        Assert-Run "$template confirmation must be a date" 1 'requires .requirements_confirmed' $validator
+        Write-Handoff -Template $template -Status PENDING -Confirmed ''
+        Assert-Run "$template may be PENDING without confirmation" 0 '' $validator
+    }
+    $older = [System.IO.File]::ReadAllText((Join-Path $work $handoff)) -replace '(?m)^requirements_confirmed: .*\n', '' -replace '(?m)^status: .*$', 'status: IN_PROGRESS'
+    Write-RepoFile $handoff $older
+    Assert-Run 'handoff from an older version without the field passes' 0 '' $validator
 
     # --- Maker-checker ---
     Start-Case

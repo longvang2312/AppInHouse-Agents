@@ -22,7 +22,7 @@ AppInHouse-Agents/
 │   ├── knowledge/              # Project overview & tech stack reference
 │   ├── rules/                  # 7 rule files (Always-On / Contextual / Enforced tiers)
 │   ├── skills/                 # 8 role SKILL.md files (single source, validated)
-│   ├── workflows/              # End-to-end execution workflow
+│   ├── workflows/              # Request intake (ask first) & end-to-end workflow
 │   └── local.config.example.json # Example for external/temporary skill folders (gitignored)
 │
 ├── 01_Input/                   # [USER-OWNED] Source docs: users edit freely, agents only read

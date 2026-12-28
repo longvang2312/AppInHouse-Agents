@@ -158,7 +158,7 @@ try {
     Write-RepoFile $handoff $text.Replace('review_verdict: CHANGES_REQUESTED', 'review_verdict: BLOCKED_RESCOPE')
     Assert-Run 'third failed round with BLOCKED_RESCOPE passes' 0 '' $validator
 
-    # --- 01_Input/ belongs to the user: any change is fine, also after review ---
+    # --- 01_Input/ may change freely, also after review ---
     Start-Case
     Write-RepoFile '01_Input/spec-a.md' 'a'; Write-RepoFile '01_Input/spec-b.md' 'b'; Write-RepoFile 'src/core/a.txt' 'some code'; $sha = Save-Commit 'code + specs'
     Write-Handoff -Status APPROVED -Commit $sha; $null = Save-Commit 'approve'

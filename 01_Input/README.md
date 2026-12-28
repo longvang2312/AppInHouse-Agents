@@ -1,6 +1,6 @@
-# 01_Input — Original Source Documents (Read-Only)
+# 01_Input — Source Documents
 
-> **HARD CONSTRAINT**: All AI agents and IDEs have **READ-ONLY** access to this folder. **NEVER** create, modify, overwrite, or delete any file in `01_Input/`.
+Requirements and reference material that plans and tasks are based on. Users and agents may add, edit, and delete files here at any time.
 
 ## What Goes Here
 - Original business requirements from Users / Product Owners (BRDs, SRS, User Stories).

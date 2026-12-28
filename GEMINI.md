@@ -6,4 +6,4 @@
 1. **Session Start**: Read `AGENTS.md` and `PROGRESS.md`; run `scripts/handoff-status.ps1`.
 2. **On `@alias`**: Read the matching `.agent/skills/<role>/SKILL.md` and relevant `.agent/rules/` files.
 3. **Typical Lead Roles (in multi-AI teams)**: `@arch` / `@pm` (Wave plans, ADRs, Handoffs, `BLOCKED_RESCOPE`, `APPROVED`), `@qa` / `@sec` (independent review per `docs/roles/CODE_REVIEWER.md`), and `@doc`.
-4. **Hard Constraints**: Never modify/delete `01_Input/`; never edit code while acting as `@reviewer`; verify all facts directly against the codebase.
+4. **Hard Constraints**: Never edit code while acting as `@reviewer`; verify all facts directly against the codebase.

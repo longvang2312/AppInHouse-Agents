@@ -8,7 +8,7 @@ This document governs **all AI agents and IDEs** (Antigravity/Gemini, Claude Cod
 
 1. **Core Contract** (`AGENTS.md`, `.agent/`, `docs/`): Tool-agnostic rules, roles, state machine, templates, and ownership boundaries.
 2. **IDE Adapters** (`GEMINI.md`, `CLAUDE.md`, `.claude/`, `.cursor/`, `.github/`, `.windsurfrules`): Tool-specific instruction loaders, skill mirrors, commands, and hooks. See [`docs/compatibility/IDE-ADAPTER-MATRIX.md`](docs/compatibility/IDE-ADAPTER-MATRIX.md) for verified support per IDE.
-3. **Enforcement Layer** (`harness.config.json`, `scripts/`, `scripts/hooks/`, `.github/workflows/ci-pr.yml`): Machine-enforced validation, Git diff/whitelist gating, the agent write guard for `01_Input/`, and CI drift detection.
+3. **Enforcement Layer** (`harness.config.json`, `scripts/`, `scripts/hooks/`, `.github/workflows/ci-pr.yml`): Machine-enforced validation, Git diff/whitelist gating, and CI drift detection.
 
 ---
 
@@ -43,14 +43,14 @@ To prevent context bloat as projects grow, `.agent/rules/` are split into 3 tier
 | :--- | :--- | :--- |
 | **Always-On** | `00-cowork-and-handoff-rules.md`, `01-architecture-and-code-rules.md`, security baselines in `03-qa-and-security-rules.md` | Every coding/review session. |
 | **Contextual** | `02-database-rules.md`, `04-frontend-ui-ux-rules.md`, `05-documentation-code-truth-rules.md`, relevant entries of `06-lessons-learned.md` | Load only when the task touches DB, UI, Docs, or matching module lessons. |
-| **Enforced** | `01_Input/` agent write guard (Claude Code hook), YAML schema, State Machine, Whitelist Diff Gate, Adapter Sync | Always enforced automatically by `scripts/`, hooks, and CI. |
+| **Enforced** | YAML schema, State Machine, Whitelist Diff Gate, Adapter Sync | Always enforced automatically by `scripts/`, hooks, and CI. |
 
 ---
 
 ## 4. Execution Flow & Risk-Based Lane Gate
 
 ```text
-Step 1: 01_Input/          (User's own docs — users change them freely; READ-ONLY for agents)
+Step 1: 01_Input/          (Source docs — users and agents may change them freely)
            ▼
 Step 2: 02_Process/        (@arch authors Wave plan: plans/PLAN-*.md + ADRs if needed)
            ▼  Split tasks Just-in-Time (one task at a time)
@@ -88,7 +88,7 @@ PENDING ──► IN_PROGRESS ──► READY_FOR_REVIEW ──► REVIEW_PASSED
 - **`IN_PROGRESS → READY_FOR_REVIEW`**: `verification.preflight == PASSED`, `verification.commit` is `HEAD` or an ancestor of `HEAD` with all subsequent changes (committed or uncommitted) restricted strictly to the active handoff file or `PROGRESS.md` (any code edit after preflight invalidates old verification), structured evidence recorded in Section 4, and all diff changes stay strictly within active handoff `whitelist` (for `FAST` lane: max 3 changed files excluding handoff & `PROGRESS.md`, and no high-risk paths).
 - **`READY_FOR_REVIEW → REVIEW_PASSED / CHANGES_REQUESTED / BLOCKED_RESCOPE`**: Only `@reviewer` appends a new entry to `review_history` (incrementing `review_round` to match `review_history.Count`, with `reviewer != implementer`) bound to the reviewed `commit`.
   - `REVIEW_PASSED` requires `0` blockers, `0` majors, all ACs checked `[x]`, and `review_history[-1].commit == verification.commit`.
-- **`REVIEW_PASSED → APPROVED`**: Only `@pm` / `@arch` may sign `APPROVED` after `review_verdict == REVIEW_PASSED`, `verification.preflight == PASSED`, and commit-bound integrity passes. Any file that must change with the task (including `README.md`) is whitelisted and edited **before** `READY_FOR_REVIEW`; afterwards only the handoff file, `PROGRESS.md` and the user's `01_Input/` may change.
+- **`REVIEW_PASSED → APPROVED`**: Only `@pm` / `@arch` may sign `APPROVED` after `review_verdict == REVIEW_PASSED`, `verification.preflight == PASSED`, and commit-bound integrity passes. Any file that must change with the task (including `README.md`) is whitelisted and edited **before** `READY_FOR_REVIEW`; afterwards only the handoff file, `PROGRESS.md` and `01_Input/` may change.
 - **Merge gate (CI, `-RequireApproved`)**: only `APPROVED` handoffs authorize changes. A PR containing only planning/reporting files (`PROGRESS.md`, `docs/handoffs/`, `docs/architecture/`, `02_Process/`, `03_Output/`) needs no approved handoff; changing a handoff template does.
 - **`CHANGES_REQUESTED → BLOCKED_RESCOPE`**: Mandatory when `review_round >= 3` and the latest review is not `REVIEW_PASSED`.
 
@@ -110,7 +110,7 @@ This repository defines the **Development Harness** (for coding agents modifying
    - `docs/handoffs/<module>/TASK-*.md` (YAML frontmatter) is the **only** authoritative source of task status.
    - `PROGRESS.md` is a 1-page session summary synced from Handoffs & Git.
    - `03_Output/reports/` summarizes completed Waves; it never overrides task status.
-3. **`01_Input/` belongs to the user**: users add, edit, rename, and delete files there freely, at any time, without a handoff. **Agents only read it and MUST NEVER write to it.** The Claude Code hook blocks agent writes on a best-effort basis; other IDEs rely on this rule, and CI does not check the folder because Git cannot tell a user's change from an agent's.
+3. **`01_Input/` is unrestricted**: users and agents may add, edit, rename, and delete files there at any time, without a handoff or whitelist entry. It holds the requirements other work is based on, so re-read a file instead of relying on an earlier copy.
 4. **100% Codebase Truth** (`.agent/rules/05-documentation-code-truth-rules.md`): Never document unimplemented features as live.
 5. **Language Policy**: Keep source code, DB schemas, git commits, and agent system files in **English**. Communicate with the user in the user's preferred language (default: **Vietnamese** with standard English technical terms, or **English** when prompted in English).
 
@@ -127,7 +127,7 @@ This repository defines the **Development Harness** (for coding agents modifying
   1. **IDE / Plugin Built-in MCP**: Use directly without duplicating config in the repo.
   2. **External / Local MCP**: Keep outside Git (e.g., `.agent/mcp.local.json`).
   3. **Project Shared MCP** *(optional)*: Reference secrets strictly via `${ENV_VAR}` — NEVER hardcode credentials.
-- **Universal MCP Guardrails**: `@reviewer` (`@qa` / `@sec`) MUST invoke MCP tools in **read-only** mode only; NO MCP tool may modify `01_Input/` or exfiltrate secrets/PII.
+- **Universal MCP Guardrails**: `@reviewer` (`@qa` / `@sec`) MUST invoke MCP tools in **read-only** mode only; NO MCP tool may exfiltrate secrets/PII.
 
 ---
 

@@ -6,4 +6,4 @@ When working in this repository, you MUST follow the single source of truth:
 - `.agent/rules/` and `.agent/skills/<role>/SKILL.md` (role-specific rules & templates)
 - `docs/roles/CODE_REVIEWER.md` (when performing independent `@qa` / `@sec` / `@reviewer` checks)
 
-Hard constraints: NEVER modify or delete `01_Input/`; strictly follow Handoff file Whitelists; NEVER fabricate undocumented or unimplemented features.
+Hard constraints: strictly follow Handoff file Whitelists; NEVER fabricate undocumented or unimplemented features.

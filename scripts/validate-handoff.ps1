@@ -541,7 +541,7 @@ foreach ($ph in $parsedHandoffs) {
 
 # 2. Diff-scoped checks: Commit-Binding, Whitelist & Fast Lane diff checks
 if ($hasGit -and ($CheckGitDiff -or $CheckCommit) -and $globalErrors.Count -eq 0) {
-    # 2a. 01_Input/ belongs to the user and may change freely: leave it out of all checks below.
+    # 2a. 01_Input/ may change freely: leave it out of all checks below.
     # For a file moved into or out of it, the path outside 01_Input/ is still checked.
     $nonInputChanges = New-Object System.Collections.Generic.List[object]
     foreach ($ce in $changedEntries) {

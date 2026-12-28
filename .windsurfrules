@@ -3,4 +3,4 @@
 All rules, `@alias` roles, project knowledge, and verification workflows are shared from the Core layer:
 1. Read `AGENTS.md` and `PROGRESS.md` at session start.
 2. When invoked with an `@alias` (`@arch`, `@backend`, `@data`, `@qa`, `@sec`, `@doc`, `@fe`, `@devops`), read `.agent/skills/<role>/SKILL.md` and `.agent/rules/`.
-3. NEVER modify or delete `01_Input/`; follow Handoff Whitelists in `docs/handoffs/` and `docs/roles/CODE_REVIEWER.md` (max 3 review rounds → `BLOCKED_RESCOPE`).
+3. Follow Handoff Whitelists in `docs/handoffs/` and `docs/roles/CODE_REVIEWER.md` (max 3 review rounds → `BLOCKED_RESCOPE`).

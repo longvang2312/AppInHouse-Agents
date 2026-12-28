@@ -1,0 +1,12 @@
+## Summary
+- **Handoff Task**: `docs/handoffs/<module>/TASK-XXX-*.md`
+- **Lane**: `Standard Lane` / `Fast Lane`
+- **What Changed**: <1–3 concise bullet points>
+
+## Mandatory Gates
+- [ ] All modified files are strictly within the Handoff Whitelist (Section 2).
+- [ ] `01_Input/` was NOT modified or deleted.
+- [ ] Local `scripts/preflight.ps1 -Test -CleanExit` passed (0 warnings, 0 errors, 100% tests pass).
+- [ ] Independent `@qa` + `@sec` review completed in Section 5 (`REVIEW_PASSED`, 0 Blocker, 0 Major).
+- [ ] `@doc` updated `README.md` / `PROGRESS.md` (if applicable) and `@arch` signed `APPROVED` in Section 6.
+- [ ] Zero hardcoded secrets or PII leakage verified.

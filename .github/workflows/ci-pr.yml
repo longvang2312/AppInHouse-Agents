@@ -1,0 +1,39 @@
+name: PR Quality & Harness Gate
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  harness-gate:
+    name: Harness & Read-Only Input Guard
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify 01_Input/ is untouched (Read-Only Guard)
+        shell: bash
+        run: |
+          CHANGED_INPUT=$(git diff --name-only origin/${{ github.base_ref }}...HEAD -- 01_Input/)
+          if [ -n "$CHANGED_INPUT" ]; then
+            echo "::error::01_Input/ is READ-ONLY and must not be modified in PRs:"
+            echo "$CHANGED_INPUT"
+            exit 1
+          fi
+          echo "01_Input/ untouched."
+
+      - name: Check Handoff Status & Circuit Breaker Alerts
+        shell: pwsh
+        run: |
+          ./scripts/handoff-status.ps1
+
+      - name: Run Preflight Check
+        shell: pwsh
+        run: |
+          ./scripts/preflight.ps1 -Test

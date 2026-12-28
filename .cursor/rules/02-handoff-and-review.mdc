@@ -1,0 +1,13 @@
+---
+description: Enforce Handoff Whitelist, Acceptance Criteria, and 3-round review circuit breaker
+globs:
+  - "docs/handoffs/**"
+alwaysApply: false
+---
+# Handoff & Independent Review Rules
+
+When working on any file in `docs/handoffs/`:
+- Follow `AGENTS.md` and `docs/roles/CODE_REVIEWER.md`.
+- Keep status values strictly within: `PENDING`, `IN_PROGRESS`, `READY_FOR_REVIEW`, `CHANGES_REQUESTED`, `BLOCKED_RESCOPE`, `REVIEW_PASSED`, `APPROVED`.
+- Reviewers (`@qa` / `@sec` / `@reviewer`) NEVER edit source code — only record findings in Section 5.
+- Max 3 review rounds: if Round 3 still has Blocker/Major findings, set status to `BLOCKED_RESCOPE` and escalate to `@arch`.

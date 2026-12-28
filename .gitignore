@@ -1,0 +1,16 @@
+# Auto-generated IDE adapter skill mirrors (created by scripts/sync-adapters.ps1)
+# Single source of truth lives in .agent/skills/
+.agents/skills/
+.claude/skills/
+.cursor/skills/
+.github/skills/
+
+# Local developer-only skill paths and personal MCP overrides
+.agent/local.config.json
+.agent/mcp.local.json
+
+# OS & temporary files
+.DS_Store
+Thumbs.db
+*.log
+*.tmp

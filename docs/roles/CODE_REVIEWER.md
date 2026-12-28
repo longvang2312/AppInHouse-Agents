@@ -10,7 +10,7 @@ Applies to any AI agent or IDE invoked as **`@reviewer`** (`@qa` + `@sec`).
 | :--- | :--- |
 | Read any file in the repository; run read-only build, test, and validation commands | **NEVER edit source code, tests, or config** (even minor typos — log as a finding for the Implementer) |
 | Append a new entry to `review_history`, update `review_round`, `review_verdict`, `status` in YAML frontmatter, and update Section 5 of the active Handoff | NEVER overwrite or delete previous `review_history` entries; NEVER alter the task specification, AC, or `whitelist` (`@arch`'s responsibility) |
-| Transition status: `READY_FOR_REVIEW` → `REVIEW_PASSED` / `CHANGES_REQUESTED` / `BLOCKED_RESCOPE` | NEVER set status to `APPROVED` (`@pm` / `@arch`'s sign-off); NEVER review a task whose code you implemented |
+| Transition status: `READY_FOR_REVIEW` → `REVIEW_PASSED` / `CHANGES_REQUESTED` / `BLOCKED_RESCOPE` | NEVER set status to `APPROVED` (`@pm` / `@arch`'s sign-off); NEVER review a task whose code you implemented (validator checks `reviewer != implementer` as a declarative guard — does not cryptographically prove identity) |
 
 ---
 
@@ -18,7 +18,7 @@ Applies to any AI agent or IDE invoked as **`@reviewer`** (`@qa` + `@sec`).
 
 1. **Read spec before code**: Inspect YAML frontmatter and Sections 1–3 before reading Section 4 and the git diff.
 2. **Verify independently**: Never trust Section 4 claims — re-run `scripts/preflight.ps1 -Test` and `scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit`.
-3. **Audit Whitelist, Commit Binding & Lane Risk**: Confirm `verification.commit` matches `HEAD`, every changed/added/deleted/renamed file (working tree + `base_ref...HEAD`) matches `whitelist`, and no DB/Auth/Security/Prod CI change slipped into `lane: FAST`.
+3. **Audit Whitelist, Commit Binding & Lane Risk**: Confirm `verification.commit` is `HEAD` or an ancestor of `HEAD` with only the handoff file / `PROGRESS.md` changed afterward, every changed/added/deleted/renamed file matches `whitelist`, and no DB/Auth/Security/Prod CI change or > 3 files slipped into `lane: FAST`.
 4. **Verify the 5 QA & Security Gates**:
    - AC coverage & real assertions (happy path, boundary values, error paths — not just "does not throw").
    - Authentication & Authorization (correct policy/scope, no IDOR/BOLA or privilege escalation).

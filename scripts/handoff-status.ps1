@@ -85,7 +85,26 @@ foreach ($f in $files) {
         $alerts.Add('MAX_3_REVIEWS_REACHED')
     }
     if ($status -in @('READY_FOR_REVIEW', 'REVIEW_PASSED') -and (-not [string]::IsNullOrWhiteSpace($headSha))) {
-        if ([string]::IsNullOrWhiteSpace($verCommit) -or (-not $headSha.StartsWith($verCommit, [System.StringComparison]::OrdinalIgnoreCase))) {
+        $isStale = $false
+        if ([string]::IsNullOrWhiteSpace($verCommit)) {
+            $isStale = $true
+        } else {
+            & git -C $repoRoot merge-base --is-ancestor $verCommit HEAD 2>$null
+            if ($LASTEXITCODE -ne 0) {
+                $isStale = $true
+            } else {
+                $postDiff = @(& git -C $repoRoot diff --name-only $verCommit 2>$null) + @(& git -C $repoRoot ls-files --others --exclude-standard 2>$null)
+                foreach ($pf in $postDiff) {
+                    $normPf = $pf.Trim().Trim('"').Replace('\', '/')
+                    if ([string]::IsNullOrWhiteSpace($normPf)) { continue }
+                    if ($normPf -ine $relPath -and $normPf -ine 'PROGRESS.md') {
+                        $isStale = $true
+                        break
+                    }
+                }
+            }
+        }
+        if ($isStale) {
             $alerts.Add('STALE_VERIFY')
         }
     }
@@ -109,7 +128,7 @@ if ($Json) {
     exit 0
 }
 
-Write-Host "=== Handoff Status (Single Source: docs/handoffs/ YAML Frontmatter v2.2) ===" -ForegroundColor Cyan
+Write-Host "=== Handoff Status (Single Source: docs/handoffs/ YAML Frontmatter v2.3) ===" -ForegroundColor Cyan
 if ($rows.Count -eq 0) {
     Write-Host "No active handoffs yet (only templates found). Create your first task with @arch." -ForegroundColor Yellow
     exit 0

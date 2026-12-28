@@ -1,4 +1,4 @@
-# AppInHouse-Agents — Coding Agent Framework v2.2 (Enforced Harness & Multi-IDE)
+# AppInHouse-Agents — Coding Agent Framework v2.3 (Enforced Harness & Multi-IDE)
 
 A clean, tool-agnostic **Development Harness** for running multiple AI coding agents / IDEs (Antigravity/Gemini, Claude Code, Cursor, GitHub Copilot, Windsurf, Codex CLI, etc.) on the same repository with **machine-enforced gates**, **commit-bound verification**, **zero rule duplication**, and **zero vendor lock-in**.
 
@@ -28,7 +28,7 @@ AppInHouse-Agents/
 │   ├── USAGE_GUIDE.md          # Complete setup & daily prompt playbook
 │   ├── architecture/           # ADR-TEMPLATE.md & accepted ADRs
 │   ├── compatibility/          # IDE-ADAPTER-MATRIX.md (per-IDE sync & smoke-test matrix)
-│   ├── handoffs/               # TASK-TEMPLATE.md, MINI-TASK-TEMPLATE.md (v2.2 YAML + review_history)
+│   ├── handoffs/               # TASK-TEMPLATE.md, MINI-TASK-TEMPLATE.md (v2.3 YAML + implementer + review_history)
 │   ├── roles/CODE_REVIEWER.md  # Independent review standard (max 3 rounds → BLOCKED_RESCOPE)
 │   └── runbooks/               # Operations runbooks
 │

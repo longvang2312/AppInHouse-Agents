@@ -11,7 +11,8 @@
 #>
 [CmdletBinding()]
 param(
-    [switch]$CiOnly
+    [switch]$CiOnly,
+    [string[]]$ExtraSkillDirs = @()
 )
 
 $ErrorActionPreference = 'Stop'
@@ -31,7 +32,7 @@ function Assert-FileContains {
     }
 }
 
-Write-Host "=== Verify IDE Adapters (v2.2 Smoke Test) ===" -ForegroundColor Cyan
+Write-Host "=== Verify IDE Adapters (v2.3 Smoke Test) ===" -ForegroundColor Cyan
 
 # 1. Core Contract
 Assert-FileContains -RelPath 'AGENTS.md' -Pattern '01_Input/' -Label 'Core'
@@ -98,6 +99,8 @@ Assert-FileContains -RelPath '.windsurfrules' -Pattern 'AGENTS\.md' -Label 'Wind
 $syncScript = Join-Path $PSScriptRoot 'sync-adapters.ps1'
 if ($CiOnly) {
     & $syncScript -Check -Targets github
+} elseif ($ExtraSkillDirs.Count -gt 0) {
+    & $syncScript -Check -ExtraSkillDirs $ExtraSkillDirs
 } else {
     & $syncScript -Check
 }

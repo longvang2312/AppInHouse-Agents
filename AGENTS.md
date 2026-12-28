@@ -1,4 +1,4 @@
-# AGENTS.md — Single Source of Truth for All AI Agents & IDEs (v2.2 Enforced Harness)
+# AGENTS.md — Single Source of Truth for All AI Agents & IDEs (v2.3 Enforced Harness)
 
 This document governs **all AI agents and IDEs** (Antigravity/Gemini, Claude Code, Cursor, GitHub Copilot, Windsurf, Codex CLI, etc.) operating in this repository. All vendor-specific files (`GEMINI.md`, `CLAUDE.md`, `.cursor/`, `.github/`, `.windsurfrules`) are thin adapters pointing here.
 
@@ -29,7 +29,7 @@ When invoked with any alias below, adopt that role and read its `SKILL.md` under
 
 ### Alias & Separation-of-Duties Rules
 - **Alias Rule**: Aliases share a skill **only** when they share authority. When permissions diverge, separate the authority explicitly:
-  - **`@qa` vs `@reviewer` (Maker–Checker)**: A developer/agent who wrote code or tests for a task MUST NOT act as `@reviewer` to sign `REVIEW_PASSED` on that same task. `@reviewer` is strictly read-only on source code.
+  - **`@qa` vs `@reviewer` (Maker–Checker)**: A developer/agent who wrote code or tests for a task MUST NOT act as `@reviewer` to sign `REVIEW_PASSED` on that same task. `@reviewer` is strictly read-only on source code. `validate-handoff.ps1` enforces `implementer != review_history[].reviewer` *(declarative check only — does not cryptographically prove identity)*.
   - **`@arch` vs `@pm`**: `@arch` owns technical architecture, ADRs, and whitelist design; `@pm` owns scope, Wave prioritization, AC acceptance, and final `APPROVED` sign-off. One agent may execute both sequentially on small teams, but transitions must still obey the state machine.
   - **`@devops` vs `@deploy`/`@ops`**: Local/CI packaging (`@devops`) must not implicitly grant production deployment or infrastructure mutation (`@ops`) without explicit human approval.
 
@@ -85,8 +85,8 @@ PENDING ──► IN_PROGRESS ──► READY_FOR_REVIEW ──► REVIEW_PASSED
 ```
 
 ### Mandatory Transition Guards (Enforced by `scripts/validate-handoff.ps1`)
-- **`IN_PROGRESS → READY_FOR_REVIEW`**: `verification.preflight == PASSED`, `verification.commit` matches current `HEAD` (any code edit after preflight invalidates old verification), structured evidence recorded in Section 4, and all working-tree + branch-committed changes stay strictly within `whitelist`.
-- **`READY_FOR_REVIEW → REVIEW_PASSED / CHANGES_REQUESTED / BLOCKED_RESCOPE`**: Only `@reviewer` appends a new entry to `review_history` (incrementing `review_round` to match `review_history.Count`) bound to the reviewed `commit`.
+- **`IN_PROGRESS → READY_FOR_REVIEW`**: `verification.preflight == PASSED`, `verification.commit` is `HEAD` or an ancestor of `HEAD` with all subsequent changes (committed or uncommitted) restricted strictly to the active handoff file or `PROGRESS.md` (any code edit after preflight invalidates old verification), structured evidence recorded in Section 4, and all diff changes stay strictly within active handoff `whitelist` (for `FAST` lane: max 3 changed files excluding handoff & `PROGRESS.md`, and no high-risk paths).
+- **`READY_FOR_REVIEW → REVIEW_PASSED / CHANGES_REQUESTED / BLOCKED_RESCOPE`**: Only `@reviewer` appends a new entry to `review_history` (incrementing `review_round` to match `review_history.Count`, with `reviewer != implementer`) bound to the reviewed `commit`.
   - `REVIEW_PASSED` requires `0` blockers, `0` majors, all ACs checked `[x]`, and `review_history[-1].commit == verification.commit`.
 - **`REVIEW_PASSED → APPROVED`**: Only `@pm` / `@arch` may sign `APPROVED` after `review_verdict == REVIEW_PASSED`, `verification.preflight == PASSED`, and commit-bound integrity passes.
 - **`CHANGES_REQUESTED → BLOCKED_RESCOPE`**: Mandatory when `review_round >= 3` and the latest review is not `REVIEW_PASSED`.
@@ -109,7 +109,7 @@ This repository defines the **Development Harness** (for coding agents modifying
    - `docs/handoffs/<module>/TASK-*.md` (YAML frontmatter) is the **only** authoritative source of task status.
    - `PROGRESS.md` is a 1-page session summary synced from Handoffs & Git.
    - `03_Output/reports/` summarizes completed Waves; it never overrides task status.
-3. **`01_Input/` is Read-Only** (4-layer defense: Policy + PreToolUse Hook + SHA-256 Manifest / Preflight + CI git-diff gate).
+3. **`01_Input/` is Read-Only for Agents (Add-Only for Users)** (4-layer defense: Policy + Local PreToolUse Hook *(assistant guardrail only)* + Preflight/SHA-256 append-only manifest + Authoritative CI `ci-pr.yml` gate). Users may add new spec files; modifying, renaming, or deleting existing files or manifest lines is strictly blocked.
 4. **100% Codebase Truth** (`.agent/rules/05-documentation-code-truth-rules.md`): Never document unimplemented features as live.
 5. **Language Policy**: Keep source code, DB schemas, git commits, and agent system files in **English**. Communicate with the user in the user's preferred language (default: **Vietnamese** with standard English technical terms, or **English** when prompted in English).
 
@@ -121,7 +121,7 @@ This repository defines the **Development Harness** (for coding agents modifying
   - `.agent/skills/` is the single source of truth.
   - `.github/skills/` is **committed to Git** so GitHub Copilot cloud/CI agents always have skills available without a local sync step; CI enforces zero drift via `scripts/sync-adapters.ps1 -Check -Targets github`.
   - `.agents/skills/`, `.claude/skills/`, and `.cursor/skills/` are **local mirrors** (gitignored) generated by `scripts/init.ps1` or `scripts/sync-adapters.ps1 -Sync`.
-- **External / Temporary Skills**: Do NOT commit personal or temporary skills to the repo. Pass `-ExtraSkillDirs` to `scripts/sync-adapters.ps1` or configure `.agent/local.config.json` (gitignored). Core skills in `.agent/skills/` take precedence on name collisions.
+- **External / Temporary Skills**: Do NOT commit personal or temporary skills to the repo. Pass `-ExtraSkillDirs` to `scripts/sync-adapters.ps1` or configure `.agent/local.config.json` (gitignored). External skills are synced **only** to local gitignored mirrors (`.agents/`, `.claude/`, `.cursor/`), never to `.github/skills/`. Core skills in `.agent/skills/` take precedence on name collisions.
 - **MCP Tool Sources (3-Tier Precedence)**:
   1. **IDE / Plugin Built-in MCP**: Use directly without duplicating config in the repo.
   2. **External / Local MCP**: Keep outside Git (e.g., `.agent/mcp.local.json`).

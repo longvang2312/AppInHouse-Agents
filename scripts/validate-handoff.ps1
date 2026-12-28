@@ -1,13 +1,14 @@
 <#
 .SYNOPSIS
-    Validates Handoff YAML frontmatter schema (v2.2), Risk-Based Fast Lane eligibility,
-    State Machine transition guards, review_history & 3-round Circuit Breaker,
-    commit-bound verification integrity, and full Git Diff Whitelist compliance
-    (staged, unstaged, untracked -uall, renames, and base_ref...HEAD commits).
+    Validates Handoff YAML frontmatter schema (v2.3), Risk-Based Fast Lane eligibility,
+    State Machine transition guards, Maker-Checker self-declared implementer vs reviewer,
+    review_history & 3-round Circuit Breaker, ancestor-aware commit-bound verification,
+    01_Input/ add-only immutability, and PR-scoped Git Diff Whitelist compliance.
     Compatible with Windows PowerShell 5.1 and PowerShell 7+ (pwsh).
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts\validate-handoff.ps1
+    powershell -ExecutionPolicy Bypass -File scripts\validate-handoff.ps1 -BaseRef origin/main -CheckGitDiff -CheckCommit
     powershell -ExecutionPolicy Bypass -File scripts\validate-handoff.ps1 -Path docs\handoffs\core\TASK-001.md -CheckGitDiff -CheckCommit
 #>
 [CmdletBinding()]
@@ -22,11 +23,18 @@ $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $handoffsRoot = Join-Path $repoRoot 'docs\handoffs'
 
+function Test-TemplateMode {
+    param([string]$Root)
+    $overviewPath = Join-Path $Root '.agent\knowledge\01-project-overview.md'
+    if (-not (Test-Path $overviewPath)) { return $false }
+    $raw = Get-Content -Path $overviewPath -Raw -Encoding UTF8
+    return ($raw -match '<Project Name>')
+}
+
 function Clean-YamlScalar {
     param([string]$Val)
     if ($null -eq $Val) { return '' }
     $v = $Val.Trim()
-    # Strip inline comments only when not quoted
     if (-not ($v.StartsWith('"') -or $v.StartsWith("'"))) {
         $hashIdx = $v.IndexOf(' #')
         if ($hashIdx -ge 0) { $v = $v.Substring(0, $hashIdx).Trim() }
@@ -58,7 +66,6 @@ function Parse-HandoffFrontmatter {
             continue
         }
 
-        # Top-level key (no leading whitespace)
         if ($line -match '^([a-zA-Z0-9_]+)\s*:\s*(.*)$') {
             $key = $Matches[1].Trim()
             $rawVal = $Matches[2].Trim()
@@ -77,7 +84,6 @@ function Parse-HandoffFrontmatter {
             continue
         }
 
-        # Nested content
         if ($section -eq 'whitelist' -and $line -match '^\s*-\s*(.+)$') {
             $item = Clean-YamlScalar -Val $Matches[1]
             if (-not [string]::IsNullOrWhiteSpace($item)) {
@@ -106,7 +112,6 @@ function Parse-HandoffFrontmatter {
         }
     }
 
-    # Backwards compatibility: fall back to legacy top-level 'preflight' if nested verification.preflight is empty
     if ([string]::IsNullOrWhiteSpace($meta['verification']['preflight']) -and $meta.ContainsKey('preflight')) {
         $meta['verification']['preflight'] = $meta['preflight']
     }
@@ -124,57 +129,166 @@ function Test-GlobMatch {
     return ($normFile -imatch "^$regexPat$")
 }
 
-function Test-CommitMatch {
-    param([string]$RecordedSha, [string]$HeadSha)
-    if ([string]::IsNullOrWhiteSpace($RecordedSha) -or [string]::IsNullOrWhiteSpace($HeadSha)) {
-        return $false
+function Resolve-CompareRef {
+    param([string]$Root, [string]$RefName)
+    if ([string]::IsNullOrWhiteSpace($RefName)) { return '' }
+    $null = & git -C $Root rev-parse --verify $RefName 2>$null
+    if ($LASTEXITCODE -ne 0) {
+        return $null
     }
-    $rec = $RecordedSha.Trim().ToLowerInvariant()
-    $head = $HeadSha.Trim().ToLowerInvariant()
-    if ($rec.Length -lt 7) { return $false }
-    return $head.StartsWith($rec)
+    $mb = (& git -C $Root merge-base $RefName HEAD 2>$null)
+    if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($mb)) {
+        return $mb.Trim()
+    }
+    return $RefName
 }
 
-function Get-AllChangedPaths {
-    param([string]$RepoRoot, [string]$ResolvedBaseRef)
-    $paths = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
+function Get-ChangedEntries {
+    param([string]$Root, [string]$CompareRef)
+    $entries = New-Object System.Collections.Generic.List[object]
+    $seen = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
 
-    # 1. Working tree: staged, unstaged, deleted, renamed, and ALL untracked files (-uall)
-    $porcelain = @(& git -C $RepoRoot status --porcelain -uall 2>$null)
-    foreach ($entry in $porcelain) {
-        if ($entry.Length -le 3) { continue }
-        $payload = $entry.Substring(3).Trim()
-        if ($payload -match '^(.+?)\s+->\s+(.+)$') {
-            $oldP = $Matches[1].Trim().Trim('"').Replace('\', '/')
-            $newP = $Matches[2].Trim().Trim('"').Replace('\', '/')
-            if ($oldP) { [void]$paths.Add($oldP) }
-            if ($newP) { [void]$paths.Add($newP) }
-        } else {
-            $p = $payload.Trim('"').Replace('\', '/')
-            if ($p) { [void]$paths.Add($p) }
-        }
-    }
-
-    # 2. Committed branch diff vs baseline (base_ref...HEAD), including both sides of renames/copies
-    if (-not [string]::IsNullOrWhiteSpace($ResolvedBaseRef)) {
-        $null = & git -C $RepoRoot rev-parse --verify $ResolvedBaseRef 2>$null
-        if ($LASTEXITCODE -eq 0) {
-            $diffLines = @(& git -C $RepoRoot diff --name-status -M "$ResolvedBaseRef...HEAD" 2>$null)
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        if (-not [string]::IsNullOrWhiteSpace($CompareRef)) {
+            # Compare merge-base directly against working tree (covers committed + staged + unstaged)
+            $diffLines = @(& git -C $Root diff --name-status -M $CompareRef 2>$null)
             foreach ($dl in $diffLines) {
                 if ([string]::IsNullOrWhiteSpace($dl)) { continue }
                 $cols = $dl -split "`t"
-                if ($cols.Count -ge 3 -and ($cols[0] -match '^[RC]')) {
-                    [void]$paths.Add($cols[1].Trim().Replace('\', '/'))
-                    [void]$paths.Add($cols[2].Trim().Replace('\', '/'))
+                $st = $cols[0].Trim()
+                if ($cols.Count -ge 3 -and ($st -match '^[RC]')) {
+                    $oldP = $cols[1].Trim().Trim('"').Replace('\', '/')
+                    $newP = $cols[2].Trim().Trim('"').Replace('\', '/')
+                    $entries.Add([pscustomobject]@{ Status = $st.Substring(0, 1); Path = $newP; OldPath = $oldP })
+                    [void]$seen.Add($newP)
+                    [void]$seen.Add($oldP)
                 } elseif ($cols.Count -ge 2) {
-                    [void]$paths.Add($cols[1].Trim().Replace('\', '/'))
+                    $p = $cols[1].Trim().Trim('"').Replace('\', '/')
+                    $entries.Add([pscustomobject]@{ Status = $st.Substring(0, 1); Path = $p; OldPath = '' })
+                    [void]$seen.Add($p)
+                }
+            }
+
+            # Add untracked files (Status = 'A')
+            $untracked = @(& git -C $Root ls-files --others --exclude-standard 2>$null)
+            foreach ($u in $untracked) {
+                if ([string]::IsNullOrWhiteSpace($u)) { continue }
+                $p = $u.Trim().Trim('"').Replace('\', '/')
+                if (-not $seen.Contains($p)) {
+                    $entries.Add([pscustomobject]@{ Status = 'A'; Path = $p; OldPath = '' })
+                    [void]$seen.Add($p)
+                }
+            }
+        } else {
+            # No base ref: inspect working tree against HEAD
+            $porcelain = @(& git -C $Root status --porcelain -uall 2>$null)
+            foreach ($line in $porcelain) {
+                if ($line.Length -le 3) { continue }
+                $xy = $line.Substring(0, 2)
+                $payload = $line.Substring(3).Trim()
+                if ($payload -match '^(.+?)\s+->\s+(.+)$') {
+                    $oldP = $Matches[1].Trim().Trim('"').Replace('\', '/')
+                    $newP = $Matches[2].Trim().Trim('"').Replace('\', '/')
+                    $entries.Add([pscustomobject]@{ Status = 'R'; Path = $newP; OldPath = $oldP })
+                } else {
+                    $p = $payload.Trim('"').Replace('\', '/')
+                    $st = 'M'
+                    if ($xy -eq '??' -or $xy.StartsWith('A')) { $st = 'A' }
+                    elseif ($xy.Contains('D')) { $st = 'D' }
+                    elseif ($xy.Contains('R')) { $st = 'R' }
+                    $entries.Add([pscustomobject]@{ Status = $st; Path = $p; OldPath = '' })
                 }
             }
         }
+    } finally {
+        $ErrorActionPreference = $prevEap
     }
 
-    return @($paths)
+    return $entries
 }
+
+function Test-ManifestAppendOnly {
+    param([string]$Root, [string]$CompareRef)
+    $refToUse = if (-not [string]::IsNullOrWhiteSpace($CompareRef)) { $CompareRef } else { 'HEAD' }
+    $oldLines = @(& git -C $Root show "${refToUse}:01_Input/.input-manifest.sha256" 2>$null)
+    if ($LASTEXITCODE -ne 0) {
+        return $null # Manifest did not exist before; creating it is allowed
+    }
+    $manifestFull = Join-Path $Root '01_Input\.input-manifest.sha256'
+    if (-not (Test-Path $manifestFull)) {
+        return "01_Input/.input-manifest.sha256 was deleted (forbidden)."
+    }
+    $newLineSet = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::Ordinal)
+    foreach ($nl in (Get-Content -Path $manifestFull -Encoding UTF8)) {
+        $t = $nl.Trim()
+        if (-not [string]::IsNullOrWhiteSpace($t)) { [void]$newLineSet.Add($t) }
+    }
+    foreach ($ol in $oldLines) {
+        $t = $ol.Trim()
+        if ([string]::IsNullOrWhiteSpace($t)) { continue }
+        if (-not $newLineSet.Contains($t)) {
+            return "01_Input/.input-manifest.sha256 violation: existing entry was modified or removed ('$t'). Only appending new entries is allowed."
+        }
+    }
+    return $null
+}
+
+function Test-CommitBinding {
+    param(
+        [string]$Root,
+        [string]$RecordedSha,
+        [string]$HandoffRelPath
+    )
+    if ([string]::IsNullOrWhiteSpace($RecordedSha) -or $RecordedSha.Trim().Length -lt 7) {
+        return "verification.commit ('$RecordedSha') is missing or too short (minimum 7 hex chars)."
+    }
+
+    $null = & git -C $Root rev-parse --verify "$RecordedSha^{commit}" 2>$null
+    if ($LASTEXITCODE -ne 0) {
+        return "verification.commit '$RecordedSha' does not resolve to a valid Git commit."
+    }
+
+    & git -C $Root merge-base --is-ancestor $RecordedSha HEAD 2>$null
+    if ($LASTEXITCODE -ne 0) {
+        return "Stale verification: verification.commit '$RecordedSha' is not HEAD or an ancestor of HEAD."
+    }
+
+    # Check ALL changes since RecordedSha (both committed and uncommitted, including untracked)
+    $postChanged = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $diffFiles = @(& git -C $Root diff --name-only $RecordedSha 2>$null)
+        $untracked = @(& git -C $Root ls-files --others --exclude-standard 2>$null)
+    } finally {
+        $ErrorActionPreference = $prevEap
+    }
+    foreach ($df in $diffFiles) {
+        if (-not [string]::IsNullOrWhiteSpace($df)) { [void]$postChanged.Add($df.Trim().Trim('"').Replace('\', '/')) }
+    }
+    foreach ($u in $untracked) {
+        if (-not [string]::IsNullOrWhiteSpace($u)) { [void]$postChanged.Add($u.Trim().Trim('"').Replace('\', '/')) }
+    }
+
+    $disallowed = New-Object System.Collections.Generic.List[string]
+    foreach ($p in $postChanged) {
+        if ($p -ieq $HandoffRelPath -or $p -ieq 'PROGRESS.md') {
+            continue
+        }
+        $disallowed.Add($p)
+    }
+
+    if ($disallowed.Count -gt 0) {
+        return "Stale verification: file(s) modified after verification.commit '$RecordedSha': $($disallowed -join ', '). Only '$HandoffRelPath' and 'PROGRESS.md' may change after preflight."
+    }
+
+    return $null
+}
+
+$isTemplateMode = Test-TemplateMode -Root $repoRoot
+$hasGit = Test-Path (Join-Path $repoRoot '.git')
 
 $files = @()
 if (-not [string]::IsNullOrWhiteSpace($Path)) {
@@ -192,18 +306,20 @@ if (-not [string]::IsNullOrWhiteSpace($Path)) {
         Sort-Object FullName)
 }
 
-Write-Host "=== Validate Handoffs (Enforced Harness v2.2) ===" -ForegroundColor Cyan
+Write-Host "=== Validate Handoffs (Enforced Harness v2.3) ===" -ForegroundColor Cyan
 
-if ($files.Count -eq 0) {
-    Write-Host "No active handoffs to validate (only templates present)." -ForegroundColor Yellow
-    exit 0
-}
+$totalErrors = 0
+$globalErrors = New-Object System.Collections.Generic.List[string]
+$globalWarnings = New-Object System.Collections.Generic.List[string]
 
-$hasGit  = Test-Path (Join-Path $repoRoot '.git')
-$headSha = ''
-if ($hasGit) {
-    $headSha = (& git -C $repoRoot rev-parse HEAD 2>$null)
-    if ($LASTEXITCODE -ne 0) { $headSha = '' }
+# Resolve BaseRef strictly when provided (fail if non-existent; never silently skip)
+$compareRef = ''
+if ($hasGit -and -not [string]::IsNullOrWhiteSpace($BaseRef)) {
+    $compareRef = Resolve-CompareRef -Root $repoRoot -RefName $BaseRef
+    if ($null -eq $compareRef) {
+        $globalErrors.Add("BaseRef '$BaseRef' does not exist in Git. Cannot perform diff verification.")
+        $compareRef = ''
+    }
 }
 
 $validStatuses  = @('PENDING', 'IN_PROGRESS', 'READY_FOR_REVIEW', 'CHANGES_REQUESTED', 'BLOCKED_RESCOPE', 'REVIEW_PASSED', 'APPROVED')
@@ -212,181 +328,338 @@ $validRisks     = @('LOW', 'MEDIUM', 'HIGH', 'CRITICAL')
 $validVerdicts  = @('PENDING', 'REVIEW_PASSED', 'CHANGES_REQUESTED', 'BLOCKED_RESCOPE')
 $validResults   = @('REVIEW_PASSED', 'CHANGES_REQUESTED', 'BLOCKED_RESCOPE')
 $validPreflight = @('NOT_RUN', 'PASSED', 'FAILED')
+$highRiskRegex  = '(migration|schema|auth|security|secret|\.github/workflows)'
 
-$totalErrors = 0
-
+# Parse all handoffs first
+$parsedHandoffs = New-Object System.Collections.Generic.List[object]
 foreach ($f in $files) {
     $relPath = $f.FullName.Substring($repoRoot.Length + 1).Replace('\', '/')
     $raw = Get-Content -Path $f.FullName -Raw -Encoding UTF8
     $meta = Parse-HandoffFrontmatter -Content $raw
-    $errors = New-Object System.Collections.Generic.List[string]
+    $parsedHandoffs.Add([pscustomobject]@{
+        File    = $f
+        RelPath = $relPath
+        Raw     = $raw
+        Meta    = $meta
+        Errors  = (New-Object System.Collections.Generic.List[string])
+    })
+}
+
+# If -Path was explicitly given without -BaseRef, resolve its base_ref strictly
+if ($hasGit -and ($CheckGitDiff -or $CheckCommit) -and [string]::IsNullOrWhiteSpace($BaseRef) -and (-not [string]::IsNullOrWhiteSpace($Path)) -and $parsedHandoffs.Count -eq 1) {
+    $pMeta = $parsedHandoffs[0].Meta
+    if ($null -ne $pMeta -and $pMeta.ContainsKey('base_ref') -and -not [string]::IsNullOrWhiteSpace($pMeta['base_ref'])) {
+        $compareRef = Resolve-CompareRef -Root $repoRoot -RefName $pMeta['base_ref']
+        if ($null -eq $compareRef) {
+            $parsedHandoffs[0].Errors.Add("Handoff base_ref '$($pMeta['base_ref'])' does not exist in Git.")
+            $compareRef = ''
+        }
+    }
+}
+
+# Collect changed entries when -CheckGitDiff or -CheckCommit is requested
+$changedEntries = New-Object System.Collections.Generic.List[object]
+$changedPathSet = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
+if ($hasGit -and ($CheckGitDiff -or $CheckCommit) -and $globalErrors.Count -eq 0) {
+    $changedEntries = Get-ChangedEntries -Root $repoRoot -CompareRef $compareRef
+    foreach ($ce in $changedEntries) {
+        [void]$changedPathSet.Add($ce.Path)
+        if (-not [string]::IsNullOrWhiteSpace($ce.OldPath)) { [void]$changedPathSet.Add($ce.OldPath) }
+    }
+}
+
+# Determine active handoffs scoped to diff (or explicit -Path)
+$activeHandoffs = New-Object System.Collections.Generic.List[object]
+if ($CheckGitDiff -or $CheckCommit) {
+    if (-not [string]::IsNullOrWhiteSpace($Path)) {
+        foreach ($ph in $parsedHandoffs) { $activeHandoffs.Add($ph) }
+    } else {
+        foreach ($ph in $parsedHandoffs) {
+            if ($changedPathSet.Contains($ph.RelPath)) {
+                $activeHandoffs.Add($ph)
+            }
+        }
+    }
+}
+
+# 1. Schema, State Machine, Maker-Checker, Review History, Circuit Breaker on ALL handoffs
+foreach ($ph in $parsedHandoffs) {
+    $meta   = $ph.Meta
+    $raw    = $ph.Raw
+    $errors = $ph.Errors
 
     if ($null -eq $meta) {
         $errors.Add("Missing YAML frontmatter block (--- ... ---) at top of file.")
+        continue
+    }
+
+    foreach ($req in @('task_id', 'module', 'lane', 'risk_level', 'status', 'implementer', 'review_round', 'review_verdict')) {
+        if (-not $meta.ContainsKey($req) -or [string]::IsNullOrWhiteSpace($meta[$req])) {
+            $errors.Add("Missing required frontmatter field: '$req'.")
+        }
+    }
+
+    $status      = $meta['status']
+    $lane        = $meta['lane']
+    $risk        = $meta['risk_level']
+    $implementer = if ($meta.ContainsKey('implementer')) { $meta['implementer'] } else { '' }
+    $verdict     = $meta['review_verdict']
+    $preflight   = $meta['verification']['preflight']
+    $verCommit   = $meta['verification']['commit']
+    $history     = $meta['review_history']
+
+    if ([string]::IsNullOrWhiteSpace($preflight)) {
+        $errors.Add("Missing required field: 'verification.preflight'.")
+    }
+
+    $round = 0
+    if ($meta.ContainsKey('review_round') -and ($meta['review_round'] -match '^\d+$')) {
+        $round = [int]$meta['review_round']
     } else {
-        # 1. Required fields & enum checks
-        foreach ($req in @('task_id', 'module', 'lane', 'risk_level', 'status', 'review_round', 'review_verdict')) {
-            if (-not $meta.ContainsKey($req) -or [string]::IsNullOrWhiteSpace($meta[$req])) {
-                $errors.Add("Missing required frontmatter field: '$req'.")
+        $errors.Add("Field 'review_round' must be a non-negative integer.")
+    }
+
+    if ($status -and ($validStatuses -notcontains $status)) { $errors.Add("Invalid status '$status'.") }
+    if ($lane -and ($validLanes -notcontains $lane)) { $errors.Add("Invalid lane '$lane'.") }
+    if ($risk -and ($validRisks -notcontains $risk)) { $errors.Add("Invalid risk_level '$risk'.") }
+    if ($verdict -and ($validVerdicts -notcontains $verdict)) { $errors.Add("Invalid review_verdict '$verdict'.") }
+    if ($preflight -and ($validPreflight -notcontains $preflight)) { $errors.Add("Invalid verification.preflight '$preflight'.") }
+
+    $wl = $meta['whitelist']
+    if ($null -eq $wl -or $wl.Count -eq 0) {
+        $errors.Add("Whitelist cannot be empty.")
+    }
+
+    # Risk-Based Fast Lane Gate (static whitelist + risk check)
+    if ($lane -eq 'FAST') {
+        if ($risk -in @('HIGH', 'CRITICAL')) {
+            $errors.Add("Fast Lane is forbidden for risk_level '$risk'. Must use lane: STANDARD.")
+        }
+        foreach ($p in $wl) {
+            if ($p -imatch $highRiskRegex) {
+                $errors.Add("Fast Lane whitelist pattern '$p' touches high-risk area (DB/Auth/Security/CI). Must use lane: STANDARD.")
             }
         }
+    }
 
-        $status    = $meta['status']
-        $lane      = $meta['lane']
-        $risk      = $meta['risk_level']
-        $verdict   = $meta['review_verdict']
-        $preflight = $meta['verification']['preflight']
-        $verCommit = $meta['verification']['commit']
-        $history   = $meta['review_history']
-        $taskBase  = if (-not [string]::IsNullOrWhiteSpace($BaseRef)) { $BaseRef } elseif ($meta.ContainsKey('base_ref')) { $meta['base_ref'] } else { '' }
+    # AC checkbox counts
+    $acDone = ([regex]::Matches($raw, '(?m)^-\s*\[x\]\s*\*\*AC')).Count
+    $acOpen = ([regex]::Matches($raw, '(?m)^-\s*\[ \]\s*\*\*AC')).Count
+    if (($acDone + $acOpen) -eq 0) {
+        $errors.Add("No Acceptance Criteria (- [ ] **AC1**...) found.")
+    }
 
-        if ([string]::IsNullOrWhiteSpace($preflight)) {
-            $errors.Add("Missing required field: 'verification.preflight'.")
+    # Review History & Maker-Checker Integrity Checks
+    if ($round -ne $history.Count) {
+        $errors.Add("review_round ($round) must match review_history entry count ($($history.Count)).")
+    }
+
+    $expectedRound = 1
+    foreach ($entry in $history) {
+        $eRound = if ($entry.ContainsKey('round') -and $entry['round'] -match '^\d+$') { [int]$entry['round'] } else { -1 }
+        if ($eRound -ne $expectedRound) {
+            $errors.Add("review_history entry #$expectedRound has invalid or non-sequential round '$($entry['round'])'.")
         }
+        if (-not $entry.ContainsKey('reviewer') -or [string]::IsNullOrWhiteSpace($entry['reviewer'])) {
+            $errors.Add("review_history round $expectedRound is missing 'reviewer'.")
+        } elseif (-not [string]::IsNullOrWhiteSpace($implementer) -and ($entry['reviewer'].Trim() -ieq $implementer.Trim())) {
+            $errors.Add("Maker-checker violation: review_history round $expectedRound reviewer '$($entry['reviewer'])' cannot match implementer '$implementer'.")
+        }
+        if (-not $entry.ContainsKey('commit') -or [string]::IsNullOrWhiteSpace($entry['commit'])) {
+            $errors.Add("review_history round $expectedRound is missing 'commit'.")
+        }
+        $eRes = if ($entry.ContainsKey('result')) { $entry['result'] } else { '' }
+        if ($validResults -notcontains $eRes) {
+            $errors.Add("review_history round $expectedRound has invalid result '$eRes'.")
+        }
+        $eBlockers = if ($entry.ContainsKey('blockers') -and $entry['blockers'] -match '^\d+$') { [int]$entry['blockers'] } else { -1 }
+        $eMajors   = if ($entry.ContainsKey('majors') -and $entry['majors'] -match '^\d+$') { [int]$entry['majors'] } else { -1 }
+        if ($eBlockers -lt 0 -or $eMajors -lt 0) {
+            $errors.Add("review_history round $expectedRound requires non-negative integer 'blockers' and 'majors'.")
+        } elseif ($eRes -eq 'REVIEW_PASSED' -and ($eBlockers -gt 0 -or $eMajors -gt 0)) {
+            $errors.Add("review_history round $expectedRound cannot be REVIEW_PASSED with blockers=$eBlockers, majors=$eMajors.")
+        }
+        $expectedRound++
+    }
 
-        $round = 0
-        if ($meta.ContainsKey('review_round') -and ($meta['review_round'] -match '^\d+$')) {
-            $round = [int]$meta['review_round']
+    $lastReview = if ($history.Count -gt 0) { $history[$history.Count - 1] } else { $null }
+    if ($null -ne $lastReview -and $lastReview['result'] -ne $verdict) {
+        $errors.Add("review_verdict ('$verdict') must match latest review_history result ('$($lastReview['result'])').")
+    }
+
+    # State Machine Transition Guards
+    if ($status -in @('READY_FOR_REVIEW', 'REVIEW_PASSED', 'APPROVED')) {
+        if ($preflight -ne 'PASSED') {
+            $errors.Add("Status '$status' requires verification.preflight: PASSED (current: '$preflight').")
+        }
+        if ([string]::IsNullOrWhiteSpace($verCommit)) {
+            $errors.Add("Status '$status' requires non-null verification.commit.")
+        }
+    }
+
+    if ($status -in @('REVIEW_PASSED', 'APPROVED')) {
+        if ($verdict -ne 'REVIEW_PASSED') {
+            $errors.Add("Status '$status' requires review_verdict: REVIEW_PASSED (current: '$verdict').")
+        }
+        if ($round -lt 1 -or $null -eq $lastReview) {
+            $errors.Add("Status '$status' requires at least 1 independent review entry in review_history.")
+        } elseif (-not [string]::IsNullOrWhiteSpace($verCommit)) {
+            $revCommit = $lastReview['commit']
+            if (-not ($verCommit.StartsWith($revCommit, [System.StringComparison]::OrdinalIgnoreCase) -or $revCommit.StartsWith($verCommit, [System.StringComparison]::OrdinalIgnoreCase))) {
+                $errors.Add("Commit mismatch: latest review_history commit ('$revCommit') does not match verification.commit ('$verCommit').")
+            }
+        }
+        if ($acOpen -gt 0) {
+            $errors.Add("Status '$status' cannot have $acOpen unchecked Acceptance Criteria.")
+        }
+    }
+
+    # 3-Round Circuit Breaker Guard
+    if ($round -ge 3 -and $status -notin @('REVIEW_PASSED', 'APPROVED', 'BLOCKED_RESCOPE')) {
+        $errors.Add("Circuit Breaker violation: review_round=$round (>= 3) with status '$status'. Must transition to BLOCKED_RESCOPE.")
+    }
+    if ($round -ge 3 -and $null -ne $lastReview -and $lastReview['result'] -ne 'REVIEW_PASSED' -and $status -ne 'BLOCKED_RESCOPE') {
+        $errors.Add("Circuit Breaker violation: round $round did not pass review; status must be BLOCKED_RESCOPE.")
+    }
+}
+
+# 2. Diff-scoped checks: 01_Input/ add-only guard, Commit-Binding, Whitelist & Fast Lane diff checks
+if ($hasGit -and ($CheckGitDiff -or $CheckCommit) -and $globalErrors.Count -eq 0) {
+    # 2a. 01_Input/ add-only immutability check (allows adding new files; blocks modify/delete/rename of existing files)
+    $nonInputChanges = New-Object System.Collections.Generic.List[object]
+    foreach ($ce in $changedEntries) {
+        $isOldInput = (-not [string]::IsNullOrWhiteSpace($ce.OldPath)) -and ($ce.OldPath -imatch '^01_Input/')
+        $isNewInput = ($ce.Path -imatch '^01_Input/')
+
+        if ($isOldInput -or $isNewInput) {
+            if ($ce.Path -ieq '01_Input/.input-manifest.sha256' -and (-not $isOldInput)) {
+                if ($ce.Status -eq 'D' -or $ce.Status -eq 'R') {
+                    $globalErrors.Add("01_Input/.input-manifest.sha256 cannot be deleted or renamed.")
+                } elseif ($ce.Status -eq 'M') {
+                    $mErr = Test-ManifestAppendOnly -Root $repoRoot -CompareRef $compareRef
+                    if ($mErr) { $globalErrors.Add($mErr) }
+                }
+            } elseif ($ce.Status -eq 'A' -and (-not $isOldInput)) {
+                # Adding a new spec file to 01_Input/ is allowed for users
+            } else {
+                $targetDesc = if ($isOldInput -and $ce.OldPath -ne $ce.Path) { "$($ce.OldPath) -> $($ce.Path)" } else { $ce.Path }
+                $globalErrors.Add("01_Input/ READ-ONLY violation: existing file '$targetDesc' cannot be modified, deleted, or renamed (status=$($ce.Status)).")
+            }
         } else {
-            $errors.Add("Field 'review_round' must be a non-negative integer.")
+            $nonInputChanges.Add($ce)
         }
+    }
 
-        if ($status -and ($validStatuses -notcontains $status)) { $errors.Add("Invalid status '$status'.") }
-        if ($lane -and ($validLanes -notcontains $lane)) { $errors.Add("Invalid lane '$lane'.") }
-        if ($risk -and ($validRisks -notcontains $risk)) { $errors.Add("Invalid risk_level '$risk'.") }
-        if ($verdict -and ($validVerdicts -notcontains $verdict)) { $errors.Add("Invalid review_verdict '$verdict'.") }
-        if ($preflight -and ($validPreflight -notcontains $preflight)) { $errors.Add("Invalid verification.preflight '$preflight'.") }
-
-        $wl = $meta['whitelist']
-        if ($null -eq $wl -or $wl.Count -eq 0) {
-            $errors.Add("Whitelist cannot be empty.")
-        }
-
-        # 2. Risk-Based Fast Lane Gate
-        if ($lane -eq 'FAST') {
-            if ($risk -in @('HIGH', 'CRITICAL')) {
-                $errors.Add("Fast Lane is forbidden for risk_level '$risk'. Must use lane: STANDARD.")
-            }
-            foreach ($p in $wl) {
-                if ($p -imatch '(migration|schema|auth|security|secret|\.github/workflows)') {
-                    $errors.Add("Fast Lane whitelist pattern '$p' touches high-risk area (DB/Auth/Security/CI). Must use lane: STANDARD.")
+    # 2b. Commit-binding check on active handoffs only
+    if ($CheckCommit -or $CheckGitDiff) {
+        foreach ($ah in $activeHandoffs) {
+            if ($null -eq $ah.Meta) { continue }
+            $st = $ah.Meta['status']
+            $vc = $ah.Meta['verification']['commit']
+            if ($st -in @('READY_FOR_REVIEW', 'REVIEW_PASSED', 'APPROVED') -and -not [string]::IsNullOrWhiteSpace($vc)) {
+                $cbErr = Test-CommitBinding -Root $repoRoot -RecordedSha $vc -HandoffRelPath $ah.RelPath
+                if ($cbErr) {
+                    $ah.Errors.Add($cbErr)
                 }
             }
         }
+    }
 
-        # 3. AC checkbox counts
-        $acDone = ([regex]::Matches($raw, '(?m)^-\s*\[x\]\s*\*\*AC')).Count
-        $acOpen = ([regex]::Matches($raw, '(?m)^-\s*\[ \]\s*\*\*AC')).Count
-        if (($acDone + $acOpen) -eq 0) {
-            $errors.Add("No Acceptance Criteria (- [ ] **AC1**...) found.")
-        }
+    # 2c. Whitelist & Fast Lane diff checks
+    if ($CheckGitDiff) {
+        if ($nonInputChanges.Count -gt 0 -and $activeHandoffs.Count -eq 0) {
+            if ($isTemplateMode) {
+                $globalWarnings.Add("Diff has $($nonInputChanges.Count) changed file(s) without an added/modified handoff (Template Mode: WARN only).")
+            } else {
+                $globalErrors.Add("Diff has $($nonInputChanges.Count) changed file(s) without any added or modified handoff in docs/handoffs/.")
+            }
+        } elseif ($activeHandoffs.Count -gt 0) {
+            # Every changed non-input file must match the whitelist of at least one active handoff
+            foreach ($ce in $nonInputChanges) {
+                $pathsToCheck = @($ce.Path)
+                if (-not [string]::IsNullOrWhiteSpace($ce.OldPath)) { $pathsToCheck += $ce.OldPath }
 
-        # 4. Review History Integrity Checks
-        if ($round -ne $history.Count) {
-            $errors.Add("review_round ($round) must match review_history entry count ($($history.Count)).")
-        }
-
-        $expectedRound = 1
-        foreach ($entry in $history) {
-            $eRound = if ($entry.ContainsKey('round') -and $entry['round'] -match '^\d+$') { [int]$entry['round'] } else { -1 }
-            if ($eRound -ne $expectedRound) {
-                $errors.Add("review_history entry #$expectedRound has invalid or non-sequential round '$($entry['round'])'.")
-            }
-            if (-not $entry.ContainsKey('reviewer') -or [string]::IsNullOrWhiteSpace($entry['reviewer'])) {
-                $errors.Add("review_history round $expectedRound is missing 'reviewer'.")
-            }
-            if (-not $entry.ContainsKey('commit') -or [string]::IsNullOrWhiteSpace($entry['commit'])) {
-                $errors.Add("review_history round $expectedRound is missing 'commit'.")
-            }
-            $eRes = if ($entry.ContainsKey('result')) { $entry['result'] } else { '' }
-            if ($validResults -notcontains $eRes) {
-                $errors.Add("review_history round $expectedRound has invalid result '$eRes'.")
-            }
-            $eBlockers = if ($entry.ContainsKey('blockers') -and $entry['blockers'] -match '^\d+$') { [int]$entry['blockers'] } else { -1 }
-            $eMajors   = if ($entry.ContainsKey('majors') -and $entry['majors'] -match '^\d+$') { [int]$entry['majors'] } else { -1 }
-            if ($eBlockers -lt 0 -or $eMajors -lt 0) {
-                $errors.Add("review_history round $expectedRound requires non-negative integer 'blockers' and 'majors'.")
-            } elseif ($eRes -eq 'REVIEW_PASSED' -and ($eBlockers -gt 0 -or $eMajors -gt 0)) {
-                $errors.Add("review_history round $expectedRound cannot be REVIEW_PASSED with blockers=$eBlockers, majors=$eMajors.")
-            }
-            $expectedRound++
-        }
-
-        $lastReview = if ($history.Count -gt 0) { $history[$history.Count - 1] } else { $null }
-        if ($null -ne $lastReview -and $lastReview['result'] -ne $verdict) {
-            $errors.Add("review_verdict ('$verdict') must match latest review_history result ('$($lastReview['result'])').")
-        }
-
-        # 5. Enforced State Machine Transition & Commit-Binding Guards
-        if ($status -in @('READY_FOR_REVIEW', 'REVIEW_PASSED', 'APPROVED')) {
-            if ($preflight -ne 'PASSED') {
-                $errors.Add("Status '$status' requires verification.preflight: PASSED (current: '$preflight').")
-            }
-            if ([string]::IsNullOrWhiteSpace($verCommit)) {
-                $errors.Add("Status '$status' requires non-null verification.commit.")
-            } elseif (($CheckCommit -or $CheckGitDiff) -and $hasGit -and (-not [string]::IsNullOrWhiteSpace($headSha))) {
-                if (-not (Test-CommitMatch -RecordedSha $verCommit -HeadSha $headSha)) {
-                    $errors.Add("Stale verification: verification.commit ('$verCommit') does not match current HEAD ('$($headSha.Substring(0,7))'). Re-run preflight.")
-                }
-            }
-        }
-
-        if ($status -in @('REVIEW_PASSED', 'APPROVED')) {
-            if ($verdict -ne 'REVIEW_PASSED') {
-                $errors.Add("Status '$status' requires review_verdict: REVIEW_PASSED (current: '$verdict').")
-            }
-            if ($round -lt 1 -or $null -eq $lastReview) {
-                $errors.Add("Status '$status' requires at least 1 independent review entry in review_history.")
-            } elseif (-not [string]::IsNullOrWhiteSpace($verCommit)) {
-                $revCommit = $lastReview['commit']
-                if (-not ($verCommit.StartsWith($revCommit, [System.StringComparison]::OrdinalIgnoreCase) -or $revCommit.StartsWith($verCommit, [System.StringComparison]::OrdinalIgnoreCase))) {
-                    $errors.Add("Commit mismatch: latest review_history commit ('$revCommit') does not match verification.commit ('$verCommit').")
-                }
-            }
-            if ($acOpen -gt 0) {
-                $errors.Add("Status '$status' cannot have $acOpen unchecked Acceptance Criteria.")
-            }
-        }
-
-        # 6. 3-Round Circuit Breaker Guard
-        if ($round -ge 3 -and $status -notin @('REVIEW_PASSED', 'APPROVED', 'BLOCKED_RESCOPE')) {
-            $errors.Add("Circuit Breaker violation: review_round=$round (>= 3) with status '$status'. Must transition to BLOCKED_RESCOPE.")
-        }
-        if ($round -ge 3 -and $null -ne $lastReview -and $lastReview['result'] -ne 'REVIEW_PASSED' -and $status -ne 'BLOCKED_RESCOPE') {
-            $errors.Add("Circuit Breaker violation: round $round did not pass review; status must be BLOCKED_RESCOPE.")
-        }
-
-        # 7. Full Git Diff vs Whitelist Check (working tree + untracked -uall + renames + base_ref...HEAD)
-        if ($CheckGitDiff -and $hasGit) {
-            $changedFiles = Get-AllChangedPaths -RepoRoot $repoRoot -ResolvedBaseRef $taskBase
-            foreach ($normCf in $changedFiles) {
-                if ($normCf -imatch '^01_Input/') {
-                    $errors.Add("READ-ONLY violation: '$normCf' inside 01_Input/ was modified.")
-                    continue
-                }
-                $matched = $false
-                foreach ($pat in $wl) {
-                    if (Test-GlobMatch -FilePath $normCf -Pattern $pat) {
-                        $matched = $true
-                        break
+                foreach ($p in $pathsToCheck) {
+                    $matched = $false
+                    foreach ($ah in $activeHandoffs) {
+                        if ($null -eq $ah.Meta) { continue }
+                        foreach ($pat in $ah.Meta['whitelist']) {
+                            if (Test-GlobMatch -FilePath $p -Pattern $pat) {
+                                $matched = $true
+                                break
+                            }
+                        }
+                        if ($matched) { break }
+                    }
+                    if (-not $matched) {
+                        $globalErrors.Add("Whitelist violation: changed file '$p' does not match whitelist of any active handoff.")
                     }
                 }
-                if (-not $matched) {
-                    $errors.Add("Whitelist violation: changed/untracked/renamed file '$normCf' is outside task whitelist.")
+            }
+
+            # Fast Lane diff checks (file count <= 3 excluding handoffs & PROGRESS.md; actual changed files not in high-risk areas)
+            $activeHandoffPaths = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
+            foreach ($ah in $activeHandoffs) { [void]$activeHandoffPaths.Add($ah.RelPath) }
+
+            foreach ($ah in $activeHandoffs) {
+                if ($null -eq $ah.Meta -or $ah.Meta['lane'] -ne 'FAST') { continue }
+
+                $fastCodeFiles = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
+                foreach ($ce in $nonInputChanges) {
+                    $p = $ce.Path
+                    if ($activeHandoffPaths.Contains($p) -or $p -ieq 'PROGRESS.md') { continue }
+
+                    # Check if this changed file belongs to this Fast Lane handoff (or if it's the only active handoff)
+                    $belongs = ($activeHandoffs.Count -eq 1)
+                    if (-not $belongs) {
+                        foreach ($pat in $ah.Meta['whitelist']) {
+                            if (Test-GlobMatch -FilePath $p -Pattern $pat) { $belongs = $true; break }
+                        }
+                    }
+                    if (-not $belongs) { continue }
+
+                    [void]$fastCodeFiles.Add($p)
+                    if ($p -imatch $highRiskRegex) {
+                        $ah.Errors.Add("Fast Lane violation: changed file '$p' touches high-risk area (DB/Auth/Security/CI). Must use lane: STANDARD.")
+                    }
+                    if (-not [string]::IsNullOrWhiteSpace($ce.OldPath) -and $ce.OldPath -imatch $highRiskRegex) {
+                        $ah.Errors.Add("Fast Lane violation: renamed/moved file '$($ce.OldPath)' touches high-risk area (DB/Auth/Security/CI). Must use lane: STANDARD.")
+                    }
+                }
+
+                if ($fastCodeFiles.Count -gt 3) {
+                    $ah.Errors.Add("Fast Lane violation: diff contains $($fastCodeFiles.Count) changed file(s) (max 3 excluding handoff and PROGRESS.md). Must use lane: STANDARD.")
                 }
             }
         }
     }
+}
 
-    if ($errors.Count -gt 0) {
-        Write-Host "[FAIL] $relPath" -ForegroundColor Red
-        foreach ($e in $errors) {
+# Report results
+if ($parsedHandoffs.Count -eq 0 -and $globalErrors.Count -eq 0 -and $globalWarnings.Count -eq 0) {
+    Write-Host "No active handoffs to validate (only templates present)." -ForegroundColor Yellow
+    exit 0
+}
+
+foreach ($ph in $parsedHandoffs) {
+    if ($ph.Errors.Count -gt 0) {
+        Write-Host "[FAIL] $($ph.RelPath)" -ForegroundColor Red
+        foreach ($e in $ph.Errors) {
             Write-Host "       - $e" -ForegroundColor Red
         }
-        $totalErrors += $errors.Count
+        $totalErrors += $ph.Errors.Count
     } else {
-        Write-Host "[PASS] $relPath ($($meta['task_id']) | $($meta['lane']) | $($meta['status']) | round=$($meta['review_round'])/3 | commit=$($meta['verification']['commit']))" -ForegroundColor Green
+        Write-Host "[PASS] $($ph.RelPath) ($($ph.Meta['task_id']) | $($ph.Meta['lane']) | $($ph.Meta['status']) | round=$($ph.Meta['review_round'])/3 | commit=$($ph.Meta['verification']['commit']))" -ForegroundColor Green
     }
+}
+
+foreach ($w in $globalWarnings) {
+    Write-Host "[WARN] $w" -ForegroundColor Yellow
+}
+
+foreach ($ge in $globalErrors) {
+    Write-Host "[FAIL] $ge" -ForegroundColor Red
+    $totalErrors++
 }
 
 if ($totalErrors -gt 0) {
@@ -394,5 +667,10 @@ if ($totalErrors -gt 0) {
     exit 1
 }
 
-Write-Host "`nAll $($files.Count) handoff(s) PASSED validation." -ForegroundColor Green
+if ($globalWarnings.Count -gt 0) {
+    Write-Host "`nValidation PASSED WITH WARNINGS ($($globalWarnings.Count) warning(s))." -ForegroundColor Yellow
+    exit 0
+}
+
+Write-Host "`nAll $($parsedHandoffs.Count) handoff(s) PASSED validation." -ForegroundColor Green
 exit 0

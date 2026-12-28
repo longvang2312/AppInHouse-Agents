@@ -4,6 +4,7 @@ module: core
 lane: FAST
 risk_level: LOW
 status: PENDING
+implementer: "@coder" # Self-declared role (does not prove identity); must differ from review_history[].reviewer
 base_ref: main
 review_round: 0
 review_verdict: PENDING
@@ -20,7 +21,7 @@ whitelist:
 ---
 # MINI-TASK-XXX: <Low-Risk Fix / Minor Change Title>
 
-> **Fast Lane Eligibility Gate**: Allowed ONLY for low-risk, isolated changes (≤ 3 files, **NO** DB migrations/schema, **NO** AuthN/AuthZ, **NO** Security/Secrets, **NO** Prod CI/CD). Otherwise MUST use `TASK-TEMPLATE.md` (`lane: STANDARD`).
+> **Fast Lane Eligibility Gate (v2.3)**: Allowed ONLY for low-risk, isolated changes (≤ 3 changed files excluding this handoff & `PROGRESS.md`, **NO** DB migrations/schema, **NO** AuthN/AuthZ, **NO** Security/Secrets, **NO** Prod CI/CD — enforced on both whitelist and actual diff). Otherwise MUST use `TASK-TEMPLATE.md` (`lane: STANDARD`).
 
 ## 1. Objective
 <Short description of the fix or change>

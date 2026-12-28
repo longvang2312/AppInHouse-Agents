@@ -4,6 +4,7 @@ module: core
 lane: STANDARD
 risk_level: MEDIUM
 status: PENDING
+implementer: "@backend" # Self-declared role (does not cryptographically prove identity); must differ from review_history[].reviewer
 base_ref: main
 review_round: 0
 review_verdict: PENDING
@@ -33,10 +34,11 @@ whitelist:
 - **Reviewer**: `@reviewer` (`@qa` + `@sec`, independent from Implementer)
 - **Reference**: `02_Process/plans/PLAN-<wave>.md` *(or direct user prompt)*
 
-> **Machine-Readable Metadata (v2.2)**: Validated by `scripts/validate-handoff.ps1` and scanned by `scripts/handoff-status.ps1`.
+> **Machine-Readable Metadata (v2.3)**: Validated by `scripts/validate-handoff.ps1` and scanned by `scripts/handoff-status.ps1`.
 > - Valid `status`: `PENDING`, `IN_PROGRESS`, `READY_FOR_REVIEW`, `CHANGES_REQUESTED`, `BLOCKED_RESCOPE`, `REVIEW_PASSED`, `APPROVED`.
-> - Valid `lane`: `STANDARD`, `FAST` (DB/Auth/Security/Prod CI MUST be `STANDARD`).
-> - Valid `verification.preflight`: `NOT_RUN`, `PASSED`, `FAILED`. `verification.commit` MUST match the verified `HEAD` commit; any subsequent code edit invalidates prior verification.
+> - Valid `lane`: `STANDARD`, `FAST` (DB/Auth/Security/Prod CI MUST be `STANDARD`; Fast Lane max 3 changed files excluding handoff & `PROGRESS.md`).
+> - `implementer`: Self-declared implementer alias (must not match any `review_history[].reviewer`; declarative check only, does not prove identity).
+> - Valid `verification.preflight`: `NOT_RUN`, `PASSED`, `FAILED`. `verification.commit` MUST be `HEAD` or an ancestor of `HEAD` with all subsequent changes (committed or uncommitted) restricted strictly to this handoff file or `PROGRESS.md`.
 > - `review_round` MUST equal the number of entries in `review_history`.
 
 ---
@@ -65,7 +67,7 @@ Define the business goal, API/DB/UI contracts, security constraints, and edge-ca
 ## 4. Implementation Report & Structured Verification Evidence (Implementer)
 
 - **Files Changed**: ...
-- **Verification Evidence** *(Required before `READY_FOR_REVIEW`; `verification.commit` must match HEAD)*:
+- **Verification Evidence** *(Required before `READY_FOR_REVIEW`; `verification.commit` must be HEAD or ancestor with no subsequent code edits)*:
   - **Git Commit / Base**: `<commit-sha>` (base: `main`)
   - **Timestamp (UTC)**: `YYYY-MM-DDTHH:MM:SSZ`
   - **Commands & Exit Codes**:

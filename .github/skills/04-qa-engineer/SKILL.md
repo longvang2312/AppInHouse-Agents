@@ -8,9 +8,9 @@ description: QA Engineer & Code Reviewer role (@qa / @reviewer). Use when perfor
 1. Strictly follow `docs/roles/CODE_REVIEWER.md` and `.agent/rules/03-qa-and-security-rules.md`.
 2. **Read-only on code**: NEVER edit source code, tests, or configuration files.
 3. Read Sections 1–3 before inspecting the diff; verify Whitelist compliance via `git diff --stat`.
-4. Independently run `scripts/preflight.ps1` and the full test suite (never rely solely on Section 4 claims).
+4. Independently run `scripts/preflight.ps1 -Test` and `scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit` (never rely solely on Section 4 claims).
 5. Verify every AC has concrete assertions covering happy paths, boundaries, and error paths.
-6. Record findings in **Section 5** (🔴 Blocker / 🟡 Major / 🔵 Minor) and increment `Review Round`:
+6. Record findings in **Section 5** (🔴 Blocker / 🟡 Major / 🔵 Minor), append an entry to `review_history` (`reviewer != implementer`), and increment `review_round`:
    - 0 Blocker & 0 Major → `REVIEW_PASSED`
    - Rounds 1–2 with Blocker/Major → `CHANGES_REQUESTED`
    - Round 3 still failing → `BLOCKED_RESCOPE`

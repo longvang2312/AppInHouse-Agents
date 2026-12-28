@@ -3,7 +3,8 @@
     Validates SKILL.md files in .agent/skills/ (and optional external dirs) and performs a
     one-way sync to IDE auto-discovery folders (.agents/skills, .claude/skills, .cursor/skills, .github/skills).
     Supports explicit -Sync and -Check modes (defaults to -Sync when neither is specified).
-    Note: .github/skills/ is committed to Git for GitHub Copilot cloud/CI; local mirrors are gitignored.
+    Note: .github/skills/ is committed to Git for GitHub Copilot cloud/CI and receives CORE skills ONLY.
+          External skills (local.config.json / -ExtraSkillDirs) are synced ONLY to local gitignored mirrors.
     Compatible with Windows PowerShell 5.1 and PowerShell 7+ (pwsh).
 
 .EXAMPLE
@@ -71,8 +72,11 @@ function Test-ValidSkillDir {
     return $null
 }
 
-# Build authoritative map: skillName -> source directory path
-$skillMap = [ordered]@{}
+# Build authoritative maps:
+# - $coreSkillMap: core skills in .agent/skills/ (used for ALL targets, and EXCLUSIVELY for 'github')
+# - $localSkillMap: core + external skills (used ONLY for local gitignored mirrors: agents, claude, cursor)
+$coreSkillMap = [ordered]@{}
+$localSkillMap = [ordered]@{}
 $validationErrors = New-Object System.Collections.Generic.List[string]
 
 Get-ChildItem -Path $sourceSkills -Directory | Sort-Object Name | ForEach-Object {
@@ -80,13 +84,14 @@ Get-ChildItem -Path $sourceSkills -Directory | Sort-Object Name | ForEach-Object
     if ($err) {
         $validationErrors.Add($err)
     } else {
-        $skillMap[$_.Name] = $_.FullName
+        $coreSkillMap[$_.Name] = $_.FullName
+        $localSkillMap[$_.Name] = $_.FullName
     }
 }
 
-# Merge external skill directories (local.config.json + -ExtraSkillDirs), skipped in -Check unless explicitly passed
+# Merge external skill directories (local.config.json + -ExtraSkillDirs) for local mirrors only
 $allExtraDirs = New-Object System.Collections.Generic.List[string]
-if ((-not $Check) -and (Test-Path $localConfigPath)) {
+if (Test-Path $localConfigPath) {
     try {
         $cfg = Get-Content -Path $localConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
         if ($cfg.extraSkillDirs) {
@@ -104,7 +109,7 @@ foreach ($d in $ExtraSkillDirs) {
     }
 }
 
-$coreCount = $skillMap.Count
+$coreCount = $coreSkillMap.Count
 $extCount = 0
 foreach ($extDir in $allExtraDirs) {
     if (-not (Test-Path $extDir)) {
@@ -112,14 +117,14 @@ foreach ($extDir in $allExtraDirs) {
         continue
     }
     Get-ChildItem -Path $extDir -Directory | Sort-Object Name | ForEach-Object {
-        if ($skillMap.Contains($_.Name)) {
+        if ($localSkillMap.Contains($_.Name)) {
             Write-Host "[SKIP] External skill '$($_.Name)' skipped (core project skill takes precedence)." -ForegroundColor Yellow
         } else {
             $err = Test-ValidSkillDir -DirPath $_.FullName
             if ($err) {
                 $validationErrors.Add($err)
             } else {
-                $skillMap[$_.Name] = $_.FullName
+                $localSkillMap[$_.Name] = $_.FullName
                 $extCount++
             }
         }
@@ -140,10 +145,11 @@ $targetMap = @{
 }
 
 if ($Check) {
-    Write-Host "=== Check Skills Sync & Schema (Core: $coreCount valid skill(s) | Targets: $($Targets -join ', ')) ===" -ForegroundColor Cyan
+    Write-Host "=== Check Skills Sync & Schema (Core: $coreCount | External: $extCount | Targets: $($Targets -join ', ')) ===" -ForegroundColor Cyan
     $driftCount = 0
     foreach ($t in $Targets) {
         $dest = $targetMap[$t]
+        $expectedMap = if ($t -eq 'github') { $coreSkillMap } else { $localSkillMap }
         $targetDrift = 0
         if (-not (Test-Path $dest)) {
             Write-Host "[DRIFT] Target folder missing: $dest (run scripts/sync-adapters.ps1 -Sync)" -ForegroundColor Red
@@ -152,14 +158,15 @@ if ($Check) {
         }
         $destDirs = @(Get-ChildItem -Path $dest -Directory | Select-Object -ExpandProperty Name)
         foreach ($dName in $destDirs) {
-            if (-not $skillMap.Contains($dName)) {
-                Write-Host "[DRIFT] Stale skill '$dName' exists in $dest but not in source." -ForegroundColor Red
+            if (-not $expectedMap.Contains($dName)) {
+                $reason = if ($t -eq 'github') { "(github target accepts core skills only)" } else { "in source" }
+                Write-Host "[DRIFT] Stale/unexpected skill '$dName' exists in $dest $reason." -ForegroundColor Red
                 $driftCount++
                 $targetDrift++
             }
         }
-        foreach ($sName in $skillMap.Keys) {
-            $srcFile = Join-Path $skillMap[$sName] 'SKILL.md'
+        foreach ($sName in $expectedMap.Keys) {
+            $srcFile = Join-Path $expectedMap[$sName] 'SKILL.md'
             $dstFile = Join-Path (Join-Path $dest $sName) 'SKILL.md'
             if (-not (Test-Path $dstFile)) {
                 Write-Host "[DRIFT] Missing '$sName/SKILL.md' in $dest." -ForegroundColor Red
@@ -176,7 +183,7 @@ if ($Check) {
             }
         }
         if ($targetDrift -eq 0) {
-            Write-Host "[PASS] $dest is in sync ($($skillMap.Count) skill(s))." -ForegroundColor Green
+            Write-Host "[PASS] $dest is in sync ($($expectedMap.Count) skill(s))." -ForegroundColor Green
         }
     }
     if ($driftCount -gt 0) {
@@ -187,20 +194,25 @@ if ($Check) {
     exit 0
 }
 
-Write-Host "=== Sync Skills Adapter (Core: .agent/skills/ + External Dirs) ===" -ForegroundColor Cyan
+Write-Host "=== Sync Skills Adapter (Core: .agent/skills/ + Local External Dirs) ===" -ForegroundColor Cyan
 
 foreach ($t in $Targets) {
     $dest = $targetMap[$t]
+    $mapToCopy = if ($t -eq 'github') { $coreSkillMap } else { $localSkillMap }
     if (Test-Path $dest) {
         Remove-Item -Path $dest -Recurse -Force
     }
     New-Item -ItemType Directory -Path $dest -Force | Out-Null
 
-    foreach ($sName in $skillMap.Keys) {
-        Copy-Item -Path $skillMap[$sName] -Destination (Join-Path $dest $sName) -Recurse -Force
+    foreach ($sName in $mapToCopy.Keys) {
+        Copy-Item -Path $mapToCopy[$sName] -Destination (Join-Path $dest $sName) -Recurse -Force
     }
 
-    Write-Host "[SYNC] -> $dest ($($skillMap.Count) total: $coreCount core + $extCount external)" -ForegroundColor Green
+    if ($t -eq 'github') {
+        Write-Host "[SYNC] -> $dest ($($mapToCopy.Count) core only; external skills excluded)" -ForegroundColor Green
+    } else {
+        Write-Host "[SYNC] -> $dest ($($mapToCopy.Count) total: $coreCount core + $extCount external)" -ForegroundColor Green
+    }
 }
 
 Write-Host "Done. Edit core skills in .agent/skills/ or configure external paths in .agent/local.config.json." -ForegroundColor Cyan

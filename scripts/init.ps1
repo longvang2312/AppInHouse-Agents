@@ -18,7 +18,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 
-Write-Host "=== AppInHouse-Agents v2.2 Workspace Init ===" -ForegroundColor Cyan
+Write-Host "=== AppInHouse-Agents v2.3 Workspace Init ===" -ForegroundColor Cyan
 
 # 1. Sync all IDE skill adapters
 Write-Host "`n[1/3] Syncing IDE skill adapters..." -ForegroundColor Cyan
@@ -31,7 +31,11 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 # 2. Verify all adapters
 Write-Host "`n[2/3] Verifying IDE adapters..." -ForegroundColor Cyan
-& (Join-Path $PSScriptRoot 'verify-adapters.ps1')
+if ($ExtraSkillDirs.Count -gt 0) {
+    & (Join-Path $PSScriptRoot 'verify-adapters.ps1') -ExtraSkillDirs $ExtraSkillDirs
+} else {
+    & (Join-Path $PSScriptRoot 'verify-adapters.ps1')
+}
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 # 3. Run Preflight

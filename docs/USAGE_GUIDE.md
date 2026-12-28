@@ -1,6 +1,6 @@
-# Usage Guide — AppInHouse-Agents v2.1 (Enforced Harness)
+# Usage Guide — AppInHouse-Agents v2.3 (Enforced Harness)
 
-This guide explains how to bootstrap a new project with **AppInHouse-Agents v2.1**, run day-to-day workflows across multiple AI IDEs, enforce quality/security gates, and plug in external skills or MCP tools.
+This guide explains how to bootstrap a new project with **AppInHouse-Agents v2.3**, run day-to-day workflows across multiple AI IDEs, enforce quality/security gates, and plug in external skills or MCP tools.
 
 ---
 
@@ -16,15 +16,11 @@ This guide explains how to bootstrap a new project with **AppInHouse-Agents v2.1
    $BuildCommand = 'dotnet build --no-incremental'   # or 'npm run build', 'pytest', etc.
    $TestCommand  = 'dotnet test --no-build'          # or 'npm test'
    ```
-4. **Sync skills to your IDE adapters**:
+4. **Bootstrap, sync & verify baseline health**:
    ```powershell
-   powershell -ExecutionPolicy Bypass -File scripts\sync-adapters.ps1
+   powershell -ExecutionPolicy Bypass -File scripts\init.ps1
    ```
-5. **Verify baseline health**:
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File scripts\preflight.ps1
-   powershell -ExecutionPolicy Bypass -File scripts\sync-adapters.ps1 -Check
-   ```
+   *(Note: While `.agent/knowledge/01-project-overview.md` still contains `<Project Name>`, the repo runs in **Template Mode**, where unconfigured `$BuildCommand`/`$TestCommand` and PRs without handoffs emit warnings. Once you replace `<Project Name>`, those checks strictly **FAIL**.)*
 
 ---
 
@@ -38,7 +34,7 @@ Before creating a task, classify it by **risk** (not just file count):
 | New feature, multi-module change, or API contract change | **Standard Lane** | `docs/handoffs/TASK-TEMPLATE.md` |
 | **ANY** DB migration/schema, AuthN/AuthZ, Security, Secrets, or Prod CI/CD change *(even 1 file)* | **Standard Lane (Mandatory)** | `docs/handoffs/TASK-TEMPLATE.md` |
 
-> `scripts/validate-handoff.ps1` automatically rejects `lane: FAST` if `risk_level` is `HIGH`/`CRITICAL` or if the whitelist touches `migration`, `auth`, `security`, `secret`, or `.github/workflows`.
+> `scripts/validate-handoff.ps1` automatically rejects `lane: FAST` if `risk_level` is `HIGH`/`CRITICAL`, if actual diff exceeds 3 changed files (excluding handoff & `PROGRESS.md`), or if whitelist/actual changed files touch `migration`, `schema`, `auth`, `security`, `secret`, or `.github/workflows`.
 
 ---
 
@@ -51,11 +47,11 @@ Before creating a task, classify it by **risk** (not just file count):
 
 ### Step B — Implement the Task
 Prompt `@backend`, `@data`, or `@fe` (or combine them):
-> `@backend @data Implement docs/handoffs/<module>/TASK-001-*.md strictly within its YAML whitelist. Run scripts/preflight.ps1 -Test and scripts/validate-handoff.ps1 -CheckGitDiff, record structured Verification Evidence in Section 4, set preflight: PASSED and status: READY_FOR_REVIEW.`
+> `@backend @data Implement docs/handoffs/<module>/TASK-001-*.md strictly within its YAML whitelist. Commit your code, run scripts/preflight.ps1 -Test and scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit, record verification.commit + verification.preflight: PASSED and Section 4 evidence, then commit the handoff and set status: READY_FOR_REVIEW.`
 
 ### Step C — Independent QA & Security Review (Max 3 Rounds)
 Open a **separate session/agent** (or switch IDE, e.g., Gemini reviewing Claude's code) and prompt `@reviewer`:
-> `@reviewer Independently review docs/handoffs/<module>/TASK-001-*.md per docs/roles/CODE_REVIEWER.md. Stay strictly read-only on source code, re-run preflight and validate-handoff -CheckGitDiff, update review_round, review_verdict, and status in YAML frontmatter, and log findings in Section 5.`
+> `@reviewer Independently review docs/handoffs/<module>/TASK-001-*.md per docs/roles/CODE_REVIEWER.md. Stay strictly read-only on source code, re-run preflight and validate-handoff -CheckGitDiff -CheckCommit, append review_history (reviewer != implementer), update review_round, review_verdict, and status in YAML frontmatter, and log findings in Section 5.`
 
 - **If `CHANGES_REQUESTED` (Rounds 1–2)**: Send the findings back to `@backend` / `@fe` to fix, re-run preflight, and re-submit for review.
 - **If Round 3 still has Blocker/Major**: Reviewer sets `status: BLOCKED_RESCOPE`. Stop coding and escalate to `@arch`:
@@ -65,7 +61,7 @@ Open a **separate session/agent** (or switch IDE, e.g., Gemini reviewing Claude'
 Once `status: REVIEW_PASSED`:
 > `@doc Update README.md (if needed) and PROGRESS.md truthfully against the codebase.`  
 > `@arch Verify all ACs and sign APPROVED in Section 6 (update YAML status: APPROVED).`  
-> `@devops Run scripts/preflight.ps1 -Test -CleanExit and scripts/validate-handoff.ps1, verify zero leaked secrets, push the feature branch, and open a PR.`
+> `@devops Run scripts/preflight.ps1 -Test -RequireCleanWorkingTree and scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit, verify zero leaked secrets, push the feature branch, and open a PR.`
 
 After a full Wave is `APPROVED`, ask `@doc` to publish human-facing guides or summary reports into `03_Output/guides/` or `03_Output/reports/`.
 
@@ -78,7 +74,7 @@ Every tool reads the **same Core** (`AGENTS.md` + `.agent/` + `docs/`):
 | Tool / IDE | Auto-Discovered Adapter | How to Use |
 | :--- | :--- | :--- |
 | **Antigravity / Gemini** | `GEMINI.md`, `AGENTS.md`, `.agents/skills/` | Use `@arch`, `@reviewer`, `@doc`, etc. directly in chat. |
-| **Claude Code** | `CLAUDE.md`, `.claude/agents/`, `.claude/skills/`, `.claude/settings.json` | Invoke subagents or `@alias`; `PreToolUse` & `Stop` hooks run automatically. |
+| **Claude Code** | `CLAUDE.md`, `.claude/agents/`, `.claude/skills/`, `.claude/settings.json` | Invoke subagents or `@alias`; `PreToolUse` & `Stop` hooks run locally as an assistant guardrail (**CI `ci-pr.yml` is the authoritative gate**). |
 | **Cursor IDE** | `.cursor/rules/*.mdc`, `.cursor/commands/`, `.cursor/skills/` | Use `/plan-wave`, `/implement-task`, `/review-task`, `/release-task` in chat. |
 | **GitHub Copilot** | `.github/copilot-instructions.md`, `.github/instructions/`, `.github/prompts/`, `.github/skills/` | Trigger prompt files in Copilot Chat; PRs use `.github/PULL_REQUEST_TEMPLATE.md` & `ci-pr.yml`. |
 | **Windsurf / Codex CLI** | `.windsurfrules`, `AGENTS.md` | Prompt directly with `@alias`. |
@@ -105,7 +101,7 @@ Keep personal or shared company skills in a separate local folder (e.g., `D:\Sha
    ```powershell
    powershell -ExecutionPolicy Bypass -File scripts\sync-adapters.ps1
    ```
-   Core project skills in `.agent/skills/` always take precedence if names collide.
+   Core project skills in `.agent/skills/` always take precedence if names collide. External skills are synced **only** to local gitignored mirrors (`.agents/`, `.claude/`, `.cursor/`), never to `.github/skills/`.
 
 ### MCP Tools
 - **IDE/Plugin Built-in MCPs** (Antigravity Plugins Manager, Cursor Global MCP, VS Code User Settings, Claude Global) work out of the box — no repo config required.
@@ -117,21 +113,24 @@ Keep personal or shared company skills in a separate local folder (e.g., `D:\Sha
 
 | Script | Purpose | Key Flags |
 | :--- | :--- | :--- |
-| `scripts/handoff-status.ps1` | Dashboard of all tasks, lanes, AC progress, and `review_round/3` alerts | `-Module <name>`, `-Json` |
-| `scripts/validate-handoff.ps1` | Enforces YAML schema, Risk-Based Fast Lane, State Machine guards, Circuit Breaker, and Whitelist | `-Path <file>`, `-CheckGitDiff` |
-| `scripts/preflight.ps1` | Checks `01_Input/` immutability, Git status, Handoff validity, Build, and Tests | `-Test`, `-CleanExit` |
-| `scripts/sync-adapters.ps1` | Validates `SKILL.md` frontmatter and syncs `.agent/skills/` (+ external dirs) to IDE adapters | `-Check` (CI drift check), `-ExtraSkillDirs`, `-Targets` |
+| `scripts/init.ps1` | One-command bootstrap: syncs adapters, verifies adapters, and runs preflight | `-ExtraSkillDirs` |
+| `scripts/handoff-status.ps1` | Dashboard of all tasks, lanes, AC progress, stale verification, and `review_round/3` alerts | `-Module <name>`, `-Json` |
+| `scripts/validate-handoff.ps1` | Enforces YAML schema, `implementer != reviewer`, Fast Lane (≤3 files & risk), State Machine, Circuit Breaker, ancestor commit-binding, `01_Input/` add-only, and PR-scoped Whitelist | `-Path <file>`, `-BaseRef <ref>`, `-CheckGitDiff`, `-CheckCommit` |
+| `scripts/preflight.ps1` | Checks `01_Input/` add-only immutability + SHA-256 manifest, Git status, Handoff validity, Build, and Tests | `-Test`, `-RequireCleanWorkingTree`, `-LockInputHashes`, `-BaseRef <ref>` |
+| `scripts/sync-adapters.ps1` | Validates `SKILL.md` frontmatter and syncs `.agent/skills/` (+ external dirs to local mirrors only) | `-Sync`, `-Check`, `-ExtraSkillDirs`, `-Targets` |
+| `scripts/verify-adapters.ps1` | Smoke-tests adapter entrypoints, Claude hooks JSON, rules, prompts, and skill sync | `-CiOnly`, `-ExtraSkillDirs` |
 
 ---
 
-## 7. v2.1 Harness Acceptance Checklist
+## 7. v2.3 Harness Acceptance Checklist
 
 Before considering a project's Harness setup production-ready, verify:
-- [ ] All active IDEs load `AGENTS.md` and role skills cleanly.
-- [ ] `scripts/sync-adapters.ps1 -Check` passes and detects intentional drift.
-- [ ] `scripts/validate-handoff.ps1` blocks `APPROVED` when `preflight != PASSED` or `review_verdict != REVIEW_PASSED`.
-- [ ] `scripts/validate-handoff.ps1 -CheckGitDiff` flags files modified outside the task `whitelist`.
-- [ ] `scripts/validate-handoff.ps1` blocks `lane: FAST` for `HIGH`/`CRITICAL` risk or DB/Auth/Security paths.
-- [ ] `scripts/validate-handoff.ps1` flags `review_round >= 3` if status is not `BLOCKED_RESCOPE` / `REVIEW_PASSED` / `APPROVED`.
-- [ ] `01_Input/` is protected across Policy (`AGENTS.md`), Hook (`protect-input-guard.ps1`), `preflight.ps1`, and CI (`ci-pr.yml`).
+- [ ] All active IDEs load `AGENTS.md` and role skills cleanly (`scripts/init.ps1` passes).
+- [ ] `scripts/sync-adapters.ps1 -Check` passes, external skills stay out of `.github/skills/`, and drift is detected.
+- [ ] `scripts/validate-handoff.ps1 -BaseRef origin/main -CheckGitDiff -CheckCommit` runs in CI (`ci-pr.yml`) on exact PR head SHA.
+- [ ] `verification.commit` is ancestor-verified (committing handoff / `PROGRESS.md` after preflight passes; editing code after preflight fails).
+- [ ] `implementer != review_history[].reviewer` is enforced (declarative Maker–Checker guard).
+- [ ] `lane: FAST` fails when diff has > 3 non-handoff/non-PROGRESS files or touches DB/Auth/Security/CI paths.
+- [ ] `01_Input/` allows users to add new specs (and append-only `.input-manifest.sha256`), while blocking modification/deletion/rename across `preflight.ps1`, `validate-handoff.ps1`, and CI (`ci-pr.yml`); local Claude hook (`protect-input-guard.ps1`) acts as an assistant guardrail.
+- [ ] Outside Template Mode, missing `$BuildCommand`/`$TestCommand` or PRs without handoffs fail strictly.
 - [ ] All PowerShell scripts execute cleanly on Windows PowerShell 5.1 and `pwsh` 7+.

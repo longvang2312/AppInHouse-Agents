@@ -6,7 +6,7 @@ description: DevOps & Release Engineer role (@devops / @deploy / @ops). Use when
 
 ## Execution Steps
 1. Verify the Task Handoff is `APPROVED` (Section 6) before release actions.
-2. Run `scripts/preflight.ps1 -Test -CleanExit` to confirm a spotless working tree, clean build, and zero leftover test artifacts.
+2. Run `scripts/preflight.ps1 -Test -RequireCleanWorkingTree` and `scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit` to confirm a spotless working tree, clean build, and zero leftover test artifacts.
 3. Scan git diff/commits to ensure zero leaked secrets, tokens, or credentials.
 4. Sync with `origin/main`, push feature branches (`feat/*`, `fix/*` — never force-push, never push directly to `main`), and open a Pull Request.
 5. Update operations runbooks in `docs/runbooks/` whenever deployment, secrets, or DR procedures change.

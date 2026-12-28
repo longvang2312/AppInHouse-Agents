@@ -1,4 +1,4 @@
-name: PR Quality & Harness Gate (v2.2)
+name: PR Quality & Harness Gate (v2.3)
 
 on:
   pull_request:
@@ -9,37 +9,73 @@ permissions:
 
 jobs:
   harness-gate:
-    name: Enforced Harness & Read-Only Guard
+    name: Enforced Harness & Add-Only Input Guard
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Checkout exact PR head SHA (no merge commit)
         uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
 
-      - name: Verify 01_Input/ is untouched (Read-Only Guard)
-        shell: bash
+      - name: Verify base ref exists & 01_Input/ add-only immutability
+        shell: pwsh
         run: |
-          CHANGED_INPUT=$(git diff --name-only origin/${{ github.base_ref }}...HEAD -- 01_Input/)
-          if [ -n "$CHANGED_INPUT" ]; then
-            echo "::error::01_Input/ is READ-ONLY and must not be modified in PRs:"
-            echo "$CHANGED_INPUT"
+          $baseRef = "origin/${{ github.base_ref }}"
+          & git rev-parse --verify $baseRef 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "::error::Base ref '$baseRef' does not exist in Git."
             exit 1
-          fi
-          echo "01_Input/ untouched."
+          }
+
+          $diffLines = @(& git diff --name-status -M "$baseRef...HEAD" -- 01_Input/)
+          $violations = @()
+          foreach ($dl in $diffLines) {
+            if ([string]::IsNullOrWhiteSpace($dl)) { continue }
+            $cols = $dl -split "`t"
+            $st = $cols[0].Trim().Substring(0, 1)
+            if ($cols.Count -ge 3 -and ($st -eq 'R' -or $st -eq 'C')) {
+              $violations += "$($cols[1]) -> $($cols[2]) (status=$st)"
+            } elseif ($cols.Count -ge 2) {
+              $p = $cols[1].Trim().Replace('\', '/')
+              if ($p -ieq '01_Input/.input-manifest.sha256') {
+                if ($st -eq 'D') {
+                  $violations += "01_Input/.input-manifest.sha256 deleted"
+                } elseif ($st -eq 'M') {
+                  $oldLines = @(& git show "${baseRef}:01_Input/.input-manifest.sha256" 2>$null)
+                  $newLines = @(Get-Content -Path '01_Input/.input-manifest.sha256' -Encoding UTF8 | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
+                  foreach ($ol in $oldLines) {
+                    $t = $ol.Trim()
+                    if ($t -ne '' -and ($newLines -notcontains $t)) {
+                      $violations += "01_Input/.input-manifest.sha256 modified/removed existing entry: $t"
+                    }
+                  }
+                }
+              } elseif ($st -ne 'A') {
+                $violations += "$p (status=$st)"
+              }
+            }
+          }
+
+          if ($violations.Count -gt 0) {
+            Write-Host "::error::01_Input/ is ADD-ONLY for users (existing files cannot be modified, deleted, or renamed):"
+            $violations | ForEach-Object { Write-Host "  - $_" }
+            exit 1
+          }
+          Write-Host "01_Input/ add-only immutability verified against $baseRef."
 
       - name: Verify Committed Adapters & Zero Drift (.github/skills/)
         shell: pwsh
         run: |
           ./scripts/verify-adapters.ps1 -CiOnly
 
-      - name: Validate Handoff Schema, Review History, Commit Binding & Circuit Breaker
+      - name: Validate Handoff Schema, Whitelist, Commit Binding, Maker-Checker & Fast Lane
         shell: pwsh
         run: |
-          ./scripts/validate-handoff.ps1
+          ./scripts/validate-handoff.ps1 -BaseRef "origin/${{ github.base_ref }}" -CheckGitDiff -CheckCommit
           ./scripts/handoff-status.ps1
 
       - name: Run Preflight Check
         shell: pwsh
         run: |
-          ./scripts/preflight.ps1 -Test -RequireCleanWorkingTree
+          ./scripts/preflight.ps1 -Test -RequireCleanWorkingTree -BaseRef "origin/${{ github.base_ref }}"

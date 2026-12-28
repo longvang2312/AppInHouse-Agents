@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    One-command workspace bootstrapper (v2.4):
+    One-command workspace bootstrapper:
     1. Syncs local IDE skill adapters (.agents/skills, .claude/skills, .cursor/skills, .github/skills).
     2. Runs adapter smoke verification (verify-adapters.ps1).
     3. Runs preflight validation (preflight.ps1).
@@ -18,7 +18,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 
-Write-Host "=== AppInHouse-Agents v2.4 Workspace Init ===" -ForegroundColor Cyan
+$version = (Get-Content -Path (Join-Path $PSScriptRoot 'VERSION') -Raw).Trim()
+Write-Host "=== AppInHouse-Agents v$version Workspace Init ===" -ForegroundColor Cyan
 
 # 1. Sync all IDE skill adapters
 Write-Host "`n[1/3] Syncing IDE skill adapters..." -ForegroundColor Cyan

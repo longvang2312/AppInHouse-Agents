@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Generic Preflight Check (v2.4): verifies 01_Input/ add-only immutability (Git + optional SHA-256 manifest),
+    Generic Preflight Check: verifies 01_Input/ add-only immutability (Git + optional SHA-256 manifest),
     Git working tree state, Handoff validation, and project-configured Build and Test commands.
     Safe by design: NEVER runs git reset, git clean, or deletes user changes.
     Compatible with Windows PowerShell 5.1 and PowerShell 7+ (pwsh).
@@ -74,7 +74,7 @@ function Test-ManifestAppendOnly {
 }
 
 try {
-    Write-Host "=== Coding Agent v2.4 Preflight ===" -ForegroundColor Cyan
+    Write-Host "=== Coding Agent Preflight ===" -ForegroundColor Cyan
     $failed = $false
     $skippedSteps = New-Object System.Collections.Generic.List[string]
     $isTemplateMode = Test-TemplateMode -Root $repoRoot

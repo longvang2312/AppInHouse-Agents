@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Validates Handoff YAML frontmatter schema (v2.4), Risk-Based Fast Lane eligibility,
+    Validates Handoff YAML frontmatter schema, Risk-Based Fast Lane eligibility,
     State Machine transition guards, Maker-Checker self-declared implementer vs reviewer,
     review_history & 3-round Circuit Breaker, ancestor-aware commit-bound verification,
     01_Input/ add-only immutability, and PR-scoped Git Diff Whitelist compliance.
@@ -340,7 +340,7 @@ if (-not [string]::IsNullOrWhiteSpace($Path)) {
         Sort-Object FullName)
 }
 
-Write-Host "=== Validate Handoffs (Enforced Harness v2.4) ===" -ForegroundColor Cyan
+Write-Host "=== Validate Handoffs (Enforced Harness) ===" -ForegroundColor Cyan
 
 $totalErrors = 0
 $globalErrors = New-Object System.Collections.Generic.List[string]

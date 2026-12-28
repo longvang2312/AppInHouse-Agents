@@ -129,7 +129,7 @@ if ($Json) {
     exit 0
 }
 
-Write-Host "=== Handoff Status (Single Source: docs/handoffs/ YAML Frontmatter v2.4) ===" -ForegroundColor Cyan
+Write-Host "=== Handoff Status (Single Source: docs/handoffs/ YAML Frontmatter) ===" -ForegroundColor Cyan
 if ($rows.Count -eq 0) {
     Write-Host "No active handoffs yet (only templates found). Create your first task with @arch." -ForegroundColor Yellow
     exit 0

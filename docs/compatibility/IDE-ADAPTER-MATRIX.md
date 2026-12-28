@@ -1,4 +1,4 @@
-# IDE Adapter Compatibility Matrix (v2.4)
+# IDE Adapter Compatibility Matrix
 
 This matrix documents how each supported IDE/coding agent loads the **Core Contract** (`AGENTS.md` + `.agent/`), which artifacts are **committed to Git** vs. **synced locally**, and how each adapter is verified.
 

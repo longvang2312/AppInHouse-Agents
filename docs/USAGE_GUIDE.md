@@ -1,13 +1,14 @@
-# Usage Guide — AppInHouse-Agents v2.4 (Enforced Harness)
+# Usage Guide — AppInHouse-Agents (Enforced Harness)
 
-This guide explains how to bootstrap a new project with **AppInHouse-Agents v2.4**, run day-to-day workflows across multiple AI IDEs, enforce quality/security gates, and plug in external skills or MCP tools.
+This guide explains how to bootstrap a new project with **AppInHouse-Agents**, run day-to-day workflows across multiple AI IDEs, enforce quality/security gates, and plug in external skills or MCP tools.
 
 ---
 
 ## 1. Bootstrapping a New Project (5 Minutes)
 
-1. **Create your repo from this template**:
-   - On GitHub: click **Use this template** → create your new repository, OR copy this folder into an existing repository root.
+1. **Add the harness to your repository** (skip this if it is already there):
+   - New or existing repository: run `scripts\install-harness.ps1 -Target <repo>` from a checkout of the template (see [Section 8](#8-installing--updating-the-harness)).
+   - New repository on GitHub: click **Use this template**.
 2. **Fill in project facts** (keep 100% truthful to your codebase):
    - `.agent/knowledge/01-project-overview.md` — business objective, modules, security boundaries.
    - `.agent/knowledge/02-tech-stack.md` — exact runtime, frameworks, database, test stack.
@@ -130,7 +131,7 @@ Keep personal or shared company skills in a separate local folder (e.g., `D:\Sha
 
 ---
 
-## 7. v2.4 Harness Acceptance Checklist
+## 7. Harness Acceptance Checklist
 
 Before considering a project's Harness setup production-ready, verify:
 - [ ] All active IDEs load `AGENTS.md` and role skills cleanly (`scripts/init.ps1` passes).
@@ -143,3 +144,47 @@ Before considering a project's Harness setup production-ready, verify:
 - [ ] `01_Input/` allows users to add new specs (and append-only `.input-manifest.sha256`), while blocking modification/deletion/rename across `preflight.ps1`, `validate-handoff.ps1`, and CI (`ci-pr.yml`); local Claude hook (`protect-input-guard.ps1`) acts as an assistant guardrail.
 - [ ] Outside Template Mode, missing `buildCommand`/`testCommand` or PRs without handoffs fail strictly.
 - [ ] All PowerShell scripts execute cleanly on Windows PowerShell 5.1 and `pwsh` 7+.
+
+---
+
+## 8. Installing & Updating the Harness
+
+Run from a clean, up-to-date checkout of the **template repository** (the script is not copied into projects). The same command installs and updates; add `-DryRun` to preview:
+
+```powershell
+git pull
+powershell -ExecutionPolicy Bypass -File scripts\install-harness.ps1 -Target D:\Projects\MyApp -DryRun
+powershell -ExecutionPolicy Bypass -File scripts\install-harness.ps1 -Target D:\Projects\MyApp
+```
+
+The target must be a Git repository without uncommitted changes. The script never commits.
+
+| File in the project | On install / update |
+| :--- | :--- |
+| Harness file, not edited by the project | Added / replaced with the new version |
+| Harness file, edited by the project only | Kept |
+| Harness file, changed on both sides (or already present at first install) | Kept; the new version is written to `<file>.harness-new`. Merge it, then delete the `.harness-new` file |
+| Harness file, deleted by the project | Stays deleted. Note that `verify-adapters.ps1` (run by `init.ps1` and CI) expects all shipped IDE adapters to exist |
+| Project file: `PROGRESS.md`, `harness.config.json`, `.agent/knowledge/`, `06-lessons-learned.md`, `01_Input/`, `02_Process/`, `03_Output/`, `docs/runbooks/` | Created once, never updated |
+| `.gitignore` | Missing harness entries are appended |
+| `README.md` | Never touched |
+
+`.harness-lock` records the installed version and the original hash of each file. Commit it; do not edit it.
+
+**After an update**: review `git diff`, resolve every `.harness-new` file, run `scripts/init.ps1`, then commit. Once the project is out of Template Mode, the update needs a Standard Lane handoff like any other change, with this whitelist:
+
+```yaml
+whitelist:
+  - "AGENTS.md"
+  - "CLAUDE.md"
+  - "GEMINI.md"
+  - ".windsurfrules"
+  - ".gitignore"
+  - ".harness-lock"
+  - ".agent/**"
+  - ".claude/**"
+  - ".cursor/**"
+  - ".github/**"
+  - "docs/**"
+  - "scripts/**"
+```

@@ -1,4 +1,4 @@
-name: PR Quality & Harness Gate (v2.4)
+name: PR Quality & Harness Gate
 
 on:
   pull_request:
@@ -85,6 +85,12 @@ jobs:
         shell: pwsh
         run: |
           ./scripts/tests/run-tests.ps1
+
+      - name: Test Harness Installer (template repository only)
+        if: ${{ hashFiles('scripts/install-harness.ps1') != '' }}
+        shell: pwsh
+        run: |
+          ./scripts/tests/install-tests.ps1
 
       # PROJECT TOOLCHAIN: install what buildCommand/testCommand in harness.config.json need, e.g.
       # - uses: actions/setup-node@v4

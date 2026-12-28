@@ -32,7 +32,7 @@ function Assert-FileContains {
     }
 }
 
-Write-Host "=== Verify IDE Adapters (v2.4 Smoke Test) ===" -ForegroundColor Cyan
+Write-Host "=== Verify IDE Adapters (Smoke Test) ===" -ForegroundColor Cyan
 
 # 1. Core Contract
 Assert-FileContains -RelPath 'AGENTS.md' -Pattern '01_Input/' -Label 'Core'

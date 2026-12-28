@@ -1,4 +1,4 @@
-# AppInHouse-Agents — Coding Agent Framework v2.4 (Enforced Harness & Multi-IDE)
+# AppInHouse-Agents — Coding Agent Framework (Enforced Harness & Multi-IDE)
 
 A clean, tool-agnostic **Development Harness** for running multiple AI coding agents / IDEs (Antigravity/Gemini, Claude Code, Cursor, GitHub Copilot, Windsurf, Codex CLI, etc.) on the same repository with **machine-enforced gates**, **commit-bound verification**, **zero rule duplication**, and **zero vendor lock-in**.
 
@@ -29,11 +29,13 @@ AppInHouse-Agents/
 │   ├── USAGE_GUIDE.md          # Complete setup & daily prompt playbook
 │   ├── architecture/           # ADR-TEMPLATE.md & accepted ADRs
 │   ├── compatibility/          # IDE-ADAPTER-MATRIX.md (per-IDE sync & smoke-test matrix)
-│   ├── handoffs/               # TASK-TEMPLATE.md, MINI-TASK-TEMPLATE.md (v2.4 YAML + implementer + review_history)
+│   ├── handoffs/               # TASK-TEMPLATE.md, MINI-TASK-TEMPLATE.md (YAML + implementer + review_history)
 │   ├── roles/CODE_REVIEWER.md  # Independent review standard (max 3 rounds → BLOCKED_RESCOPE)
 │   └── runbooks/               # Operations runbooks
 │
 ├── scripts/                    # [ENFORCEMENT LAYER — PowerShell 5.1 & pwsh 7+]
+│   ├── VERSION                 # Harness version
+│   ├── install-harness.ps1     # Installs or updates the harness in another repository (template repo only)
 │   ├── init.ps1                # One-command workspace bootstrap (sync + verify + preflight)
 │   ├── preflight.ps1           # 01_Input guard + SHA-256 hash check + Git status + Handoff + Build/Test
 │   ├── validate-handoff.ps1    # Enforces YAML schema, review_history, commit binding & full Git diff whitelist
@@ -41,7 +43,7 @@ AppInHouse-Agents/
 │   ├── sync-adapters.ps1       # Validates SKILL.md & syncs (-Sync / -Check; .github/skills/ committed for CI)
 │   ├── verify-adapters.ps1     # Smoke-tests adapter entrypoints, hooks JSON, rules & skill sync
 │   ├── lib/                    # Shared helpers (config loading, Git calls)
-│   ├── tests/run-tests.ps1     # Regression tests for the harness gates
+│   ├── tests/                  # Regression tests for the gates and the installer
 │   └── hooks/                  # PreToolUse & Stop guards
 │
 └── [MULTI-IDE ADAPTERS — POINTERS TO CORE]
@@ -56,7 +58,11 @@ AppInHouse-Agents/
 
 ## Quick Start (3 Steps)
 
-1. **Copy this template** (or click **Use this template** on GitHub) into your new repository.
+1. **Install into your repository** (new or existing), from a checkout of this template:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\install-harness.ps1 -Target D:\Projects\MyApp
+   ```
+   Your existing files are never overwritten. For a brand-new repository you can also click **Use this template** on GitHub.
 2. **Fill in project specifics**:
    - `.agent/knowledge/01-project-overview.md` and `.agent/knowledge/02-tech-stack.md`
    - `buildCommand`, `testCommand` and `mainBranch` in `harness.config.json`
@@ -65,5 +71,7 @@ AppInHouse-Agents/
    ```powershell
    powershell -ExecutionPolicy Bypass -File scripts\init.ps1
    ```
+
+To update a project later, pull this template and run the same install command again.
 
 See **[docs/USAGE_GUIDE.md](docs/USAGE_GUIDE.md)** for full daily workflows and prompt templates.

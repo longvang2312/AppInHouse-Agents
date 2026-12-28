@@ -1,4 +1,4 @@
-# AGENTS.md — Single Source of Truth for All AI Agents & IDEs (v2.4 Enforced Harness)
+# AGENTS.md — Single Source of Truth for All AI Agents & IDEs (Enforced Harness)
 
 This document governs **all AI agents and IDEs** (Antigravity/Gemini, Claude Code, Cursor, GitHub Copilot, Windsurf, Codex CLI, etc.) operating in this repository. All vendor-specific files (`GEMINI.md`, `CLAUDE.md`, `.cursor/`, `.github/`, `.windsurfrules`) are thin adapters pointing here.
 

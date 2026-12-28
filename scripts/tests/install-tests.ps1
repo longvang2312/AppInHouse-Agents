@@ -1,0 +1,146 @@
+<#
+.SYNOPSIS
+    Tests for scripts/install-harness.ps1: installs a temporary copy of this template into temporary
+    repositories and updates it there. Only meaningful in the template repository.
+    Compatible with Windows PowerShell 5.1 and PowerShell 7+ (pwsh).
+
+.EXAMPLE
+    powershell -ExecutionPolicy Bypass -File scripts\tests\install-tests.ps1
+#>
+$ErrorActionPreference = 'Stop'
+$repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+. (Join-Path $repoRoot 'scripts\lib\harness-common.ps1')
+if (-not (Test-TemplateMode -Root $repoRoot)) {
+    Write-Host 'Skipped: this is a project, not the harness template.'
+    exit 0
+}
+
+$psExe = (Get-Process -Id $PID).Path
+$work = Join-Path ([System.IO.Path]::GetTempPath()) ("harness-install-" + [guid]::NewGuid().ToString('N'))
+$template = Join-Path $work 'template'
+$app = Join-Path $work 'app'
+$script:passed = 0
+$script:failures = 0
+
+function Write-Text { param([string]$Root, [string]$Rel, [string]$Text)
+    $full = Join-Path $Root $Rel
+    $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $full)
+    [System.IO.File]::WriteAllText($full, $Text)
+}
+function Read-Text { param([string]$Root, [string]$Rel) return [System.IO.File]::ReadAllText((Join-Path $Root $Rel)) }
+function Test-File { param([string]$Root, [string]$Rel) return (Test-Path (Join-Path $Root $Rel)) }
+
+function New-Repo { param([string]$Root)
+    $null = New-Item -ItemType Directory -Force -Path $Root
+    $null = Invoke-GitQuiet -C $Root init -q
+    if (-not (Test-Path (Join-Path $Root '.git'))) { throw 'Test setup: git init failed.' }
+    foreach ($kv in @(@('user.name', 'harness-test'), @('user.email', 'test@example.invalid'), @('core.autocrlf', 'false'), @('commit.gpgsign', 'false'))) {
+        $null = Invoke-GitQuiet -C $Root config $kv[0] $kv[1]
+    }
+}
+function Save-Commit { param([string]$Root)
+    $null = Invoke-GitQuiet -C $Root add -A
+    $null = Invoke-GitQuiet -C $Root commit -q --allow-empty -m 'test'
+    if ($LASTEXITCODE -ne 0) { throw "Test setup: commit failed in $Root" }
+}
+function Invoke-Script { param([string]$Root, [string]$Script, [string[]]$Arguments)
+    $ErrorActionPreference = 'Continue'
+    $script:output = (& $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root "scripts/$Script") @Arguments 2>&1 | Out-String)
+    $script:code = $LASTEXITCODE
+}
+function Assert { param([string]$Name, [bool]$Condition)
+    if ($Condition) { $script:passed++; Write-Host "[PASS] $Name" -ForegroundColor Green }
+    else { $script:failures++; Write-Host "[FAIL] $Name (exit=$($script:code))`n$($script:output)" -ForegroundColor Red }
+}
+
+try {
+    New-Repo $template
+    foreach ($rel in @(& git -C $repoRoot -c core.quotepath=off ls-files -co --exclude-standard)) {
+        $src = Join-Path $repoRoot $rel
+        if (-not (Test-Path $src)) { continue }
+        # LF, as Git stores it: file ids are compared with the template's history
+        Write-Text $template $rel ([System.IO.File]::ReadAllText($src) -replace "`r`n", "`n")
+    }
+    Write-Text $template 'scripts/VERSION' "2.5.0`n"
+    Write-Text $template 'docs/obsolete.md' "old`n"
+    Write-Text $template 'docs/obsolete-edited.md' "old`n"
+    Save-Commit $template
+
+    # --- Install into an existing project ---
+    New-Repo $app
+    Write-Text $app 'README.md' 'my app'
+    Write-Text $app 'CLAUDE.md' 'my own rules'
+    Write-Text $app 'PROGRESS.md' 'my progress'
+    Write-Text $app '.gitignore' "node_modules/`r`n.claude/skills/"
+    Save-Commit $app
+
+    Invoke-Script $template 'install-harness.ps1' @('-Target', $app, '-DryRun')
+    Assert 'dry run writes nothing' ($script:code -eq 0 -and @(Invoke-GitQuiet -C $app status --porcelain).Count -eq 0)
+
+    Invoke-Script $template 'install-harness.ps1' @('-Target', $app)
+    Assert 'install succeeds and records the version' ($script:code -eq 0 -and (Read-Text $app '.harness-lock').StartsWith("version 2.5.0`n"))
+    Assert 'existing project files are untouched' ((Read-Text $app 'README.md') -eq 'my app' -and (Read-Text $app 'CLAUDE.md') -eq 'my own rules' -and (Read-Text $app 'PROGRESS.md') -eq 'my progress')
+    Assert 'a file both sides have is offered as .harness-new' ((Read-Text $app 'CLAUDE.md.harness-new') -eq (Read-Text $template 'CLAUDE.md'))
+    Assert 'template-only files are not copied' (-not (Test-File $app 'scripts/install-harness.ps1') -and -not (Test-File $app 'scripts/tests/install-tests.ps1'))
+    $ignore = Read-Text $app '.gitignore'
+    Assert '.gitignore keeps its content and gains only missing entries' ($ignore.StartsWith("node_modules/`r`n.claude/skills/`r`n") -and $ignore.Contains('.cursor/skills/') -and [regex]::Matches($ignore, '\.claude/skills/').Count -eq 1)
+    # The manual merge
+    Write-Text $app 'CLAUDE.md' 'my own rules + see AGENTS.md'
+    Remove-Item (Join-Path $app 'CLAUDE.md.harness-new')
+    Invoke-Script $app 'init.ps1' @()
+    Assert 'the installed harness initializes in the project' ($script:code -eq 0)
+
+    Invoke-Script $template 'install-harness.ps1' @('-Target', $app)
+    Assert 'refuses a target with uncommitted changes' ($script:code -eq 1 -and $script:output -match 'uncommitted changes')
+    Save-Commit $app
+    Invoke-Script $template 'install-harness.ps1' @('-Target', $app)
+    Assert 'reinstalling the same version changes nothing' ($script:code -eq 0 -and @(Invoke-GitQuiet -C $app status --porcelain).Count -eq 0)
+
+    # --- Project customizes, template moves on ---
+    Write-Text $app 'harness.config.json' '{ "buildCommand": "make" }'
+    Write-Text $app '.windsurfrules' 'customized, unchanged upstream'
+    Write-Text $app 'GEMINI.md' 'customized, changed upstream'
+    Write-Text $app 'docs/obsolete-edited.md' 'customized'
+    Write-Text $app 'AGENTS.md' ((Read-Text $app 'AGENTS.md') -replace "`n", "`r`n")
+    Remove-Item (Join-Path $app '.cursor') -Recurse -Force
+    Save-Commit $app
+
+    Write-Text $template 'scripts/VERSION' "2.6.0`n"
+    foreach ($rel in @('AGENTS.md', 'GEMINI.md', 'harness.config.json', '.cursor/commands/plan-wave.md')) { Write-Text $template $rel ((Read-Text $template $rel) + "new in 2.6`n") }
+    Write-Text $template 'docs/added.md' "new`n"
+    Remove-Item (Join-Path $template 'docs/obsolete.md'), (Join-Path $template 'docs/obsolete-edited.md')
+    Save-Commit $template
+
+    Invoke-Script $template 'install-harness.ps1' @('-Target', $app)
+    Assert 'update succeeds and records the new version' ($script:code -eq 0 -and (Read-Text $app '.harness-lock').StartsWith("version 2.6.0`n"))
+    Assert 'unedited files are updated, even with CRLF line endings' ((Read-Text $app 'AGENTS.md') -eq (Read-Text $template 'AGENTS.md') -and (Test-File $app 'docs/added.md'))
+    Assert 'edited files are kept' ((Read-Text $app '.windsurfrules') -like 'customized*' -and (Read-Text $app 'GEMINI.md') -like 'customized*' -and (Read-Text $app 'CLAUDE.md') -eq 'my own rules + see AGENTS.md')
+    Assert '.harness-new appears only where both sides changed' ((Test-File $app 'GEMINI.md.harness-new') -and -not (Test-File $app '.windsurfrules.harness-new') -and -not (Test-File $app 'CLAUDE.md.harness-new'))
+    Assert 'project settings are never updated' ((Read-Text $app 'harness.config.json') -eq '{ "buildCommand": "make" }')
+    Assert 'files deleted by the project stay deleted' (-not (Test-File $app '.cursor'))
+    Assert 'dropped files are removed only if unedited' (-not (Test-File $app 'docs/obsolete.md') -and (Test-File $app 'docs/obsolete-edited.md'))
+    Save-Commit $app
+
+    # --- Repository created from an older template, before .harness-lock existed ---
+    $legacy = Join-Path $work 'legacy'
+    New-Repo $legacy
+    Write-Text $legacy 'AGENTS.md' ((Read-Text $template 'AGENTS.md') -replace "new in 2\.6`n$", '')
+    Write-Text $legacy 'GEMINI.md' 'customized'
+    Save-Commit $legacy
+    Invoke-Script $template 'install-harness.ps1' @('-Target', $legacy)
+    Assert 'without a lock, an old template version is updated and an edited file is kept' ((Read-Text $legacy 'AGENTS.md') -eq (Read-Text $template 'AGENTS.md') -and (Read-Text $legacy 'GEMINI.md') -eq 'customized' -and (Test-File $legacy 'GEMINI.md.harness-new'))
+
+    # --- Refusals ---
+    Write-Text $template 'scripts/VERSION' "2.5.9`n"; Save-Commit $template
+    Invoke-Script $template 'install-harness.ps1' @('-Target', $app)
+    Assert 'refuses to downgrade' ($script:code -eq 1 -and $script:output -match 'newer than this checkout')
+    Invoke-Script $template 'install-harness.ps1' @('-Target', $work)
+    Assert 'refuses a folder that is not a Git repository' ($script:code -eq 1 -and $script:output -match 'not the root of a Git repository')
+}
+finally {
+    if (Test-Path $work) { Remove-Item -Path $work -Recurse -Force }
+}
+
+Write-Host "`n$($script:passed) passed, $($script:failures) failed."
+if ($script:failures -gt 0) { exit 1 }
+exit 0

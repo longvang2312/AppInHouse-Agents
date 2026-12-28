@@ -1,0 +1,201 @@
+<#
+.SYNOPSIS
+    Installs this harness into another Git repository, or updates it there. Run it from a clean checkout of the
+    template repository; the same command does both.
+
+    - Harness files are copied and recorded in <target>/.harness-lock (version + hash of each file).
+    - On update, a file is replaced only if the project has not edited it. If both sides changed, the project's
+      file is kept and the new version is written next to it as '<file>.harness-new' for a manual merge.
+    - Project files (PROGRESS.md, harness.config.json, .agent/knowledge/, ...) are created once, never updated.
+    - Harness files deleted by the project stay deleted. Nothing is committed.
+    Compatible with Windows PowerShell 5.1 and PowerShell 7+ (pwsh).
+
+.EXAMPLE
+    powershell -ExecutionPolicy Bypass -File scripts\install-harness.ps1 -Target D:\Projects\MyApp -DryRun
+    powershell -ExecutionPolicy Bypass -File scripts\install-harness.ps1 -Target D:\Projects\MyApp
+#>
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory = $true)]
+    [string]$Target,
+
+    # Report what would happen without writing anything
+    [switch]$DryRun
+)
+
+$ErrorActionPreference = 'Stop'
+$source = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot 'lib\harness-common.ps1')
+
+$lockName = '.harness-lock'
+$latin1 = [System.Text.Encoding]::GetEncoding(28591)
+
+# Belong to the template repository itself; never copied
+$excludePatterns = @('^README\.md$', '^\.gitignore$', '^scripts/install-harness\.ps1$', '^scripts/tests/install-tests\.ps1$', '^docs/handoffs/.*(?<!TEMPLATE)\.md$')
+# Belong to the project once created
+$seedPattern = '^(PROGRESS\.md$|harness\.config\.json$|\.agent/knowledge/|\.agent/rules/06-lessons-learned\.md$|01_Input/|02_Process/|03_Output/|docs/runbooks/)'
+$ignoreEntries = @('.agents/skills/', '.claude/skills/', '.cursor/skills/', '.agent/local.config.json', '.agent/mcp.local.json')
+
+function Stop-Install {
+    param([string]$Message)
+    Write-Host "[FAIL] $Message" -ForegroundColor Red
+    exit 1
+}
+
+# File content with LF line endings (one character per byte, so binary content survives unchanged)
+function Read-Normalized {
+    param([string]$FullPath)
+    $text = $latin1.GetString([System.IO.File]::ReadAllBytes($FullPath))
+    if ($text.IndexOf([char]0) -ge 0) { return $text }
+    return $text.Replace("`r`n", "`n")
+}
+
+# Git blob id of the content, so it can be compared with the template's Git history
+function Get-BlobId {
+    param([string]$Text)
+    $body = $latin1.GetBytes($Text)
+    $header = $latin1.GetBytes("blob $($body.Length)$([char]0)")
+    $sha = [System.Security.Cryptography.SHA1]::Create()
+    try {
+        return ([System.BitConverter]::ToString($sha.ComputeHash([byte[]]($header + $body)))).Replace('-', '').ToLowerInvariant()
+    } finally { $sha.Dispose() }
+}
+
+function Write-TargetFile {
+    param([string]$RelPath, [string]$Text)
+    if ($DryRun) { return }
+    $full = Join-Path $Target $RelPath
+    $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $full)
+    [System.IO.File]::WriteAllBytes($full, $latin1.GetBytes($Text))
+}
+
+# True when the template once shipped exactly this content (repositories created before .harness-lock existed)
+function Test-ShippedBefore {
+    param([string]$RelPath, [string]$BlobId)
+    foreach ($line in @(Invoke-GitQuiet -C $source log --raw --no-abbrev --format= '--' $RelPath)) {
+        if ($line -match '^:\d+ \d+ [0-9a-f]+ ([0-9a-f]+) ' -and $Matches[1] -eq $BlobId) { return $true }
+    }
+    return $false
+}
+
+# --- Preconditions ---
+if (-not (Test-TemplateMode -Root $source)) { Stop-Install 'Run this script from the harness template repository, not from a project that uses it.' }
+if (-not (Test-Path $Target -PathType Container)) { Stop-Install "Target folder not found: $Target" }
+$Target = (Resolve-Path $Target).ProviderPath.TrimEnd('\', '/')
+if ($Target -ieq $source) { Stop-Install 'Target is the template repository itself.' }
+if (-not (Test-Path (Join-Path $Target '.git'))) { Stop-Install "Target is not the root of a Git repository (run 'git init' there first): $Target" }
+if (@(Invoke-GitQuiet -C $source status --porcelain).Count -gt 0) { Stop-Install 'The template repository has uncommitted changes. Commit or stash them first.' }
+if ((-not $DryRun) -and @(Invoke-GitQuiet -C $Target status --porcelain).Count -gt 0) {
+    Stop-Install 'The target repository has uncommitted changes. Commit or stash them first, so the harness changes can be reviewed on their own.'
+}
+
+# --- Existing lock: "version <v>", "seed <path>", "<blob id> <path>" ---
+$version = (Read-Normalized (Join-Path $PSScriptRoot 'VERSION')).Trim()
+$oldVersion = ''
+$lockedFiles = @{}
+$lockedSeeds = @{}
+$lockPath = Join-Path $Target $lockName
+if (Test-Path $lockPath) {
+    foreach ($line in (Get-Content -Path $lockPath -Encoding UTF8)) {
+        if ($line -match '^version (\S+)$') { $oldVersion = $Matches[1] }
+        elseif ($line -match '^seed (.+)$') { $lockedSeeds[$Matches[1]] = $true }
+        elseif ($line -match '^([0-9a-f]{40}) (.+)$' -and $Matches[2] -notmatch '(^|/)\.\.(/|$)') { $lockedFiles[$Matches[2]] = $Matches[1] }
+    }
+    if (-not $oldVersion) { Stop-Install "$lockName is damaged (no version line). Restore it from Git." }
+    if ($oldVersion -match '^\d+(\.\d+)+$' -and [version]$oldVersion -gt [version]$version) {
+        Stop-Install "Target already has harness $oldVersion, newer than this checkout ($version). Pull the template first."
+    }
+}
+
+$action = if ($oldVersion) { "Update $oldVersion -> $version" } else { "Install $version" }
+Write-Host "=== Harness: $action ===$(if ($DryRun) { ' (dry run)' })" -ForegroundColor Cyan
+Write-Host "Target: $Target"
+
+$added = @(); $updated = @(); $removed = @(); $kept = @(); $conflicts = @()
+$unchanged = 0
+$newLock = New-Object System.Collections.Generic.List[string]
+$newLock.Add("version $version")
+$managed = @{}
+
+foreach ($rel in @(Invoke-GitQuiet -C $source -c core.quotepath=off ls-files)) {
+    if (@($excludePatterns | Where-Object { $rel -cmatch $_ }).Count -gt 0) { continue }
+    $dest = Join-Path $Target $rel
+
+    if ($rel -cmatch $seedPattern) {
+        $newLock.Add("seed $rel")
+        if (-not (Test-Path $dest) -and -not $lockedSeeds.ContainsKey($rel)) {
+            Write-TargetFile $rel (Read-Normalized (Join-Path $source $rel))
+            $added += $rel
+        }
+        continue
+    }
+
+    $managed[$rel] = $true
+    $newText = Read-Normalized (Join-Path $source $rel)
+    $newId = Get-BlobId $newText
+    $baseId = $lockedFiles[$rel]
+    $newLock.Add("$newId $rel")
+
+    if (-not (Test-Path $dest)) {
+        if ($baseId) { $kept += "$rel (deleted by project)"; continue }
+        Write-TargetFile $rel $newText
+        $added += $rel
+        continue
+    }
+    $currentId = Get-BlobId (Read-Normalized $dest)
+    if ($currentId -eq $newId) { $unchanged++; continue }
+    if ($baseId -and $newId -eq $baseId) { $kept += "$rel (edited by project)"; continue }
+    if ($currentId -eq $baseId -or ((-not $baseId) -and (Test-ShippedBefore $rel $currentId))) {
+        Write-TargetFile $rel $newText
+        $updated += $rel
+    } else {
+        Write-TargetFile "$rel.harness-new" $newText
+        $conflicts += $rel
+    }
+}
+
+# Files the harness no longer ships
+foreach ($rel in @($lockedFiles.Keys | Sort-Object)) {
+    if ($managed.ContainsKey($rel)) { continue }
+    $dest = Join-Path $Target $rel
+    if (-not (Test-Path $dest)) { continue }
+    if ((Get-BlobId (Read-Normalized $dest)) -eq $lockedFiles[$rel]) {
+        if (-not $DryRun) { Remove-Item -LiteralPath $dest -Force }
+        $removed += $rel
+    } else {
+        $kept += "$rel (no longer part of the harness, but edited by project)"
+    }
+}
+
+# .gitignore belongs to the project: only append the entries the harness needs
+$ignorePath = Join-Path $Target '.gitignore'
+$ignoreText = if (Test-Path $ignorePath) { $latin1.GetString([System.IO.File]::ReadAllBytes($ignorePath)) } else { '' }
+$present = @($ignoreText -split '\r?\n' | ForEach-Object { $_.Trim() })
+$missing = @($ignoreEntries | Where-Object { $present -notcontains $_ })
+if ($missing.Count -gt 0) {
+    $nl = if ($ignoreText.Contains("`r`n")) { "`r`n" } else { "`n" }
+    $gap = if ($ignoreText -eq '') { '' } elseif ($ignoreText.EndsWith("`n")) { $nl } else { "$nl$nl" }
+    Write-TargetFile '.gitignore' ($ignoreText + $gap + "# AI agent harness: generated skill mirrors and local settings$nl" + ($missing -join $nl) + $nl)
+    $updated += '.gitignore'
+}
+Write-TargetFile $lockName (($newLock -join "`n") + "`n")
+
+# --- Report ---
+foreach ($group in @(@('Added', $added, 'Green'), @('Updated', $updated, 'Green'), @('Removed', $removed, 'Yellow'), @('Kept', $kept, 'Yellow'))) {
+    if ($group[1].Count -gt 0) {
+        Write-Host "`n$($group[0]) ($($group[1].Count)):" -ForegroundColor $group[2]
+        $group[1] | ForEach-Object { Write-Host "  $_" }
+    }
+}
+if ($conflicts.Count -gt 0) {
+    Write-Host "`nNeeds a manual merge ($($conflicts.Count)) - your file was kept, the harness version is in '<file>.harness-new':" -ForegroundColor Red
+    $conflicts | ForEach-Object { Write-Host "  $_" }
+    Write-Host '  Merge each one, then delete the .harness-new file.'
+}
+Write-Host "`n$($added.Count) added, $($updated.Count) updated, $($removed.Count) removed, $($kept.Count) kept, $($conflicts.Count) to merge, $unchanged unchanged."
+if ($DryRun) {
+    Write-Host 'Dry run: nothing was written.' -ForegroundColor Cyan
+} else {
+    Write-Host 'Next, in the target repository: review with git diff, run scripts/init.ps1, then commit.' -ForegroundColor Cyan
+}
+exit 0

@@ -50,6 +50,19 @@ Trước chữ "ok" đó, AI không được tạo hay sửa file nào. Sau đó
 
 Muốn đổi ý lúc tóm tắt thì cứ nói, AI sẽ tóm tắt lại. Muốn nhanh thì trả lời "theo đề xuất". Nếu AI làm luôn mà chưa hỏi, gõ: `Dừng lại, làm theo .agent/workflows/00-request-intake.md.`
 
+### AI phân biệt câu bạn gõ thế nào
+
+| Bạn gõ | AI làm |
+| :--- | :--- |
+| Hỏi về dự án: "TASK-001 tới đâu rồi?", "Có xuất Excel được không?" | Đọc dự án rồi trả lời, không sửa gì |
+| Muốn thay đổi: "Tôi muốn xuất Excel" | Hỏi rõ, tóm tắt, chờ bạn đồng ý rồi làm |
+| Việc của nhiều dự án: "Dọn các worktree cũ" | Liệt kê sẽ đụng dự án, thư mục nào, chờ bạn đồng ý |
+| Việc của dự án khác: "Sửa bên Platform" | Xác nhận đúng dự án, đọc quy tắc của dự án đó rồi mới làm |
+| Chuyện ngoài luồng: "DryRun là gì?" | Trả lời luôn, không tạo handoff |
+| Không rõ dự án nào: "Sửa lỗi đăng nhập" | Hỏi bạn muốn làm ở dự án nào |
+
+Hỏi chen ngang lúc AI đang làm task cũng được: AI trả lời rồi làm tiếp. Bản tóm tắt luôn ghi tên dự án, nên hãy nhìn dòng đó trước khi nói "ok".
+
 Đây là quy tắc AI phải theo, không phải khóa tuyệt đối. Muốn chắc hơn, mở phiên ở chế độ chỉ lập kế hoạch (Plan mode trong Claude Code), khi đó AI chỉ được đọc cho tới khi bạn duyệt.
 
 Phần dưới là cách tự điều khiển từng bước.

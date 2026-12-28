@@ -51,7 +51,7 @@ Before creating a task, classify it by **risk** (not just file count):
 ## 3. Day-to-Day Prompt Playbook
 
 ### Step 0 — Just Say What You Want
-Type the request in plain words, for example `I want users to be able to export orders to Excel`. The agent reads the repository, asks what is unclear, sends a short summary, and changes nothing until you say yes. After that it runs Steps A–C and stops at `REVIEW_PASSED`, or earlier when it needs a decision. It asks again before push, merge, deploy, deletion, and final approval. Rules: [`.agent/workflows/00-request-intake.md`](../.agent/workflows/00-request-intake.md).
+Type the request in plain words, for example `I want users to be able to export orders to Excel`. The agent reads the repository, asks what is unclear, sends a short summary, and changes nothing until you say yes. After that it runs Steps A–C and stops at `REVIEW_PASSED`, or earlier when it needs a decision. Questions and off-topic messages are answered without touching files, and work on another project or the whole workspace is confirmed by name first. It asks again before push, merge, deploy, deletion, and final approval. Rules: [`.agent/workflows/00-request-intake.md`](../.agent/workflows/00-request-intake.md).
 
 The prompts below are for running each step yourself.
 

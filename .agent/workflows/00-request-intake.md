@@ -2,13 +2,30 @@
 
 Applies to every AI agent and IDE. Users often state a wish in one sentence ("I want X"). That is the start of a conversation, **not** permission to change files.
 
-## When It Applies
+## Step 0 — Classify the Message First
+
+"This project" is the repository that contains this file. Decide the type silently (do not show the letter to the user), then act:
+
+| Type | Example | What to do |
+| :--- | :--- | :--- |
+| **A. Question about this project** | "How far is TASK-019?", "Can we export to Excel?" | Read the repository and answer. Change nothing |
+| **B. Change to this project** | "I want an Excel export" | Run Steps 1–5 |
+| **C. Workspace work** (several projects, shared folders, machine setup) | "Clean up the old worktrees" | List every project and folder it would touch, then Steps 1–5. Each project keeps its own rules, handoffs, and branches |
+| **D. Another project** | "Fix it over in the Platform repo" | Name the project and path and get them confirmed. Read that project's `AGENTS.md` and follow its rules, not this one's. Record nothing about it here |
+| **E. Off-topic** (general knowledge, translation, chat) | "What does dry run mean?" | Answer directly. No handoff, no file changes, no push back to the workflow |
+| **F. Unclear which project** | "Fix the login bug" while several projects are open or were discussed | Ask one short question: which project? Give the likely ones as choices |
+
+- **A question is never permission to change something.** "Can we...?", "Why is...?", "What if...?" get an answer; offer the change in one sentence at most.
+- A message with both a question and a change: answer the question first, then treat the rest as B, C, or D.
+- A question in the middle of a confirmed task: answer it, then continue the task. It does not change the scope.
+- If only one project is open and nothing points elsewhere, assume this project; do not ask.
+
+## When Steps 1–5 Apply
 
 | Situation | What to do |
 | :--- | :--- |
 | New request that changes anything, with or without an `@alias` | Run all 5 steps below |
-| Small, already precise request (e.g. "change the Save button to blue") | Skip Step 2; restate it in one or two lines and wait for the user's OK |
-| Question, explanation, or read-only check | Answer directly; no confirmation needed |
+| Small, already precise request, including an obvious bug fix (e.g. "change the Save button to blue", "make login compare hashes") | Skip Step 2, **not Step 3**: state the project, the files, the change, and the steps that follow (handoff → code and tests → commit → independent review) in a few lines and wait for the user's yes |
 | Next step of a task whose handoff has `requirements_confirmed`, still inside its scope | Continue; do not ask again |
 | `/goal` or another unattended run | The goal text counts as confirmation only for what it states clearly. If something that changes the result is missing, stop and ask |
 
@@ -39,6 +56,7 @@ How to ask:
 Send this summary with every label translated into the user's language (no English labels for a Vietnamese user), end with one clear question, then **stop**:
 
 ```text
+Project:          <name and path; every one of them for workspace work>
 Goal:             <one or two sentences>
 Will do:          <behaviors / parts of the product affected>
 Will not do:      <explicitly out of scope>
@@ -55,6 +73,8 @@ Shall I start?
 
 ## Step 4 — Run the Whole Flow
 After the yes, work through `.agent/workflows/01-end-to-end-workflow.md` without asking for permission at each step: plan (STANDARD) → handoff → code and tests on a task branch with commits → independent review → up to `REVIEW_PASSED`.
+
+This also holds for a one-line change: use the Fast Lane handoff, but do not edit the file and stop there. If a step cannot run (no test command, a command was denied), tell the user which one and why.
 
 Record the agreement in the handoff: YAML `requirements_confirmed: YYYY-MM-DD`, and the summary with the user's answers in Section 1. `scripts/validate-handoff.ps1` rejects a handoff that leaves `PENDING` while this field is still `null`. For several tasks agreed in one summary, record the same agreement in each handoff.
 

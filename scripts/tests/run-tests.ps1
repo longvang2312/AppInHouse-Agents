@@ -136,6 +136,11 @@ try {
     Write-RepoFile $handoff $older
     Assert-Run 'handoff from an older version without the field passes' 0 '' $validator
 
+    # --- Every shipped adapter tells agents to ask before editing ---
+    foreach ($rel in @('AGENTS.md', 'CLAUDE.md', 'GEMINI.md', '.windsurfrules', '.github/copilot-instructions.md', '.cursor/rules/00-core-agents.mdc', '.agent/workflows/intake-reminder.txt')) {
+        Assert-That "$rel links the request intake workflow" ([System.IO.File]::ReadAllText((Join-Path $work $rel)) -match '00-request-intake\.md')
+    }
+
     # --- Maker-checker ---
     Start-Case
     Write-RepoFile 'src/core/a.txt' 'a'; $sha = Save-Commit 'code'

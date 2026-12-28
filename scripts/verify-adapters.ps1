@@ -95,6 +95,15 @@ if ($ghPrompts.Count -lt 1) { $errors.Add("[Copilot] No prompt files found in .g
 # 6. Windsurf Adapter
 Assert-FileContains -RelPath '.windsurfrules' -Pattern 'AGENTS\.md' -Label 'Windsurf'
 
+# Every adapter should carry the "ask before editing" rule; agents often skip rules that are only linked.
+# A warning, not an error: a project may keep its own version of these files
+foreach ($rel in @('AGENTS.md', 'CLAUDE.md', 'GEMINI.md', '.windsurfrules', '.github\copilot-instructions.md', '.cursor\rules\00-core-agents.mdc', '.agent\workflows\intake-reminder.txt')) {
+    $full = Join-Path $repoRoot $rel
+    if (-not (Test-Path $full) -or (Get-Content -Path $full -Raw -Encoding UTF8) -notmatch '00-request-intake\.md') {
+        Write-Host "[WARN] '$rel' does not tell agents to ask before editing. Copy the 'STOP Before You Edit' section from the template." -ForegroundColor Yellow
+    }
+}
+
 # 7. Skill Sync Check (CI checks committed 'github' mirror; local checks all 4 mirrors)
 $syncScript = Join-Path $PSScriptRoot 'sync-adapters.ps1'
 if ($CiOnly) {

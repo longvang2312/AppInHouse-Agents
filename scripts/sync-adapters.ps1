@@ -39,6 +39,18 @@ if (-not (Test-Path $sourceSkills)) {
     throw "Source skills folder not found: $sourceSkills"
 }
 
+function Get-NormalizedContentHash {
+    param([string]$FilePath)
+    $text = (Get-Content -Path $FilePath -Raw -Encoding UTF8) -replace "`r`n", "`n"
+    $bytes = [System.Text.Encoding]::UTF8.GetBytes($text)
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        return ([System.BitConverter]::ToString($sha.ComputeHash($bytes))).Replace('-', '')
+    } finally {
+        $sha.Dispose()
+    }
+}
+
 function Test-ValidSkillDir {
     param([string]$DirPath)
     $skillFile = Join-Path $DirPath 'SKILL.md'
@@ -154,8 +166,8 @@ if ($Check) {
                 $driftCount++
                 $targetDrift++
             } else {
-                $srcHash = (Get-FileHash -Path $srcFile -Algorithm SHA256).Hash
-                $dstHash = (Get-FileHash -Path $dstFile -Algorithm SHA256).Hash
+                $srcHash = Get-NormalizedContentHash -FilePath $srcFile
+                $dstHash = Get-NormalizedContentHash -FilePath $dstFile
                 if ($srcHash -ne $dstHash) {
                     Write-Host "[DRIFT] Content mismatch for '$sName/SKILL.md' in $dest." -ForegroundColor Red
                     $driftCount++

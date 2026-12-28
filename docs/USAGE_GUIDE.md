@@ -1,0 +1,137 @@
+# Usage Guide — AppInHouse-Agents v2.1 (Enforced Harness)
+
+This guide explains how to bootstrap a new project with **AppInHouse-Agents v2.1**, run day-to-day workflows across multiple AI IDEs, enforce quality/security gates, and plug in external skills or MCP tools.
+
+---
+
+## 1. Bootstrapping a New Project (5 Minutes)
+
+1. **Create your repo from this template**:
+   - On GitHub: click **Use this template** → create your new repository, OR copy this folder into an existing repository root.
+2. **Fill in project facts** (keep 100% truthful to your codebase):
+   - `.agent/knowledge/01-project-overview.md` — business objective, modules, security boundaries.
+   - `.agent/knowledge/02-tech-stack.md` — exact runtime, frameworks, database, test stack.
+3. **Configure build & test commands** in `scripts/preflight.ps1`:
+   ```powershell
+   $BuildCommand = 'dotnet build --no-incremental'   # or 'npm run build', 'pytest', etc.
+   $TestCommand  = 'dotnet test --no-build'          # or 'npm test'
+   ```
+4. **Sync skills to your IDE adapters**:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\sync-adapters.ps1
+   ```
+5. **Verify baseline health**:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\preflight.ps1
+   powershell -ExecutionPolicy Bypass -File scripts\sync-adapters.ps1 -Check
+   ```
+
+---
+
+## 2. Choosing the Right Execution Lane
+
+Before creating a task, classify it by **risk** (not just file count):
+
+| Change Type | Lane | Template |
+| :--- | :--- | :--- |
+| Low-risk, isolated fix (CSS, copy, small non-security bug, ≤ 3 files) | **Fast Lane** | `docs/handoffs/MINI-TASK-TEMPLATE.md` |
+| New feature, multi-module change, or API contract change | **Standard Lane** | `docs/handoffs/TASK-TEMPLATE.md` |
+| **ANY** DB migration/schema, AuthN/AuthZ, Security, Secrets, or Prod CI/CD change *(even 1 file)* | **Standard Lane (Mandatory)** | `docs/handoffs/TASK-TEMPLATE.md` |
+
+> `scripts/validate-handoff.ps1` automatically rejects `lane: FAST` if `risk_level` is `HIGH`/`CRITICAL` or if the whitelist touches `migration`, `auth`, `security`, `secret`, or `.github/workflows`.
+
+---
+
+## 3. Day-to-Day Prompt Playbook
+
+### Step A — Plan a Wave (Standard Lane)
+1. Drop your raw requirements/specs into `01_Input/` *(read-only forever)*.
+2. Prompt `@arch`:
+   > `@arch Read PROGRESS.md and 01_Input/<spec>.md. Inspect the live codebase, create a Wave plan at 02_Process/plans/PLAN-wave1.md (plus an ADR in docs/architecture/ if needed), and create the first Task Handoff (TASK-001) in docs/handoffs/<module>/ using TASK-TEMPLATE.md.`
+
+### Step B — Implement the Task
+Prompt `@backend`, `@data`, or `@fe` (or combine them):
+> `@backend @data Implement docs/handoffs/<module>/TASK-001-*.md strictly within its YAML whitelist. Run scripts/preflight.ps1 -Test and scripts/validate-handoff.ps1 -CheckGitDiff, record structured Verification Evidence in Section 4, set preflight: PASSED and status: READY_FOR_REVIEW.`
+
+### Step C — Independent QA & Security Review (Max 3 Rounds)
+Open a **separate session/agent** (or switch IDE, e.g., Gemini reviewing Claude's code) and prompt `@reviewer`:
+> `@reviewer Independently review docs/handoffs/<module>/TASK-001-*.md per docs/roles/CODE_REVIEWER.md. Stay strictly read-only on source code, re-run preflight and validate-handoff -CheckGitDiff, update review_round, review_verdict, and status in YAML frontmatter, and log findings in Section 5.`
+
+- **If `CHANGES_REQUESTED` (Rounds 1–2)**: Send the findings back to `@backend` / `@fe` to fix, re-run preflight, and re-submit for review.
+- **If Round 3 still has Blocker/Major**: Reviewer sets `status: BLOCKED_RESCOPE`. Stop coding and escalate to `@arch`:
+  > `@arch TASK-001 hit BLOCKED_RESCOPE after 3 review rounds. Review Section 5 findings, revise the spec/AC or split TASK-001 into smaller tasks.`
+
+### Step D — Document, Approve & Release
+Once `status: REVIEW_PASSED`:
+> `@doc Update README.md (if needed) and PROGRESS.md truthfully against the codebase.`  
+> `@arch Verify all ACs and sign APPROVED in Section 6 (update YAML status: APPROVED).`  
+> `@devops Run scripts/preflight.ps1 -Test -CleanExit and scripts/validate-handoff.ps1, verify zero leaked secrets, push the feature branch, and open a PR.`
+
+After a full Wave is `APPROVED`, ask `@doc` to publish human-facing guides or summary reports into `03_Output/guides/` or `03_Output/reports/`.
+
+---
+
+## 4. Using Multiple AI Tools / IDEs Together
+
+Every tool reads the **same Core** (`AGENTS.md` + `.agent/` + `docs/`):
+
+| Tool / IDE | Auto-Discovered Adapter | How to Use |
+| :--- | :--- | :--- |
+| **Antigravity / Gemini** | `GEMINI.md`, `AGENTS.md`, `.agents/skills/` | Use `@arch`, `@reviewer`, `@doc`, etc. directly in chat. |
+| **Claude Code** | `CLAUDE.md`, `.claude/agents/`, `.claude/skills/`, `.claude/settings.json` | Invoke subagents or `@alias`; `PreToolUse` & `Stop` hooks run automatically. |
+| **Cursor IDE** | `.cursor/rules/*.mdc`, `.cursor/commands/`, `.cursor/skills/` | Use `/plan-wave`, `/implement-task`, `/review-task`, `/release-task` in chat. |
+| **GitHub Copilot** | `.github/copilot-instructions.md`, `.github/instructions/`, `.github/prompts/`, `.github/skills/` | Trigger prompt files in Copilot Chat; PRs use `.github/PULL_REQUEST_TEMPLATE.md` & `ci-pr.yml`. |
+| **Windsurf / Codex CLI** | `.windsurfrules`, `AGENTS.md` | Prompt directly with `@alias`. |
+
+### Adding a New IDE in the Future
+Do **not** touch `.agent/` or `AGENTS.md`. Create a single ~10-line adapter file in the new IDE's discovery path pointing to `AGENTS.md`, `PROGRESS.md`, and `.agent/`.
+
+---
+
+## 5. Plugging In External Skills & MCP Tools
+
+### External / Temporary Skills (Outside Git)
+Keep personal or shared company skills in a separate local folder (e.g., `D:\Shared-Skills`):
+1. Copy `.agent/local.config.example.json` to `.agent/local.config.json` *(gitignored)* and list your external skill folders:
+   ```json
+   {
+     "extraSkillDirs": [
+       "D:\\Shared-Skills",
+       "D:\\Temp-Skills"
+     ]
+   }
+   ```
+2. Run:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\sync-adapters.ps1
+   ```
+   Core project skills in `.agent/skills/` always take precedence if names collide.
+
+### MCP Tools
+- **IDE/Plugin Built-in MCPs** (Antigravity Plugins Manager, Cursor Global MCP, VS Code User Settings, Claude Global) work out of the box — no repo config required.
+- **Guardrail**: `@reviewer` (`@qa` / `@sec`) must only use MCP tools in **read-only** mode, and no MCP tool may modify `01_Input/` or expose secrets/PII.
+
+---
+
+## 6. Harness Scripts Reference (PowerShell 5.1 & pwsh 7+)
+
+| Script | Purpose | Key Flags |
+| :--- | :--- | :--- |
+| `scripts/handoff-status.ps1` | Dashboard of all tasks, lanes, AC progress, and `review_round/3` alerts | `-Module <name>`, `-Json` |
+| `scripts/validate-handoff.ps1` | Enforces YAML schema, Risk-Based Fast Lane, State Machine guards, Circuit Breaker, and Whitelist | `-Path <file>`, `-CheckGitDiff` |
+| `scripts/preflight.ps1` | Checks `01_Input/` immutability, Git status, Handoff validity, Build, and Tests | `-Test`, `-CleanExit` |
+| `scripts/sync-adapters.ps1` | Validates `SKILL.md` frontmatter and syncs `.agent/skills/` (+ external dirs) to IDE adapters | `-Check` (CI drift check), `-ExtraSkillDirs`, `-Targets` |
+
+---
+
+## 7. v2.1 Harness Acceptance Checklist
+
+Before considering a project's Harness setup production-ready, verify:
+- [ ] All active IDEs load `AGENTS.md` and role skills cleanly.
+- [ ] `scripts/sync-adapters.ps1 -Check` passes and detects intentional drift.
+- [ ] `scripts/validate-handoff.ps1` blocks `APPROVED` when `preflight != PASSED` or `review_verdict != REVIEW_PASSED`.
+- [ ] `scripts/validate-handoff.ps1 -CheckGitDiff` flags files modified outside the task `whitelist`.
+- [ ] `scripts/validate-handoff.ps1` blocks `lane: FAST` for `HIGH`/`CRITICAL` risk or DB/Auth/Security paths.
+- [ ] `scripts/validate-handoff.ps1` flags `review_round >= 3` if status is not `BLOCKED_RESCOPE` / `REVIEW_PASSED` / `APPROVED`.
+- [ ] `01_Input/` is protected across Policy (`AGENTS.md`), Hook (`protect-input-guard.ps1`), `preflight.ps1`, and CI (`ci-pr.yml`).
+- [ ] All PowerShell scripts execute cleanly on Windows PowerShell 5.1 and `pwsh` 7+.

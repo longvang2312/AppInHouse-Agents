@@ -1,12 +1,30 @@
+---
+task_id: TASK-XXX
+module: core
+lane: STANDARD
+risk_level: MEDIUM
+status: PENDING
+review_round: 0
+review_verdict: PENDING
+preflight: NOT_RUN
+approval_required: true
+created: YYYY-MM-DD
+whitelist:
+  - "src/<module>/**"
+  - "tests/<module>/**"
+  - "docs/handoffs/<module>/TASK-XXX-*.md"
+---
 # TASK-XXX: <Clear, Concise Task Title>
 
 - **Orchestrator**: `@arch` / `@pm`
 - **Implementer**: `@backend` / `@data` / `@fe`
 - **Reviewer**: `@qa` + `@sec` (`@reviewer`)
-- **Status**: `PENDING` <!-- PENDING | IN_PROGRESS | READY_FOR_REVIEW | CHANGES_REQUESTED | BLOCKED_RESCOPE | REVIEW_PASSED | APPROVED -->
-- **Created**: `YYYY-MM-DD`
-- **Lane**: `Standard Lane`
 - **Reference**: `02_Process/plans/PLAN-<wave>.md` *(or direct user prompt)*
+
+> **Machine-Readable Metadata**: The YAML frontmatter above is validated by `scripts/validate-handoff.ps1` and scanned by `scripts/handoff-status.ps1`.
+> Valid `status`: `PENDING`, `IN_PROGRESS`, `READY_FOR_REVIEW`, `CHANGES_REQUESTED`, `BLOCKED_RESCOPE`, `REVIEW_PASSED`, `APPROVED`.
+> Valid `lane`: `STANDARD`, `FAST` (DB/Auth/Security/Prod CI MUST be `STANDARD`).
+> Valid `preflight`: `NOT_RUN`, `PASSED`, `FAILED`.
 
 ---
 
@@ -17,11 +35,7 @@ Define the business goal, API/DB/UI contracts, security constraints, and edge-ca
 
 ## 2. File Scope & Whitelist
 
-> **Hard Constraint**: The Implementer is **ONLY** allowed to create or modify files listed below. If an out-of-scope file must be changed, notify `@arch` first.
-
-- [ ] `src/<module>/**`
-- [ ] `tests/<module>/**`
-- [ ] `docs/handoffs/<module>/TASK-XXX-*.md` *(update Section 4 & Section 5)*
+> **Hard Constraint**: The Implementer is **ONLY** allowed to create or modify files matching the `whitelist` patterns in the YAML frontmatter above. Enforced via `scripts/validate-handoff.ps1 -CheckGitDiff`.
 
 **Explicitly Forbidden**: `01_Input/**`, `AGENTS.md`, `docs/architecture/**`, `<unrelated modules>`.
 
@@ -35,25 +49,30 @@ Define the business goal, API/DB/UI contracts, security constraints, and edge-ca
 
 ---
 
-## 4. Implementation Report (Filled by Implementer)
+## 4. Implementation Report & Structured Verification Evidence (Implementer)
 
 - **Files Changed**: ...
-- **Verification Evidence**:
-  ```powershell
-  # Paste actual build & test output
-  ```
+- **Verification Evidence** *(Required before `READY_FOR_REVIEW`)*:
+  - **Git Commit / Base**: `<commit-sha or branch>`
+  - **Timestamp (UTC)**: `YYYY-MM-DDTHH:MM:SSZ`
+  - **Commands & Exit Codes**:
+    - `scripts/preflight.ps1 -Test` → Exit Code: `<0>`
+    - `<full test command>` → Exit Code: `<0>` (`<X passed, 0 failed, 0 skipped>`)
+  - **Skipped Steps (if any & reason)**: `None`
 - **Notes / Lessons Learned (optional)**: ...
 
 ---
 
 ## 5. Independent Code Review (`@qa` + `@sec` — Max 3 Rounds)
 
-- **Verdict**: `PENDING` <!-- REVIEW_PASSED | CHANGES_REQUESTED | BLOCKED_RESCOPE -->
-- **Review Date**: `YYYY-MM-DD` — **Review Round**: `0` *(Max 3; if Round 3 still has Blocker/Major → `BLOCKED_RESCOPE`)*
+- **Reviewer**: `@qa` + `@sec`
+- **Review Date (UTC)**: `YYYY-MM-DD`
+- **Review Round**: *(must match frontmatter `review_round`: 1..3)*
+- **Verdict**: *(must match frontmatter `review_verdict`: `REVIEW_PASSED` | `CHANGES_REQUESTED` | `BLOCKED_RESCOPE`)*
 
 ### Independent Verification
-- Build & Test: ...
-- Whitelist Check (`git diff --stat`): ...
+- Re-run `scripts/preflight.ps1 -Test`: `<exit code & summary>`
+- Whitelist Check (`scripts/validate-handoff.ps1 -CheckGitDiff`): `<PASS / VIOLATION>`
 
 ### Findings
 | # | Severity | File:Line | Issue | Recommendation |
@@ -65,5 +84,5 @@ Define the business goal, API/DB/UI contracts, security constraints, and edge-ca
 ## 6. Final Sign-Off (`@pm` / `@arch`)
 
 - **Decision**: `PENDING` <!-- APPROVED | RESCOPED -->
-- **Date**: `YYYY-MM-DD`
+- **Date (UTC)**: `YYYY-MM-DD`
 - **Notes**: ...

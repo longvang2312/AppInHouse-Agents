@@ -1,4 +1,4 @@
-name: PR Quality & Harness Gate
+name: PR Quality & Harness Gate (v2.1)
 
 on:
   pull_request:
@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   harness-gate:
-    name: Harness & Read-Only Input Guard
+    name: Enforced Harness & Read-Only Guard
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -28,9 +28,16 @@ jobs:
           fi
           echo "01_Input/ untouched."
 
-      - name: Check Handoff Status & Circuit Breaker Alerts
+      - name: Validate Skill Schemas
         shell: pwsh
         run: |
+          ./scripts/sync-adapters.ps1
+          ./scripts/sync-adapters.ps1 -Check
+
+      - name: Validate Handoff Schema, State Transitions & Circuit Breaker
+        shell: pwsh
+        run: |
+          ./scripts/validate-handoff.ps1
           ./scripts/handoff-status.ps1
 
       - name: Run Preflight Check

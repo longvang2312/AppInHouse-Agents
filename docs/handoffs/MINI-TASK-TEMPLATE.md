@@ -1,25 +1,38 @@
-# MINI-TASK-XXX: <Small Bug Fix / Minor Change Title>
+---
+task_id: MINI-TASK-XXX
+module: core
+lane: FAST
+risk_level: LOW
+status: PENDING
+review_round: 0
+review_verdict: PENDING
+preflight: NOT_RUN
+approval_required: true
+created: YYYY-MM-DD
+whitelist:
+  - "path/to/file1"
+  - "path/to/test1"
+  - "docs/handoffs/<module>/MINI-TASK-XXX-*.md"
+---
+# MINI-TASK-XXX: <Low-Risk Fix / Minor Change Title>
 
-- **Lane**: `Fast Lane` *(≤ 3 files, no DB migrations, no Auth/Security core changes)*
-- **Status**: `PENDING` <!-- PENDING | IN_PROGRESS | READY_FOR_REVIEW | CHANGES_REQUESTED | BLOCKED_RESCOPE | REVIEW_PASSED | APPROVED -->
-- **Created**: `YYYY-MM-DD`
+> **Fast Lane Eligibility Gate**: Allowed ONLY for low-risk, isolated changes (≤ 3 files, **NO** DB migrations/schema, **NO** AuthN/AuthZ, **NO** Security/Secrets, **NO** Prod CI/CD). Otherwise MUST use `TASK-TEMPLATE.md` (`lane: STANDARD`).
 
-## 1. Objective & Whitelist (≤ 3 files)
-- **Objective**: <Short description of the fix or change>
-- **Whitelist**:
-  - `path/to/file1`
-  - `path/to/test1`
+## 1. Objective
+<Short description of the fix or change>
 
 ## 2. Acceptance Criteria
 - [ ] **AC1**: <Expected behavior after change>
 - [ ] **AC2**: Clean build (0 warnings / 0 errors) and 100% test pass.
 
-## 3. Implementation Report (`@coder`)
-- Build & test evidence: ...
+## 3. Implementation & Verification Evidence (`@coder`)
+- **Commit / Timestamp (UTC)**: `<sha> / YYYY-MM-DDTHH:MM:SSZ`
+- **Preflight & Test Exit Codes**: `preflight.ps1 -Test` → Exit Code `0` (`<summary>`)
 
 ## 4. Independent Review (`@reviewer` — 1 round typical, max 3)
-- **Verdict**: `PENDING` — **Review Round**: `0`
-- Findings (if any): ...
+- **Review Date (UTC)**: `YYYY-MM-DD`
+- **Independent Build/Test & Whitelist Check**: ...
+- **Findings**: None / ...
 
-## 5. Sign-Off (`@arch` / `@pm`)
+## 5. Final Sign-Off (`@arch` / `@pm`)
 - **Decision**: `PENDING`

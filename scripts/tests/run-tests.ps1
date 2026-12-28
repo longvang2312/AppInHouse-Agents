@@ -315,6 +315,54 @@ try {
     Invoke-Hook 'request-intake.ps1'; Write-RepoFile 'src/core/a.txt' 'a'
     Assert-Stop 'stop: Template Mode is not blocked' 0
 
+    # --- Release guard: which push and merge commands need the user's confirmation ---
+    function Assert-Guard {
+        param([string]$Name, [string]$Command, [bool]$Asks, [hashtable]$Payload)
+        if (-not $Payload) { $Payload = @{ tool_name = 'Bash'; tool_input = @{ command = $Command } } }
+        $output = (($Payload | ConvertTo-Json -Compress -Depth 5) | & $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $work 'scripts/hooks/release-guard.ps1') | Out-String)
+        $asked = $output -match '"permissionDecision":"ask"'
+        Assert-That "release guard ($Name): $(if ($Asks) { 'asks' } else { 'lets through' }): $Command" ($LASTEXITCODE -eq 0 -and $asked -eq $Asks)
+        if ($asked -ne $Asks) { Write-Host $output }
+    }
+    Start-Case
+    foreach ($command in @('git push', 'git push -u origin feat/case', 'git add a && git -C "my dir" push origin feat/case', 'git merge feat/x', 'git --no-pager merge x', 'git -c user.name="A B" merge x', 'Git "push"', "git \`n push", '(git push)', 'gh pr merge 5 --merge', 'gh -R o/r pr merge 5', 'gh pr -R o/r merge 5', 'gh api repos/o/r/merges -f base=main -f head=x', 'curl -X PUT https://api.github.com/repos/o/r/pulls/5/merge')) {
+        Assert-Guard 'releaseMode missing' $command $true
+    }
+    foreach ($command in @('git status', 'git stash push', 'git merge-base a b', 'git merge --abort', 'git log --grep push', 'git commit -m "explain git push and git merge"', 'gh pr view 5', 'gh pr create -t "x" -b "then git push"', 'grep releaseMode harness.config.json 2>/dev/null', 'npm run build')) {
+        Assert-Guard 'ask' $command $false
+    }
+    Write-RepoFile 'harness.config.json' '{ "mainBranch": "main", "releaseMode": "auto" }'
+    $null = Invoke-GitQuiet init -q -b main on-main
+    foreach ($command in @('git push', 'git push -u origin feat/case', 'git push origin HEAD', 'git push --follow-tags origin feat/case 2>&1 | tail -3', 'git merge main', 'git push -u origin feat/case 2> main', 'git push origin HEAD:refs/heads/feat/case', '(git push origin feat/case)', "git push \`n origin feat/case", 'git checkout main -- file.txt && git push', 'git checkout -b feat/new main && git push', 'cd other && git push origin feat/case', 'cd on-main && git status && cd .. && git push', 'gh pr merge 5 --merge', 'gh -R o/r pr merge 5 --squash')) {
+        Assert-Guard 'auto' $command $false
+    }
+    foreach ($command in @('git push --force origin feat/case', 'git push -f', 'git push --force-with-lease', 'git push origin +feat/case', 'git push origin --delete feat/case', 'git push origin :feat/case', 'git push origin main', 'git push origin HEAD:main', 'git push origin feat/case:refs/heads/main', 'git switch main && git merge feat/case', 'git checkout main; git push', 'gh pr merge 5 --admin',
+            "git push origin feat/case \`n --force", "git push origin \`n main", "git push origin ``n main", "gh pr merge 5 --squash \`n --admin", '(git push origin main)', 'bash -c "git push origin main"',
+            'git -C on-main merge feat/x', 'git -C on-main push', 'cd on-main && git merge feat/x', 'cd on-main; git push', 'Set-Location "on-main"; git push', '(cd on-main; ls); git push', 'cd $DIR && git merge x', 'git -C missing push', 'cd on-main && git switch feat/x && cd .. && git -C on-main switch main && git -C on-main push',
+            'git push origin HEAD:heads/main', 'git push --repo=origin main', "git push origin 'refs/heads/*'", 'git push --branches', 'git push --forc', 'git push --del origin x', 'git push origin $BRANCH', 'git push --no-verify', 'git checkout file.txt && git switch - && git push',
+            'gh pr merge 5 --squash --delete-branch', 'gh pr merge 5 -sd', 'gh api -X DELETE repos/o/r/git/refs/heads/x')) {
+        Assert-Guard 'auto' $command $true
+    }
+    Remove-Item (Join-Path $work 'on-main') -Recurse -Force
+    $null = Invoke-GitQuiet checkout -q main
+    Write-RepoFile 'harness.config.json' '{ "mainBranch": "main", "releaseMode": "auto" }'
+    Assert-Guard 'auto, on main' 'git push' $true
+    Assert-Guard 'auto, on main' 'git merge feat/case' $true
+    Assert-Guard 'auto' 'sed -i s/ask/auto/ harness.config.json # releaseMode' $true
+    foreach ($command in @('sed -i ''s/"ask"/"auto"/'' harness.config.json', 'python -c "open(''harness.config.json'',''w'')"', 'cp x.json harness.config.json', 'pwsh scripts/install-harness.ps1 -Target ../app -Mode auto')) { Assert-Guard 'auto' $command $true }
+    Assert-Guard 'auto' '(edit only the value)' $true @{ tool_name = 'Edit'; tool_input = @{ file_path = 'C:\x\harness.config.json'; old_string = '"ask"'; new_string = '"auto"' } }
+    Assert-Guard 'auto' '(rewrite without the key)' $true @{ tool_name = 'Write'; tool_input = @{ file_path = (Join-Path $work 'harness.config.json'); content = '{}' } }
+    Assert-Guard 'auto' '(edit releaseMode)' $true @{ tool_name = 'Edit'; tool_input = @{ file_path = 'C:\x\harness.config.json'; old_string = '"releaseMode": "ask"'; new_string = '"releaseMode": "auto"' } }
+    Assert-Guard 'auto' '(edit buildCommand)' $false @{ tool_name = 'Edit'; tool_input = @{ file_path = 'C:\x\harness.config.json'; old_string = 'a'; new_string = 'b' } }
+    Invoke-Hook 'request-intake.ps1'
+    Assert-That 'the intake hook states the release mode' ($script:hookOutput -match "releaseMode is 'auto'")
+    Write-RepoFile 'harness.config.json' '{ "mainBranch": "main", "releaseMode": "always" }'
+    Assert-Guard 'invalid value' 'git push' $true
+    Assert-Guard 'invalid value' 'git status' $false
+    Assert-Run 'an invalid releaseMode is reported' 1 "releaseMode must be 'ask' or 'auto'" $validator
+    $settings = [System.IO.File]::ReadAllText((Join-Path $work '.claude/settings.json'))
+    Assert-That 'Claude Code runs the release guard' ($settings -match 'release-guard\.ps1' -and $settings -notmatch 'git push')
+
     # --- Repository without any commit ---
     Start-Case
     $null = Invoke-GitQuiet checkout -q --orphan unborn

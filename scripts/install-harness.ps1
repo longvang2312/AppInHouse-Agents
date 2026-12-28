@@ -7,17 +7,24 @@
     - On update, a file is replaced only if the project has not edited it. If both sides changed, the project's
       file is kept and the new version is written next to it as '<file>.harness-new' for a manual merge.
     - Project files (PROGRESS.md, harness.config.json, .agent/knowledge/, ...) are created once, never updated.
+    - -Mode sets "releaseMode" in the project's harness.config.json: 'ask' (agents ask before every push and merge)
+      or 'auto' (after the user approves the task, agents push, open the PR and merge it once CI passes).
+      Without -Mode, a first install asks which one; an update keeps what the project has.
     - Harness files deleted by the project stay deleted. Nothing is committed.
     Compatible with Windows PowerShell 5.1 and PowerShell 7+ (pwsh).
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts\install-harness.ps1 -Target D:\Projects\MyApp -DryRun
-    powershell -ExecutionPolicy Bypass -File scripts\install-harness.ps1 -Target D:\Projects\MyApp
+    powershell -ExecutionPolicy Bypass -File scripts\install-harness.ps1 -Target D:\Projects\MyApp -Mode auto
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
     [string]$Target,
+
+    # Whether agents may push and merge without asking (see above)
+    [ValidateSet('ask', 'auto')]
+    [string]$Mode,
 
     # Report what would happen without writing anything
     [switch]$DryRun
@@ -78,6 +85,17 @@ function Test-ShippedBefore {
     return $false
 }
 
+# The config text with releaseMode set; everything else in it stays as it is
+function Set-ReleaseMode {
+    param([string]$Text, [string]$Value)
+    if (-not $Text.Contains('{')) { $Text = "{}`n" } # an empty file
+    $existing = [regex]'(?i)("releaseMode"\s*:\s*)("[^"]*"|[\w.-]+)'
+    if ($existing.IsMatch($Text)) { return $existing.Replace($Text, ('${1}"' + $Value + '"'), 1) }
+    $nl = if ($Text.Contains("`r`n")) { "`r`n" } else { "`n" }
+    $comma = if ($Text -match '^[^{]*\{\s*\}') { $nl } else { ',' }
+    return ([regex]'\{').Replace($Text, ('{' + $nl + '  "releaseMode": "' + $Value + '"' + $comma), 1)
+}
+
 # --- Preconditions ---
 if (-not (Test-TemplateMode -Root $source)) { Stop-Install 'Run this script from the harness template repository, not from a project that uses it.' }
 if (-not (Test-Path $Target -PathType Container)) { Stop-Install "Target folder not found: $Target" }
@@ -87,6 +105,22 @@ if (-not (Test-Path (Join-Path $Target '.git'))) { Stop-Install "Target is not t
 if (@(Invoke-GitQuiet -C $source status --porcelain).Count -gt 0) { Stop-Install 'The template repository has uncommitted changes. Commit or stash them first.' }
 if ((-not $DryRun) -and @(Invoke-GitQuiet -C $Target status --porcelain).Count -gt 0) {
     Stop-Install 'The target repository has uncommitted changes. Commit or stash them first, so the harness changes can be reviewed on their own.'
+}
+
+# The project's releaseMode ('' when it has none)
+$configName = 'harness.config.json'
+$configPath = Join-Path $Target $configName
+$projectMode = ''
+if ($Mode) { $Mode = $Mode.ToLowerInvariant() }
+if (Test-Path $configPath) {
+    $configText = [System.IO.File]::ReadAllText($configPath)
+    if ($configText.Trim()) {
+        $config = $null
+        try { $config = $configText | ConvertFrom-Json } catch { }
+        if ($config -isnot [System.Management.Automation.PSCustomObject]) { Stop-Install "$configName in the target is not a valid JSON object. Fix it first: $configPath" }
+        $projectMode = "$($config.releaseMode)".Trim().ToLowerInvariant()
+    }
+    if (-not $Mode -and $projectMode -notin @('', 'ask', 'auto')) { Stop-Install "$configName in the target has an unknown releaseMode '$projectMode'. Use 'ask' or 'auto', or add -Mode to this command." }
 }
 
 # --- Existing lock: "version <v>", "seed <path>", "<blob id> <path>" ---
@@ -176,6 +210,35 @@ foreach ($rel in @($lockedFiles.Keys | Sort-Object)) {
     }
 }
 
+# releaseMode: the only setting this script writes into an existing harness.config.json, and only when it was chosen
+$configIsNew = $added -contains $configName
+$configText = "{}`n"
+if ($configIsNew) { $configText = Read-Normalized (Join-Path $source $configName) }
+elseif (Test-Path $configPath) { $configText = $latin1.GetString([System.IO.File]::ReadAllBytes($configPath)) }
+$chosenMode = $Mode
+$modeNote = ''
+if (-not $chosenMode -and -not $oldVersion -and -not $projectMode) {
+    if ($DryRun) {
+        $modeNote = ' (without -Mode, the real run asks you)'
+    } elseif ([Environment]::UserInteractive -and -not [Console]::IsInputRedirected) {
+        Write-Host "`nAfter you approve a finished task, may AI agents push and merge it without asking again?"
+        Write-Host '  1. ask  - always ask before every push and merge (recommended)'
+        Write-Host '  2. auto - push, open a pull request, and merge it once CI passes'
+        try {
+            do { $answer = (Read-Host 'Choose 1 or 2 [1]').Trim().ToLowerInvariant() } until ($answer -in @('', '1', '2', 'ask', 'auto'))
+            $chosenMode = if ($answer -in @('2', 'auto')) { 'auto' } else { 'ask' }
+        } catch { $chosenMode = '' } # started with -NonInteractive
+    }
+}
+$releaseMode = if ($chosenMode) { $chosenMode } elseif ($projectMode) { $projectMode } else { 'ask' }
+if ($chosenMode -and $chosenMode -ne $projectMode) {
+    $newConfig = Set-ReleaseMode $configText $chosenMode
+    if ($newConfig -ne $configText) {
+        Write-TargetFile $configName $newConfig
+        if (-not $configIsNew) { $updated += "$configName (releaseMode: $chosenMode)" }
+    }
+}
+
 # .gitignore belongs to the project: only append the entries the harness needs
 $ignorePath = Join-Path $Target '.gitignore'
 $ignoreExists = Test-Path $ignorePath
@@ -202,6 +265,7 @@ if ($conflicts.Count -gt 0) {
     $conflicts | ForEach-Object { Write-Host "  $_" }
     Write-Host '  Merge each one, then delete the .harness-new file.'
 }
+Write-Host "`nRelease mode: $releaseMode$modeNote. To change it later, edit releaseMode in harness.config.json."
 Write-Host "`n$($added.Count) added, $($updated.Count) updated, $($removed.Count) removed, $($kept.Count) kept, $($conflicts.Count) to merge, $unchanged unchanged."
 if ($DryRun) {
     Write-Host 'Dry run: nothing was written.' -ForegroundColor Cyan

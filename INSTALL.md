@@ -50,6 +50,17 @@ Nếu thấy ổn, chạy lại và bỏ `-DryRun`:
 powershell -ExecutionPolicy Bypass -File scripts\install-harness.ps1 -Target D:\Projects\MyApp
 ```
 
+Script sẽ hỏi bạn chọn chế độ push và merge:
+
+| Chế độ | Sau khi bạn duyệt một task đã xong |
+| :--- | :--- |
+| `ask` (mặc định) | AI hỏi trước mỗi lần push và merge |
+| `auto` | AI tự push, mở PR và merge khi CI đạt, không hỏi lại |
+
+Muốn bỏ qua câu hỏi thì thêm `-Mode ask` hoặc `-Mode auto` vào lệnh. Ở cả hai chế độ, AI vẫn phải hỏi rõ trước khi sửa, và luôn hỏi trước khi force push, đẩy thẳng vào nhánh chính, sửa file CI, deploy production hoặc xóa dữ liệu.
+
+`auto` cần CI chạy được trên GitHub. Nếu CI chưa bật hoặc đang tạm dừng, AI vẫn dừng lại hỏi bạn trước khi merge.
+
 Script không ghi đè file có sẵn của bạn (riêng `.gitignore` được thêm vài dòng ở cuối) và không tự commit.
 
 ## Bước 4: Gộp file trùng (nếu có)
@@ -67,11 +78,12 @@ Nếu dự án đã có file trùng tên, ví dụ `CLAUDE.md`, script giữ fil
 
 Từ bước này, làm việc trong thư mục dự án (`cd D:\Projects\MyApp`).
 
-**`harness.config.json`**: khai báo nhánh chính, lệnh build và lệnh test. Ví dụ với .NET:
+**`harness.config.json`**: khai báo nhánh chính, chế độ push/merge (`releaseMode`), lệnh build và lệnh test. Ví dụ với .NET:
 
 ```json
 {
   "mainBranch": "main",
+  "releaseMode": "ask",
   "buildCommand": "dotnet build --no-incremental",
   "testCommand": "dotnet test --no-build",
   "extraHighRiskPatterns": []
@@ -122,6 +134,10 @@ powershell -ExecutionPolicy Bypass -File scripts\install-harness.ps1 -Target D:\
 ```
 
 File bạn đã sửa vẫn được giữ. Sau đó làm lại Bước 4 và Bước 6. PR cập nhật cần một handoff, whitelist mẫu có ở mục 8 của [docs/USAGE_GUIDE.md](docs/USAGE_GUIDE.md).
+
+Cập nhật không đổi chế độ `ask`/`auto` đang dùng. Muốn đổi, sửa dòng `releaseMode` trong `harness.config.json`, hoặc thêm `-Mode` vào lệnh trên.
+
+**Cập nhật từ bản 2.8.0 trở về trước:** dự án chưa có dòng `releaseMode` được coi là `ask`. Nếu bạn đã sửa `.claude/settings.json`, khi gộp hãy bỏ 4 dòng `git push` / `git merge` trong `permissions.ask` và thêm hook `release-guard.ps1`; nếu giữ 4 dòng đó, Claude Code vẫn hỏi cả khi ở chế độ `auto`.
 
 **Cập nhật từ bản 2.6.1 trở về trước:** `.gitignore` của dự án còn ba dòng `.agents/skills/`, `.claude/skills/`, `.cursor/skills/`. Nếu muốn commit skill riêng trong các thư mục này, hãy chạy `init.ps1` rồi xóa ba dòng đó.
 

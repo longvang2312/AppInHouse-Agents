@@ -1,0 +1,154 @@
+<#
+.SYNOPSIS
+    PreToolUse Hook: makes Claude Code show a confirmation for push and merge commands, following "releaseMode"
+    in harness.config.json.
+    - ask  : every push and merge.
+    - auto : everything except a plain push of a task branch and a normal pull request merge. A push it cannot read
+             for certain (variables, wildcards, unknown options or folders) also asks.
+    Changing releaseMode itself always needs a confirmation. Best effort: it reads the command text and cannot see
+    inside scripts or Git aliases. Any internal error asks.
+    Compatible with Windows PowerShell 5.1 and PowerShell 7+ (pwsh).
+#>
+$ErrorActionPreference = 'Stop'
+$repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+
+function Request-Confirmation {
+    param([string]$Reason)
+    $decision = @{ hookEventName = 'PreToolUse'; permissionDecision = 'ask'; permissionDecisionReason = "[harness] $Reason" }
+    [Console]::Out.WriteLine((@{ hookSpecificOutput = $decision } | ConvertTo-Json -Compress))
+    exit 0
+}
+
+# Folder after 'cd $Path' or for 'git -C $Path'; '' when it cannot be known
+function Resolve-Folder {
+    param([string]$Base, [string]$Path)
+    $Path = $Path.Trim('"', "'")
+    if (-not $Base -or -not $Path -or $Path -match '[$`*?~%]' -or $Path -eq '-') { return '' }
+    if ($env:OS -eq 'Windows_NT') { $Path = $Path -replace '^/([a-zA-Z])(?=/|$)', '$1:/' }
+    if (-not [System.IO.Path]::IsPathRooted($Path)) { $Path = Join-Path $Base $Path }
+    if (Test-Path -LiteralPath $Path -PathType Container) { return (Resolve-Path -LiteralPath $Path).ProviderPath }
+    return ''
+}
+
+try {
+    $payload = [Console]::In.ReadToEnd() | ConvertFrom-Json
+    if ($null -eq $payload -or $null -eq $payload.tool_input) { exit 0 }
+
+    if ($payload.tool_name -in @('Edit', 'Write', 'MultiEdit')) {
+        $path = [string]$payload.tool_input.file_path
+        if ($path -match '(^|[\\/])harness\.config\.json$') {
+            $text = $payload.tool_input | ConvertTo-Json -Depth 5
+            # Write replaces the whole file, so it can also drop the setting
+            if ($payload.tool_name -eq 'Write' -and (Test-Path -LiteralPath $path)) { $text += [System.IO.File]::ReadAllText($path) }
+            if ($text -match 'releaseMode|\b(ask|auto)\b') {
+                Request-Confirmation 'This edit touches releaseMode, which decides whether agents may push and merge without asking.'
+            }
+        }
+        exit 0
+    }
+
+    $command = [string]$payload.tool_input.command
+    if ($command -notmatch 'git|gh|/merge|harness') { exit 0 }
+    $command = $command -replace '[\\`]\r?\n', ' ' # continued lines
+    # Commit messages and PR texts may mention these commands
+    $quoted = '(\s+|=)@?("(\\.|[^"\\])*"|''[^'']*'')'
+    $command = $command -replace ('(?s)(?<=\s)(-[a-zA-Z]*m|--message|--title|--body)' + $quoted), ''
+    $command = $command -replace ('(?s)(?<=\bgh\s+(pr|issue|release)\s[^;&|\r\n]*\s)-[bt]' + $quoted), ''
+    $command = $command -replace '\d?>\s*(/dev/null|\$null\b|&\d)', ' '
+
+    $writes = '>|\bsed\s+(-\S+\s+)*(-\S*i|--in-place)|\b(perl|python\d?|py|node|jq|tee|cp|mv|rm|sc|Copy-Item|Move-Item|Remove-Item|Set-Content|Add-Content|Out-File)\b|WriteAll|\bgit\b.*\b(checkout|restore)\b'
+    if (($command -match 'harness\.config\.json' -and $command -match $writes) -or $command -match 'install-harness\.ps1\b[^;|\r\n]*\s-M') {
+        Request-Confirmation 'This command seems to write to harness.config.json, where releaseMode decides whether agents may push and merge without asking.'
+    }
+
+    $command = $command -replace '\d?>>?\s*("[^"]*"|''[^'']*''|[^\s;&|()$"'']+)', ' ' # other redirections
+    $options = [System.Text.RegularExpressions.RegexOptions]'IgnoreCase'
+    $word = '(?:"[^"]*"|''[^'']*''|[^\s;&|"''])+'
+    $flag = '--?[\w-]+(?:=(?:' + $word + ')?)?'
+    $ghMerge = [regex]::Match($command, "\bgh(?:\.exe)?(?:\s+$flag(?:\s+(?!pr\s)$word)?)*\s+pr(?:\s+$flag(?:\s+(?!merge\b)$word)?)*\s+merge\b(?<args>[^;&|\r\n]*)", $options)
+    $apiPullMerge = $command -match '/pulls/[^/\s"'']+/merge\b|\bmergePullRequest\b|\benablePullRequestAutoMerge\b'
+    $apiRefWrite = $command -match '/merges\b|\bmergeBranch\b|\b(create|update|delete)Refs?\b' -or
+        ($command -match '/git/refs\b' -and $command -match '\s(-X|--method|--request|-[fFd]|--field|--raw-field|--data\S*|--input|-Method|-Body)\b')
+    $gitEvents = [regex]::Matches($command, @"
+(?x) (?<paren>\(\s*)? (?<![\w./-]) (?:cd|pushd|Set-Location|sl)\s+(?:(?:-Path|-LiteralPath|/d|--)\s+)? (?<cd>$word)
+| (?<popd>\b(?:popd|Pop-Location)\b)
+| \bgit(?:\.exe)?["']? (?<global>(?:\s+-[Cc]\s+$word | \s+$flag)*) \s+["']?(?<verb>push|merge|switch|checkout)["']?(?![\w-]) (?<args>[^;&|\r\n)]*)
+"@, $options)
+    $releases = @($gitEvents | Where-Object { $_.Groups['verb'].Value -in @('push', 'merge') })
+    if (-not $ghMerge.Success -and -not $apiPullMerge -and -not $apiRefWrite -and $releases.Count -eq 0) { exit 0 }
+
+    . (Join-Path $repoRoot 'scripts/lib/harness-common.ps1')
+    $config = Get-HarnessConfig -Root $repoRoot
+    $ask = $config.releaseMode -ne 'auto'
+    $main = $config.mainBranch
+
+    if ($apiRefWrite) { Request-Confirmation 'This call changes branches on the remote directly.' }
+    if ($ask -and ($ghMerge.Success -or $apiPullMerge)) { Request-Confirmation "releaseMode is 'ask': merging needs the user's confirmation." }
+    if ($ghMerge.Success) {
+        if ($ghMerge.Value -match '\s--admin\b') { Request-Confirmation 'An admin merge skips the checks on the pull request.' }
+        if ($ghMerge.Value -cmatch '\s(--delete-branch\b|-[a-zA-Z]*d[a-zA-Z]*(\s|$))') { Request-Confirmation 'This merge also deletes the branch on the remote.' }
+    }
+
+    # Follow the command from left to right: the folder it is in, and the branch each folder is on
+    $folder = if ($payload.cwd -and (Test-Path -LiteralPath ([string]$payload.cwd))) { [string]$payload.cwd } else { $repoRoot }
+    $switched = @{}
+    foreach ($match in $gitEvents) {
+        if ($match.Groups['popd'].Success) { $folder = ''; continue }
+        if ($match.Groups['cd'].Success) {
+            # After a subshell the folder is the old one again, so do not guess
+            $folder = if ($match.Groups['paren'].Success) { '' } else { Resolve-Folder $folder $match.Groups['cd'].Value.TrimEnd(')') }
+            continue
+        }
+        $verb = $match.Groups['verb'].Value.ToLowerInvariant()
+        $arguments = $match.Groups['args'].Value
+        $tokens = @($arguments -split '\s+' | ForEach-Object { $_.Trim('"', "'") } | Where-Object { $_ })
+        if ($verb -eq 'merge' -and $arguments -match '\s--(abort|continue|quit)\b') { continue }
+        if ($ask) {
+            if ($verb -in @('push', 'merge')) { Request-Confirmation "releaseMode is 'ask': git $verb needs the user's confirmation." }
+            continue
+        }
+
+        $gitFolder = $folder
+        $global = $match.Groups['global'].Value
+        foreach ($option in [regex]::Matches($global, "\s-C\s+($word)")) { $gitFolder = Resolve-Folder $gitFolder $option.Groups[1].Value }
+        if ($global -match '--(git-dir|work-tree)' -or $command -match '\bGIT_(DIR|WORK_TREE)\b') { $gitFolder = '' }
+        $branch = ''
+        if ($gitFolder) {
+            $branch = if ($switched.ContainsKey($gitFolder)) { $switched[$gitFolder] } else { "$(Invoke-GitQuiet -C $gitFolder symbolic-ref --short HEAD)".Trim() }
+        }
+
+        if ($verb -in @('switch', 'checkout')) {
+            $target = $tokens | Where-Object { $_ -eq '-' -or $_ -notmatch '^-' } | Select-Object -First 1
+            if (-not $gitFolder -or -not $target -or $tokens -contains '--') { continue }
+            if ($target -match '^-$|[$`@]') { $switched[$gitFolder] = '' }
+            elseif ($verb -eq 'switch' -or $arguments -cmatch '\s(-[bB]|--orphan)\s') { $switched[$gitFolder] = $target }
+            elseif (Invoke-GitQuiet -C $gitFolder for-each-ref "refs/heads/$target" "refs/remotes/*/$target") { $switched[$gitFolder] = $target }
+            continue # anything else is a file or a commit
+        }
+        if ($verb -eq 'merge') {
+            if (-not $branch) { Request-Confirmation 'The branch this merges into is not known.' }
+            if ($branch -eq $main) { Request-Confirmation "This merges straight into '$branch' without a pull request." }
+            continue
+        }
+
+        $positional = @()
+        foreach ($token in $tokens) {
+            if ($token -notmatch '^-') { $positional += $token }
+            elseif ($token -cnotmatch '^(-[uqvn]+|--(set-upstream|quiet|verbose|progress|no-progress|porcelain|dry-run|follow-tags|verify|atomic))$') {
+                Request-Confirmation "git push $token can overwrite or delete branches on the remote, skip checks, or push more than the task branch."
+            }
+        }
+        $refs = @($positional | Select-Object -Skip 1)
+        if ($refs.Count -eq 0) { $refs = @('HEAD') }
+        foreach ($ref in $refs) {
+            if ($ref -notmatch '^(?:[\w./@-]+:)?(?:(?:refs/)?heads/)?(?<to>[\w./@#-]+)$') { Request-Confirmation "git push '$ref' can overwrite or delete branches on the remote, or its target is not known." }
+            $destination = $Matches['to']
+            if ($destination -in @('HEAD', '@')) { $destination = $branch }
+            if (-not $destination) { Request-Confirmation 'The branch this pushes to is not known.' }
+            if ($destination -eq $main) { Request-Confirmation "This pushes straight to '$destination' without a pull request." }
+        }
+    }
+} catch {
+    Request-Confirmation "The release guard could not check this command: $($_.Exception.Message)"
+}
+exit 0

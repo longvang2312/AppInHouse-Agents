@@ -48,7 +48,7 @@ AppInHouse-Agents/
 │   ├── verify-adapters.ps1     # Smoke-tests adapter entrypoints, hooks JSON, rules & skill sync
 │   ├── lib/                    # Shared helpers (config loading, Git calls)
 │   ├── tests/                  # Regression tests for the gates and the installer
-│   └── hooks/                  # PreToolUse & Stop guards
+│   └── hooks/                  # UserPromptSubmit, PreToolUse & Stop guards
 │
 └── [MULTI-IDE ADAPTERS — POINTERS TO CORE]
     ├── GEMINI.md               # Antigravity / Gemini
@@ -66,7 +66,7 @@ AppInHouse-Agents/
    ```powershell
    powershell -ExecutionPolicy Bypass -File scripts\install-harness.ps1 -Target D:\Projects\MyApp
    ```
-   Your existing files are never overwritten. For a brand-new repository you can also click **Use this template** on GitHub.
+   It asks whether agents may push and merge on their own after you approve a task (`-Mode ask` or `-Mode auto` skips the question). Your existing files are never overwritten. For a brand-new repository you can also click **Use this template** on GitHub.
 2. **Fill in project specifics**:
    - `.agent/knowledge/01-project-overview.md` and `.agent/knowledge/02-tech-stack.md`
    - `buildCommand`, `testCommand` and `mainBranch` in `harness.config.json`

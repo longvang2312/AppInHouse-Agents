@@ -1,5 +1,6 @@
 {
   "mainBranch": "main",
+  "releaseMode": "ask",
   "buildCommand": "",
   "testCommand": "",
   "extraHighRiskPatterns": []

@@ -46,7 +46,10 @@ Bạn không cần nhớ lệnh nào. Gõ một câu bình thường, AI sẽ h�
 Trước chữ "ok" đó, AI không được tạo hay sửa file nào. Sau đó AI tự lập kế hoạch, viết code, test và review. AI chỉ dừng lại hỏi khi:
 
 - có việc phát sinh ngoài phần đã tóm tắt, hoặc 3 vòng review vẫn chưa đạt;
-- sắp push, merge, deploy, xóa dữ liệu hoặc ký duyệt.
+- sắp ký duyệt, deploy hoặc xóa dữ liệu;
+- sắp push hoặc merge, nếu dự án ở chế độ `ask` (mặc định). Ở chế độ `auto`, sau khi bạn duyệt task, AI tự push, mở PR và merge khi CI đạt.
+
+Đổi chế độ bằng dòng `releaseMode` trong `harness.config.json`.
 
 Muốn đổi ý lúc tóm tắt thì cứ nói, AI sẽ tóm tắt lại. Muốn nhanh thì trả lời "theo đề xuất". Nếu AI làm luôn mà chưa hỏi, gõ: `Dừng lại, làm theo .agent/workflows/00-request-intake.md.`
 
@@ -123,7 +126,7 @@ Tự chạy thử tính năng. Đúng ý bạn thì gõ lần lượt:
 
 > @devops Chạy preflight, push nhánh và mở PR.
 
-CI xanh thì merge, rồi sang task tiếp theo.
+CI xanh thì merge, rồi sang task tiếp theo. Ở chế độ `auto`, `@devops` tự merge khi CI xanh.
 
 ## Việc nhỏ: đi đường tắt
 

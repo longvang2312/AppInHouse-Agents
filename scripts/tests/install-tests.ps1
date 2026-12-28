@@ -130,6 +130,18 @@ try {
     Invoke-Script $template 'install-harness.ps1' @('-Target', $legacy)
     Assert 'without a lock, an old template version is updated and an edited file is kept' ((Read-Text $legacy 'AGENTS.md') -eq (Read-Text $template 'AGENTS.md') -and (Read-Text $legacy 'GEMINI.md') -eq 'customized' -and (Test-File $legacy 'GEMINI.md.harness-new'))
 
+    # --- A tampered lock must not reach files outside the target ---
+    $tampered = Join-Path $work 'nested/tampered'
+    New-Repo $tampered
+    $victims = @((Join-Path $work 'nested/outside.txt'), (Join-Path $work 'nested/absolute.txt'))
+    foreach ($victim in $victims) { [System.IO.File]::WriteAllText($victim, 'x') }
+    $id = Invoke-GitQuiet hash-object $victims[0]
+    Write-Text $tampered '.harness-lock' "version 2.4.0`n$id ..\outside.txt`n$id ../outside.txt`n$id $($victims[1])`n$id C:\temp\x`n"
+    Save-Commit $tampered
+    Invoke-Script $template 'install-harness.ps1' @('-Target', $tampered)
+    Assert 'unsafe paths in .harness-lock are ignored' ($script:code -eq 0 -and [regex]::Matches($script:output, 'Ignored unsafe path').Count -eq 4 -and (Test-Path $victims[0]) -and (Test-Path $victims[1]))
+    Assert 'a new .gitignore is reported as added' ($script:output -match '(?s)Added \(\d+\):.*\.gitignore.*?\d+ added, 0 updated')
+
     # --- Refusals ---
     Write-Text $template 'scripts/VERSION' "2.5.9`n"; Save-Commit $template
     Invoke-Script $template 'install-harness.ps1' @('-Target', $app)

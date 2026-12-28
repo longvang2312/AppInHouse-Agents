@@ -32,7 +32,7 @@ if (-not (Test-Path $searchRoot)) {
 
 $headSha = ''
 if (Test-Path (Join-Path $repoRoot '.git')) {
-    $headSha = (& git -C $repoRoot rev-parse HEAD 2>$null)
+    $headSha = (Invoke-GitQuiet -C $repoRoot rev-parse HEAD)
     if ($LASTEXITCODE -ne 0) { $headSha = '' }
 }
 

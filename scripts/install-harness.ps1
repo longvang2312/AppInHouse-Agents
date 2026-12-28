@@ -99,10 +99,16 @@ if (Test-Path $lockPath) {
     foreach ($line in (Get-Content -Path $lockPath -Encoding UTF8)) {
         if ($line -match '^version (\S+)$') { $oldVersion = $Matches[1] }
         elseif ($line -match '^seed (.+)$') { $lockedSeeds[$Matches[1]] = $true }
-        elseif ($line -match '^([0-9a-f]{40}) (.+)$' -and $Matches[2] -notmatch '(^|/)\.\.(/|$)') { $lockedFiles[$Matches[2]] = $Matches[1] }
+        elseif ($line -match '^([0-9a-f]{40}) (.+)$') {
+            $lockedId = $Matches[1]
+            $lockedRel = $Matches[2]
+            # These paths may be deleted below: accept only relative paths with '/' that stay inside the target
+            if ($lockedRel -notmatch '\\|^/|^[A-Za-z]:|(^|/)\.\.(/|$)') { $lockedFiles[$lockedRel] = $lockedId }
+            else { Write-Host "[WARN] Ignored unsafe path in ${lockName}: $lockedRel" -ForegroundColor Yellow }
+        }
     }
     if (-not $oldVersion) { Stop-Install "$lockName is damaged (no version line). Restore it from Git." }
-    if ($oldVersion -match '^\d+(\.\d+)+$' -and [version]$oldVersion -gt [version]$version) {
+    if ($oldVersion -match '^\d+(\.\d+)+$' -and $version -match '^\d+(\.\d+)+$' -and [version]$oldVersion -gt [version]$version) {
         Stop-Install "Target already has harness $oldVersion, newer than this checkout ($version). Pull the template first."
     }
 }
@@ -169,14 +175,15 @@ foreach ($rel in @($lockedFiles.Keys | Sort-Object)) {
 
 # .gitignore belongs to the project: only append the entries the harness needs
 $ignorePath = Join-Path $Target '.gitignore'
-$ignoreText = if (Test-Path $ignorePath) { $latin1.GetString([System.IO.File]::ReadAllBytes($ignorePath)) } else { '' }
+$ignoreExists = Test-Path $ignorePath
+$ignoreText = if ($ignoreExists) { $latin1.GetString([System.IO.File]::ReadAllBytes($ignorePath)) } else { '' }
 $present = @($ignoreText -split '\r?\n' | ForEach-Object { $_.Trim() })
 $missing = @($ignoreEntries | Where-Object { $present -notcontains $_ })
 if ($missing.Count -gt 0) {
     $nl = if ($ignoreText.Contains("`r`n")) { "`r`n" } else { "`n" }
     $gap = if ($ignoreText -eq '') { '' } elseif ($ignoreText.EndsWith("`n")) { $nl } else { "$nl$nl" }
     Write-TargetFile '.gitignore' ($ignoreText + $gap + "# AI agent harness: generated skill mirrors and local settings$nl" + ($missing -join $nl) + $nl)
-    $updated += '.gitignore'
+    if ($ignoreExists) { $updated += '.gitignore' } else { $added += '.gitignore' }
 }
 Write-TargetFile $lockName (($newLock -join "`n") + "`n")
 

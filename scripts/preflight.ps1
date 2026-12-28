@@ -47,32 +47,6 @@ function Get-InputFilesHashMap {
     return $map
 }
 
-function Test-ManifestAppendOnly {
-    param([string]$Root, [string]$CompareRef)
-    $refToUse = if (-not [string]::IsNullOrWhiteSpace($CompareRef)) { $CompareRef } else { 'HEAD' }
-    $oldLines = @(& git -C $Root show "${refToUse}:01_Input/.input-manifest.sha256" 2>$null)
-    if ($LASTEXITCODE -ne 0) {
-        return $null
-    }
-    $manifestFull = Join-Path $Root '01_Input\.input-manifest.sha256'
-    if (-not (Test-Path $manifestFull)) {
-        return "01_Input/.input-manifest.sha256 was deleted (forbidden)."
-    }
-    $newLineSet = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::Ordinal)
-    foreach ($nl in (Get-Content -Path $manifestFull -Encoding UTF8)) {
-        $t = $nl.Trim()
-        if (-not [string]::IsNullOrWhiteSpace($t)) { [void]$newLineSet.Add($t) }
-    }
-    foreach ($ol in $oldLines) {
-        $t = $ol.Trim()
-        if ([string]::IsNullOrWhiteSpace($t)) { continue }
-        if (-not $newLineSet.Contains($t)) {
-            return "01_Input/.input-manifest.sha256 violation: existing entry was modified or removed ('$t'). Only appending new entries is allowed."
-        }
-    }
-    return $null
-}
-
 try {
     Write-Host "=== Coding Agent Preflight ===" -ForegroundColor Cyan
     $failed = $false
@@ -113,7 +87,7 @@ try {
     $compareRef = ''
     if (Test-Path (Join-Path $repoRoot '.git')) {
         $branch  = (& git branch --show-current 2>&1)
-        $headSha = (& git rev-parse --short HEAD 2>$null)
+        $headSha = (Invoke-GitQuiet rev-parse --short HEAD)
         $dirty   = @(& git status --porcelain -uall)
         Write-Host "Branch : $branch (HEAD: $headSha)"
 

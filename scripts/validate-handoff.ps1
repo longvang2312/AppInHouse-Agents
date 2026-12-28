@@ -243,32 +243,6 @@ function Get-ChangedEntries {
     return $entries
 }
 
-function Test-ManifestAppendOnly {
-    param([string]$Root, [string]$CompareRef)
-    $refToUse = if (-not [string]::IsNullOrWhiteSpace($CompareRef)) { $CompareRef } else { 'HEAD' }
-    $oldLines = @(& git -C $Root show "${refToUse}:01_Input/.input-manifest.sha256" 2>$null)
-    if ($LASTEXITCODE -ne 0) {
-        return $null # Manifest did not exist before; creating it is allowed
-    }
-    $manifestFull = Join-Path $Root '01_Input\.input-manifest.sha256'
-    if (-not (Test-Path $manifestFull)) {
-        return "01_Input/.input-manifest.sha256 was deleted (forbidden)."
-    }
-    $newLineSet = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::Ordinal)
-    foreach ($nl in (Get-Content -Path $manifestFull -Encoding UTF8)) {
-        $t = $nl.Trim()
-        if (-not [string]::IsNullOrWhiteSpace($t)) { [void]$newLineSet.Add($t) }
-    }
-    foreach ($ol in $oldLines) {
-        $t = $ol.Trim()
-        if ([string]::IsNullOrWhiteSpace($t)) { continue }
-        if (-not $newLineSet.Contains($t)) {
-            return "01_Input/.input-manifest.sha256 violation: existing entry was modified or removed ('$t'). Only appending new entries is allowed."
-        }
-    }
-    return $null
-}
-
 function Test-CommitBinding {
     param(
         [string]$Root,
@@ -363,10 +337,11 @@ $validVerdicts  = @('PENDING', 'REVIEW_PASSED', 'CHANGES_REQUESTED', 'BLOCKED_RE
 $validResults   = @('REVIEW_PASSED', 'CHANGES_REQUESTED', 'BLOCKED_RESCOPE')
 $validPreflight = @('NOT_RUN', 'PASSED', 'FAILED')
 # Built-in patterns also cover the harness itself; harness.config.json can only add patterns, never remove these
-$highRiskRegex  = '(migration|schema|auth|security|secret|\.github/workflows|^scripts/|^\.agent/|^\.claude/|^AGENTS\.md$|^harness\.config\.json$)'
+$highRiskRegex  = '(migration|schema|auth|security|secret|\.github/workflows|^scripts/|^\.agent/|^\.claude/|^\.cursor/|^\.github/(skills|instructions|prompts)/|^\.github/copilot-instructions\.md$|^(AGENTS|CLAUDE|GEMINI)\.md$|^\.windsurfrules$|^harness\.config\.json$|^\.harness-lock$|^docs/handoffs/.*TEMPLATE\.md$)'
 foreach ($pattern in $config.extraHighRiskPatterns) { $highRiskRegex += "|($pattern)" }
-# Planning and reporting artifacts: a diff containing only these needs no task handoff
-$planningRegex  = '^(PROGRESS\.md$|docs/handoffs/|docs/architecture/|02_Process/|03_Output/)'
+# Planning and reporting artifacts: a diff containing only these needs no task handoff.
+# Handoff templates are part of the harness, not planning artifacts.
+$planningRegex  = '^(PROGRESS\.md$|docs/handoffs/(?!.*TEMPLATE\.md$)|docs/architecture/|02_Process/|03_Output/)'
 
 # Parse all handoffs first
 $parsedHandoffs = New-Object System.Collections.Generic.List[object]

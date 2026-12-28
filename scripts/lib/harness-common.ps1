@@ -45,3 +45,30 @@ function Invoke-GitQuiet {
     $ErrorActionPreference = 'Continue'
     & git @args 2>$null
 }
+
+# Returns an error message if a line of the committed 01_Input/ manifest was changed or removed, else $null
+function Test-ManifestAppendOnly {
+    param([string]$Root, [string]$CompareRef)
+    $refToUse = if (-not [string]::IsNullOrWhiteSpace($CompareRef)) { $CompareRef } else { 'HEAD' }
+    $oldLines = @(Invoke-GitQuiet -C $Root show "${refToUse}:01_Input/.input-manifest.sha256")
+    if ($LASTEXITCODE -ne 0) {
+        return $null # Manifest did not exist before; creating it is allowed
+    }
+    $manifestFull = Join-Path $Root '01_Input\.input-manifest.sha256'
+    if (-not (Test-Path $manifestFull)) {
+        return "01_Input/.input-manifest.sha256 was deleted (forbidden)."
+    }
+    $newLineSet = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::Ordinal)
+    foreach ($nl in (Get-Content -Path $manifestFull -Encoding UTF8)) {
+        $t = $nl.Trim()
+        if (-not [string]::IsNullOrWhiteSpace($t)) { [void]$newLineSet.Add($t) }
+    }
+    foreach ($ol in $oldLines) {
+        $t = $ol.Trim()
+        if ([string]::IsNullOrWhiteSpace($t)) { continue }
+        if (-not $newLineSet.Contains($t)) {
+            return "01_Input/.input-manifest.sha256 violation: existing entry was modified or removed ('$t'). Only appending new entries is allowed."
+        }
+    }
+    return $null
+}

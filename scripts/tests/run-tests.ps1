@@ -141,8 +141,60 @@ try {
     Write-RepoFile 'src/core/a.txt' 'a'; $null = Save-Commit 'code'
     Assert-Run 'PENDING handoff does not authorize code' 1 'any APPROVED handoff' $validator $ciArgs
 
+    Start-Case
+    Write-RepoFile 'docs/handoffs/TASK-TEMPLATE.md' 'weakened'; $null = Save-Commit 'template'
+    Assert-Run 'handoff template change without a handoff fails' 1 'without any added or modified handoff' $validator $ciArgs
+
+    # --- 3-round circuit breaker ---
+    Start-Case
+    $rounds = "review_history:`n" + ((1..3 | ForEach-Object { "  - round: $_`n    reviewer: `"@reviewer`"`n    commit: abcdef1`n    result: CHANGES_REQUESTED`n    blockers: 1`n    majors: 0" }) -join "`n")
+    Write-Handoff -Status CHANGES_REQUESTED
+    $text = [System.IO.File]::ReadAllText((Join-Path $work $handoff)).Replace('review_history: []', $rounds).Replace('review_round: 0', 'review_round: 3').Replace('review_verdict: PENDING', 'review_verdict: CHANGES_REQUESTED')
+    Write-RepoFile $handoff $text
+    Assert-Run 'third failed round with CHANGES_REQUESTED fails' 1 'must be BLOCKED_RESCOPE' $validator
+    $lastResult = $rounds.LastIndexOf('CHANGES_REQUESTED')
+    $rescoped = $rounds.Remove($lastResult, 'CHANGES_REQUESTED'.Length).Insert($lastResult, 'BLOCKED_RESCOPE')
+    $text = $text.Replace($rounds, $rescoped).Replace("`nstatus: CHANGES_REQUESTED", "`nstatus: BLOCKED_RESCOPE")
+    Write-RepoFile $handoff $text.Replace('review_verdict: CHANGES_REQUESTED', 'review_verdict: BLOCKED_RESCOPE')
+    Assert-Run 'third failed round with BLOCKED_RESCOPE passes' 0 '' $validator
+
+    # --- 01_Input/ is add-only, including its manifest ---
+    $manifest = '01_Input/.input-manifest.sha256'
+    Start-Case
+    Write-RepoFile '01_Input/spec-a.md' 'a'
+    Assert-Run 'first manifest is created' 0 'Updated' 'preflight.ps1' @('-LockInputHashes')
+    Assert-Run 'new spec and first manifest pass' 0 'Preflight PASSED\.' 'preflight.ps1'
+    $null = Invoke-GitQuiet add -A
+    Write-RepoFile '01_Input/spec-b.md' 'b'
+    Assert-Run 'manifest is extended before its first commit' 0 'Updated' 'preflight.ps1' @('-LockInputHashes')
+    Assert-Run 'staged, then extended first manifest passes' 0 'Preflight PASSED\.' 'preflight.ps1'
+    $sha = Save-Commit 'specs'
+    Write-RepoFile '01_Input/spec-c.md' 'c'
+    Assert-Run 'committed manifest is extended' 0 'Updated' 'preflight.ps1' @('-LockInputHashes')
+    $sinceSpecs = @('-BaseRef', $sha, '-CheckGitDiff')
+    Assert-Run 'appended manifest passes preflight' 0 'Preflight PASSED\.' 'preflight.ps1'
+    Assert-Run 'appended manifest passes the validator' 0 '' $validator $sinceSpecs
+    $lines = @([System.IO.File]::ReadAllLines((Join-Path $work $manifest)))
+    Write-RepoFile $manifest (($lines[1..($lines.Count - 1)] -join "`n") + "`n")
+    Assert-Run 'removed manifest line fails preflight' 1 'existing entry was modified or removed' 'preflight.ps1'
+    Assert-Run 'removed manifest line fails the validator' 1 'existing entry was modified or removed' $validator $sinceSpecs
+    $null = Invoke-GitQuiet reset -q --hard
+    Write-RepoFile '01_Input/spec-a.md' 'changed'
+    Assert-Run 'edited spec fails preflight' 1 'ADD-ONLY' 'preflight.ps1'
+    Assert-Run 'edited spec fails the validator' 1 'READ-ONLY violation' $validator $sinceSpecs
+    Remove-Item (Join-Path $work '01_Input/spec-a.md')
+    Assert-Run 'deleted spec fails preflight' 1 'ADD-ONLY' 'preflight.ps1'
+    Assert-Run 'deleted spec fails the validator' 1 'READ-ONLY violation' $validator $sinceSpecs
+
+    # --- Repository without any commit ---
+    Start-Case
+    $null = Invoke-GitQuiet checkout -q --orphan unborn
+    Assert-Run 'preflight works before the first commit' 0 'Preflight PASSED\.' 'preflight.ps1'
+    Write-Handoff
+    Assert-Run 'handoff status works before the first commit' 0 'TASK-001' 'handoff-status.ps1'
+
     # --- Fast Lane risk paths ---
-    foreach ($riskPath in @('scripts/preflight.ps1', 'src/billing/invoice.txt')) {
+    foreach ($riskPath in @('scripts/preflight.ps1', 'docs/handoffs/TASK-TEMPLATE.md', 'GEMINI.md', '.windsurfrules', '.cursor/rules/x.mdc', '.github/prompts/x.prompt.md', '.harness-lock', 'src/billing/invoice.txt')) {
         Start-Case
         Write-Handoff -Template 'MINI-TASK-TEMPLATE.md' -ExtraWhitelist $riskPath
         Assert-Run "Fast Lane rejects $riskPath" 1 'touches high-risk area' $validator

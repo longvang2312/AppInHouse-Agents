@@ -42,7 +42,7 @@ Before creating a task, classify it by **risk** (not just file count):
 | New feature, multi-module change, or API contract change | **Standard Lane** | `docs/handoffs/TASK-TEMPLATE.md` |
 | **ANY** DB migration/schema, AuthN/AuthZ, Security, Secrets, or Prod CI/CD change *(even 1 file)* | **Standard Lane (Mandatory)** | `docs/handoffs/TASK-TEMPLATE.md` |
 
-> `scripts/validate-handoff.ps1` automatically rejects `lane: FAST` if `risk_level` is `HIGH`/`CRITICAL`, if actual diff exceeds 3 changed files (excluding handoff & `PROGRESS.md`), or if whitelist/actual changed files touch `migration`, `schema`, `auth`, `security`, `secret`, `.github/workflows`, the harness itself (`scripts/`, `.agent/`, `.claude/`, `AGENTS.md`, `harness.config.json`), or a pattern in `extraHighRiskPatterns`.
+> `scripts/validate-handoff.ps1` automatically rejects `lane: FAST` if `risk_level` is `HIGH`/`CRITICAL`, if actual diff exceeds 3 changed files (excluding handoff & `PROGRESS.md`), or if whitelist/actual changed files touch `migration`, `schema`, `auth`, `security`, `secret`, `.github/workflows`, the harness itself (`scripts/`, `.agent/`, IDE adapter files, `AGENTS.md`, handoff templates, `harness.config.json`, `.harness-lock`), or a pattern in `extraHighRiskPatterns`.
 
 ---
 

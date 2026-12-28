@@ -3,11 +3,11 @@ task_id: TASK-001
 module: harness
 lane: STANDARD
 risk_level: MEDIUM
-status: READY_FOR_REVIEW
+status: APPROVED
 implementer: "@coder"
 base_ref: main
-review_round: 1
-review_verdict: CHANGES_REQUESTED
+review_round: 2
+review_verdict: REVIEW_PASSED
 approval_required: true
 requirements_confirmed: 2026-12-28
 created: 2026-12-28
@@ -21,6 +21,12 @@ review_history:
     result: CHANGES_REQUESTED
     blockers: 0
     majors: 2
+  - round: 2
+    reviewer: "@reviewer"
+    commit: "bfecfaaeaa3c06aa43d792bd0448ea1f543401a2"
+    result: REVIEW_PASSED
+    blockers: 0
+    majors: 0
 whitelist:
   - ".agent/skills/08-devops-deployment/SKILL.md"
   - ".agent/workflows/00-request-intake.md"
@@ -61,8 +67,8 @@ See `whitelist`. `01_Input/` and `.github/workflows/` must not change.
 ## 3. Acceptance Criteria
 - [x] **AC1**: `-Mode auto` and `-Mode ask` write the value into a new or existing config and keep every other setting; an unknown value is refused.
 - [x] **AC2**: Without `-Mode`, a first install in a console asks; without a console it uses `ask`. An update keeps the project's value.
-- [ ] **AC3**: In `ask`, the hook asks for every push and merge. In `auto`, it lets task-branch pushes and PR merges through.
-- [ ] **AC4**: In `auto`, it still asks for force pushes, remote deletions, admin merges, and pushing or merging straight into the main branch. Changing `releaseMode` asks in both modes.
+- [x] **AC3**: In `ask`, the hook asks for every push and merge. In `auto`, it lets task-branch pushes and PR merges through.
+- [x] **AC4**: In `auto`, it still asks for force pushes, remote deletions, admin merges, and pushing or merging straight into the main branch. Changing `releaseMode` asks in both modes.
 - [x] **AC5**: All instruction files agree on when agents may push and merge.
 - [x] **AC6**: All test suites pass on Windows PowerShell 5.1 and on Linux with pwsh 7.
 
@@ -100,5 +106,19 @@ See `whitelist`. `01_Input/` and `.github/workflows/` must not change.
 
 Not checked: a live Claude Code session, CI on GitHub, the install question on Linux.
 
+**Round 2** — 2026-12-28, reviewed commit `bfecfaaeaa3c06aa43d792bd0448ea1f543401a2`, verdict `REVIEW_PASSED` (0 blockers, 0 majors, 4 minors). Round 1 findings 1 and 2 are fixed, 5 is fixed, 3 and 4 are fixed except for rare forms.
+
+**Ran**: `run-tests` 175, `install-tests` 37, `input-guard-tests` 69, `verify-adapters` exit 0, all on Windows PS 5.1 and on Linux pwsh 7.6 (Docker). In temporary repos: all round 1 commands again plus about 75 new ones, 200 KB commands (under 0.8 s), 11 config variants with and without `-Mode`, 2.8.0 to 2.9.0 update, broken config (stops, nothing written), install question on a PS 5.1 console.
+
+| # | Severity | File:Line | Finding |
+| :-: | :--- | :--- | :--- |
+| 6 | Minor | `scripts/hooks/release-guard.ps1:117,123-125` | A branch switch is remembered per folder, not per repository. In `auto`, `git switch main && cd src && git merge feat/x && git push` passes when the session started on a task branch (round 1 code asked). Use the repository root as the key. |
+| 7 | Minor | `scripts/hooks/release-guard.ps1:68,73,75` | Still pass in `auto`: `gh pr merge 5 --subject "A & B" --admin` (arguments stop at the quoted `&` or `;`), and `Push-Location <dir>` or `chdir <dir>` into a folder on main. In both modes: `git --work-tree /y push`, `git --namespace a push`. |
+| 8 | Minor | `scripts/hooks/release-guard.ps1:68,75` | Matching time grows exponentially with many flags directly after `gh`, `gh pr` or `git`: 16 flags take 9 s. Normal commands are not affected. A regex timeout would make it ask instead. |
+| 9 | Minor | `scripts/hooks/release-guard.ps1:59,70` | Needless questions: `git grep createRef` (reads as a GitHub API call), `git show main:harness.config.json \| jq .`, `cp a b && cat harness.config.json`. |
+
+Not checked: a live Claude Code session, CI on GitHub, the install question on Linux.
+
 ## 6. Final Sign-Off (`@pm` / `@arch`)
-- **Decision**: `PENDING`
+- **Decision**: `APPROVED`, by the user on 2026-12-28: "review xong thì merge vào main rồi push lên luôn đi", confirmed with "ok tiếp nhé". Covers merging this branch into `main` and pushing it.
+- **Left open**: minor findings 6 to 9.

@@ -81,7 +81,7 @@ try {
     Assert 'install succeeds and records the version' ($script:code -eq 0 -and (Read-Text $app '.harness-lock').StartsWith("version 2.5.0`n"))
     Assert 'existing project files are untouched' ((Read-Text $app 'README.md') -eq 'my app' -and (Read-Text $app 'CLAUDE.md') -eq 'my own rules' -and (Read-Text $app 'PROGRESS.md') -eq 'my progress')
     Assert 'a file both sides have is offered as .harness-new' ((Read-Text $app 'CLAUDE.md.harness-new') -eq (Read-Text $template 'CLAUDE.md'))
-    Assert 'template-only files are not copied' (-not (Test-File $app 'scripts/install-harness.ps1') -and -not (Test-File $app 'scripts/tests/install-tests.ps1'))
+    Assert 'template-only files are not copied' (-not (Test-File $app 'scripts/install-harness.ps1') -and -not (Test-File $app 'scripts/tests/install-tests.ps1') -and -not (Test-File $app 'INSTALL.md'))
     $ignore = Read-Text $app '.gitignore'
     Assert '.gitignore keeps its content and gains only missing entries' ($ignore.StartsWith("node_modules/`r`n.claude/skills/`r`n") -and $ignore.Contains('.cursor/skills/') -and [regex]::Matches($ignore, '\.claude/skills/').Count -eq 1)
     # The manual merge

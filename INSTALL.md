@@ -1,0 +1,147 @@
+# Hướng dẫn cài đặt AppInHouse-Agents vào dự án
+
+AppInHouse-Agents là bộ khung (harness) giúp nhiều AI agent và IDE cùng làm việc trên một repo theo chung một quy trình. Bạn clone template này về **một lần**, rồi dùng nó để cài vào từng dự án. Không viết code dự án trong thư mục template.
+
+Trong hướng dẫn này, `D:\Tools\AppInHouse-Agents` là nơi đặt template và `D:\Projects\MyApp` là dự án của bạn. Hãy thay bằng đường dẫn thật.
+
+## Cần có trước
+
+- Git 2.28 trở lên.
+- Windows PowerShell 5.1 (có sẵn trên Windows 10/11). Trên macOS/Linux, cài PowerShell 7 và thay `powershell -ExecutionPolicy Bypass -File` bằng `pwsh -File` trong mọi lệnh. Hook của Claude Code trong `.claude/settings.json` cũng gọi `powershell`, nên cần sửa thành `pwsh`.
+
+## Bước 1: Clone template
+
+```powershell
+git clone https://github.com/longvang2312/AppInHouse-Agents.git D:\Tools\AppInHouse-Agents
+```
+
+## Bước 2: Chuẩn bị dự án
+
+**Dự án đã có sẵn:** commit hoặc stash hết thay đổi, rồi tạo nhánh riêng để cài.
+
+```powershell
+cd D:\Projects\MyApp
+git status
+git switch -c chore/install-harness
+```
+
+**Dự án mới:** tạo repo và một commit đầu tiên, để có mốc quay lại khi cần.
+
+```powershell
+mkdir D:\Projects\MyApp
+cd D:\Projects\MyApp
+git init -b main
+git commit --allow-empty -m "chore: initial commit"
+git switch -c chore/install-harness
+```
+
+## Bước 3: Cài đặt
+
+Xem trước. Lệnh này không ghi gì vào dự án:
+
+```powershell
+cd D:\Tools\AppInHouse-Agents
+powershell -ExecutionPolicy Bypass -File scripts\install-harness.ps1 -Target D:\Projects\MyApp -DryRun
+```
+
+Nếu thấy ổn, chạy lại và bỏ `-DryRun`:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install-harness.ps1 -Target D:\Projects\MyApp
+```
+
+Script không ghi đè file có sẵn của bạn (riêng `.gitignore` được thêm vài dòng ở cuối) và không tự commit.
+
+## Bước 4: Gộp file trùng (nếu có)
+
+Nếu dự án đã có file trùng tên, ví dụ `CLAUDE.md`, script giữ file của bạn và đặt bản của harness ở `CLAUDE.md.harness-new`. Với mỗi file như vậy:
+
+1. Chép phần cần thiết từ file `.harness-new` vào file của bạn. `CLAUDE.md`, `GEMINI.md`, `.windsurfrules` và `.github/copilot-instructions.md` phải có nhắc tới `AGENTS.md`.
+2. Xóa file `.harness-new`.
+
+## Bước 5: Cấu hình dự án
+
+Từ bước này, làm việc trong thư mục dự án (`cd D:\Projects\MyApp`).
+
+**`harness.config.json`**: khai báo nhánh chính, lệnh build và lệnh test. Ví dụ với .NET:
+
+```json
+{
+  "mainBranch": "main",
+  "buildCommand": "dotnet build --no-incremental",
+  "testCommand": "dotnet test --no-build",
+  "extraHighRiskPatterns": []
+}
+```
+
+**`.github/workflows/ci-pr.yml`**: tìm `PROJECT TOOLCHAIN` và thêm bước cài công cụ mà lệnh build/test cần, ví dụ `actions/setup-node`. Nếu nhánh chính không phải `main`, sửa cả dòng `branches:` trong file này và `base_ref` trong hai file mẫu ở `docs/handoffs/`.
+
+**`.agent/knowledge/`**: điền mục tiêu, các module và tech stack của dự án.
+
+> **Giữ nguyên chữ `<Project Name>` trong `01-project-overview.md` cho tới khi PR cài đặt đã merge.** Khi chữ này còn đó, harness ở chế độ Template Mode và chỉ cảnh báo khi PR chưa có handoff. Nếu thay bằng tên thật quá sớm, CI sẽ chặn chính PR cài đặt.
+
+## Bước 6: Kiểm tra và commit
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\init.ps1
+git add -A
+git status
+git commit -m "chore: install AI agent harness"
+```
+
+`init.ps1` phải kết thúc bằng `Workspace initialization complete.` Dòng `[TODO]` nhắc điền thông tin là bình thường ở bước này. Nhớ commit cả file `.harness-lock`, vì các lần cập nhật sau cần tới nó.
+
+Push nhánh, mở PR vào nhánh chính và merge khi CI xanh.
+
+## Bước 7: Bật kiểm soát đầy đủ
+
+1. Trên GitHub, bật branch protection cho nhánh chính và bắt buộc check `Enforced Harness & Add-Only Input Guard`. Nếu không bật, PR có CI đỏ vẫn merge được.
+2. Trong task đầu tiên, thay `<Project Name>` bằng tên thật. Task này phải dùng `TASK-TEMPLATE.md` và có `.agent/knowledge/**` trong whitelist. Sau đó, mọi PR có thay đổi code đều cần handoff đã `APPROVED`.
+
+Để bắt đầu, đặt tài liệu yêu cầu vào `01_Input/` rồi gọi `@arch` trong IDE của bạn. Quy trình hằng ngày nằm trong `docs/USAGE_GUIDE.md`.
+
+## Thành viên khác clone dự án về
+
+Không cần template. Mỗi người chỉ chạy một lần trong thư mục dự án để tạo các thư mục skill cho IDE, vì chúng không được lưu trong Git:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\init.ps1
+```
+
+## Cập nhật harness về sau
+
+```powershell
+cd D:\Tools\AppInHouse-Agents
+git pull
+powershell -ExecutionPolicy Bypass -File scripts\install-harness.ps1 -Target D:\Projects\MyApp -DryRun
+powershell -ExecutionPolicy Bypass -File scripts\install-harness.ps1 -Target D:\Projects\MyApp
+```
+
+File bạn đã sửa vẫn được giữ. Sau đó làm lại Bước 4 và Bước 6. PR cập nhật cần một handoff, whitelist mẫu có ở mục 8 của [docs/USAGE_GUIDE.md](docs/USAGE_GUIDE.md).
+
+## Hoàn tác
+
+**Chưa commit:**
+
+```powershell
+cd D:\Projects\MyApp
+git restore .
+git clean -nd
+git clean -fd
+```
+
+`git clean -nd` liệt kê các file sẽ bị xóa. Hãy xem kỹ trước khi chạy `git clean -fd`, vì lệnh đó xóa vĩnh viễn mọi file mới chưa commit, kể cả file do bạn tạo.
+
+**Đã commit:** tìm mã commit bằng `git log --oneline`, rồi chạy `git revert <mã-commit>`.
+
+## Lỗi thường gặp
+
+| Thông báo | Cách xử lý |
+| :--- | :--- |
+| `The target repository has uncommitted changes` | Commit hoặc stash thay đổi trong dự án rồi chạy lại |
+| `The template repository has uncommitted changes` | Có file bị sửa trong thư mục template. Bỏ hoặc commit thay đổi đó |
+| `Target is not the root of a Git repository` | Trỏ `-Target` vào thư mục gốc của repo, hoặc chạy `git init` ở đó |
+| `Target already has harness ..., newer than this checkout` | Template trên máy đã cũ, chạy `git pull` trong thư mục template |
+| `does not reference expected contract pattern 'AGENTS\.md'` | File được nêu chưa nhắc tới `AGENTS.md`, xem lại Bước 4 |
+| `buildCommand is not configured` | Điền `buildCommand` trong `harness.config.json` |
+| `Diff has ... changed file(s) without any added or modified handoff` | PR thiếu handoff. Nếu đây là PR cài đặt, xem lưu ý về `<Project Name>` ở Bước 5 |

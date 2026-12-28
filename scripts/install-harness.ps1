@@ -31,7 +31,7 @@ $lockName = '.harness-lock'
 $latin1 = [System.Text.Encoding]::GetEncoding(28591)
 
 # Belong to the template repository itself; never copied
-$excludePatterns = @('^README\.md$', '^\.gitignore$', '^scripts/install-harness\.ps1$', '^scripts/tests/install-tests\.ps1$', '^docs/handoffs/.*(?<!TEMPLATE)\.md$')
+$excludePatterns = @('^README\.md$', '^INSTALL\.md$', '^\.gitignore$', '^scripts/install-harness\.ps1$', '^scripts/tests/install-tests\.ps1$', '^docs/handoffs/.*(?<!TEMPLATE)\.md$')
 # Belong to the project once created
 $seedPattern = '^(PROGRESS\.md$|harness\.config\.json$|\.agent/knowledge/|\.agent/rules/06-lessons-learned\.md$|01_Input/|02_Process/|03_Output/|docs/runbooks/)'
 $ignoreEntries = @('.agents/skills/', '.claude/skills/', '.cursor/skills/', '.agent/local.config.json', '.agent/mcp.local.json')

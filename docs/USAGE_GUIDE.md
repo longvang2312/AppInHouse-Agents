@@ -113,6 +113,9 @@ Keep personal or shared company skills in a separate local folder (e.g., `D:\Sha
    ```
    Core project skills in `.agent/skills/` always take precedence if names collide. External skills are synced **only** to local gitignored mirrors (`.agents/`, `.claude/`, `.cursor/`), never to `.github/skills/`.
 
+### The Project's Own Skills (Committed)
+Skills the project already has in `.agents/skills/`, `.claude/skills/`, `.cursor/skills/` or `.github/skills/` stay as they are: the sync only replaces or removes skills it generated. If a project skill has the same name as a harness or external skill, the sync keeps the project's version and prints `[WARN]`; rename one of the two. In `.github/skills/`, the 8 harness skill names are reserved.
+
 ### MCP Tools
 - **IDE/Plugin Built-in MCPs** (Antigravity Plugins Manager, Cursor Global MCP, VS Code User Settings, Claude Global) work out of the box — no repo config required.
 - **Guardrail**: `@reviewer` (`@qa` / `@sec`) must only use MCP tools in **read-only** mode, and no MCP tool may modify `01_Input/` or expose secrets/PII.
@@ -125,9 +128,9 @@ Keep personal or shared company skills in a separate local folder (e.g., `D:\Sha
 | :--- | :--- | :--- |
 | `scripts/init.ps1` | One-command bootstrap: syncs adapters, verifies adapters, and runs preflight | `-ExtraSkillDirs` |
 | `scripts/handoff-status.ps1` | Dashboard of all tasks, lanes, AC progress, stale verification, and `review_round/3` alerts | `-Module <name>`, `-Json` |
-| `scripts/validate-handoff.ps1` | Enforces YAML schema, `implementer != reviewer`, Fast Lane (≤3 files & risk), State Machine, Circuit Breaker, ancestor commit-binding, and PR-scoped Whitelist | `-Path <file>`, `-BaseRef <ref>`, `-CheckGitDiff`, `-CheckCommit`, `-RequireApproved` (CI) |
+| `scripts/validate-handoff.ps1` | Enforces YAML schema, `implementer != reviewer`, Fast Lane (≤3 files & risk), State Machine, Circuit Breaker, ancestor commit-binding, and PR-scoped Whitelist. Skips handoffs without YAML that were already in the base branch | `-Path <file>`, `-BaseRef <ref>`, `-CheckGitDiff`, `-CheckCommit`, `-RequireApproved` (CI) |
 | `scripts/preflight.ps1` | Checks Git status, Handoff validity, Build, and Tests | `-Test`, `-RequireCleanWorkingTree`, `-BaseRef <ref>` |
-| `scripts/sync-adapters.ps1` | Validates `SKILL.md` frontmatter and syncs `.agent/skills/` (+ external dirs to local mirrors only) | `-Sync`, `-Check`, `-ExtraSkillDirs`, `-Targets` |
+| `scripts/sync-adapters.ps1` | Validates `SKILL.md` frontmatter and syncs `.agent/skills/` (+ external dirs to local mirrors only); leaves the project's own skills alone | `-Sync`, `-Check`, `-ExtraSkillDirs`, `-Targets` |
 | `scripts/tests/run-tests.ps1` | Regression tests for the gates above, run in a temporary Git repo (also in CI) | — |
 | `scripts/verify-adapters.ps1` | Smoke-tests adapter entrypoints, Claude hooks JSON, rules, prompts, and skill sync | `-CiOnly`, `-ExtraSkillDirs` |
 

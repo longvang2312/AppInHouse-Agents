@@ -34,7 +34,7 @@ function Save-Commit {
 
 function Start-Case {
     $null = Invoke-GitQuiet reset -q --hard
-    $null = Invoke-GitQuiet clean -fdq
+    $null = Invoke-GitQuiet clean -fdxq
     $null = Invoke-GitQuiet checkout -q -B feat/case main
     if ($LASTEXITCODE -ne 0) { throw 'Test setup: checkout failed.' }
 }
@@ -71,6 +71,17 @@ function Assert-Run {
     } else {
         $script:failures.Add($Name)
         Write-Host "[FAIL] $Name (exit=$code, expected=$Exit, pattern='$Match')`n$output" -ForegroundColor Red
+    }
+}
+
+function Assert-That {
+    param([string]$Name, [bool]$Condition)
+    if ($Condition) {
+        $script:passed++
+        Write-Host "[PASS] $Name" -ForegroundColor Green
+    } else {
+        $script:failures.Add($Name)
+        Write-Host "[FAIL] $Name" -ForegroundColor Red
     }
 }
 
@@ -173,6 +184,56 @@ try {
     Assert-Run 'PR with only 01_Input/ changes needs no handoff' 0 '' $validator @('-BaseRef', 'with-specs', '-CheckGitDiff', '-CheckCommit', '-RequireApproved')
     $null = Invoke-GitQuiet mv src/core/a.txt 01_Input/a.txt; $null = Save-Commit 'move code'
     Assert-Run 'moving code into 01_Input/ still needs a handoff' 1 'without any added or modified handoff' $validator @('-BaseRef', 'with-specs', '-CheckGitDiff', '-CheckCommit', '-RequireApproved')
+
+    # --- Old handoffs without YAML ---
+    $old = 'docs/handoffs/core/OLD-001.md'
+    Start-Case
+    Write-RepoFile $old "# Old handoff`n`nStatus: APPROVED`n`nSome text to keep it recognizable after a move.`n"; Write-Handoff; $null = Save-Commit 'project history'
+    $null = Invoke-GitQuiet branch -f with-old
+    $null = Invoke-GitQuiet checkout -q -B feat/old with-old
+    $oldBase = @('-BaseRef', 'with-old', '-CheckGitDiff', '-CheckCommit')
+    Assert-Run 'an old handoff already in the base is skipped' 0 '1 old handoff' $validator @('-BaseRef', 'with-old')
+    Assert-Run 'an old handoff named with -Path is still validated' 1 'Missing YAML' $validator @('-Path', $old)
+    Assert-Run 'handoff status counts files without YAML' 0 '1 handoff\(s\) without YAML' 'handoff-status.ps1'
+    Write-RepoFile 'docs/handoffs/core/NEW-002.md' '# No YAML'
+    Assert-Run 'a new handoff without YAML fails' 1 'Missing YAML' $validator $oldBase
+    $null = Save-Commit 'new without yaml'
+    Assert-Run 'a committed new handoff without YAML fails' 1 'Missing YAML' $validator $oldBase
+    $null = Invoke-GitQuiet reset -q --hard with-old
+    Write-RepoFile $handoff '# YAML removed'
+    Assert-Run 'removing the YAML of a handoff fails' 1 'Missing YAML' $validator $oldBase
+    $null = Invoke-GitQuiet reset -q --hard with-old
+    Write-RepoFile $old "# Old handoff`n`nStatus: APPROVED, edited`n"; Write-RepoFile 'src/core/a.txt' 'a'
+    Assert-Run 'an old handoff does not authorize code' 1 'cannot authorize any change[\s\S]*Whitelist violation' $validator $oldBase
+    $null = Invoke-GitQuiet reset -q --hard with-old; $null = Invoke-GitQuiet clean -fdq
+    $null = Invoke-GitQuiet mv $old docs/handoffs/core/OLD-moved.md
+    Assert-Run 'a moved old handoff is still an old one' 1 '1 old handoff[\s\S]*Whitelist violation' $validator $oldBase
+
+    # --- Skills of the project next to generated ones ---
+    Start-Case
+    $sync = 'sync-adapters.ps1'
+    $claude = Join-Path $work '.claude/skills'
+    $core = @(Get-ChildItem (Join-Path $work '.agent/skills') -Directory | ForEach-Object { $_.Name })
+    $skill = { param($n, $body) "---`nname: $n`ndescription: test`n---`n$body`n" }
+    Write-RepoFile '.claude/skills/brand/SKILL.md' 'mine'
+    Write-RepoFile ".claude/skills/$($core[1])/SKILL.md" 'my own skill with a harness name'
+    Write-RepoFile '.cursor/skills/.gitignore' "drafts/`n"
+    $null = Save-Commit 'project skills'
+    Write-RepoFile ".claude/skills/$($core[0])/SKILL.md" 'mirror made by an older version'
+    Write-RepoFile 'ext/shared/SKILL.md' (& $skill 'shared' 'v1')
+    Write-RepoFile 'ext/brand/SKILL.md' (& $skill 'brand' 'external')
+    $ext = @('-ExtraSkillDirs', (Join-Path $work 'ext'))
+    Assert-Run 'sync warns about name collisions' 0 "Kept 'brand'" $sync $ext
+    Assert-That 'sync keeps the skills of the project' ([System.IO.File]::ReadAllText("$claude/brand/SKILL.md") -eq 'mine' -and [System.IO.File]::ReadAllText("$claude/$($core[1])/SKILL.md") -match 'my own skill')
+    Assert-That 'sync replaces an older mirror and adds external skills' ([System.IO.File]::ReadAllText("$claude/$($core[0])/SKILL.md") -notmatch 'older version' -and (Test-Path "$claude/shared/SKILL.md"))
+    Assert-That 'sync keeps the project rules in a nested .gitignore' ([System.IO.File]::ReadAllText((Join-Path $work '.cursor/skills/.gitignore')).StartsWith("drafts/`n#"))
+    Write-RepoFile '.claude/skills/later/SKILL.md' 'added later'
+    $seen = @(Invoke-GitQuiet status --porcelain -uall '--' .claude/skills)
+    Assert-That 'Git sees new project skills but no generated ones' ($seen.Count -eq 1 -and $seen[0] -match 'later/SKILL\.md')
+    Assert-Run 'check accepts project skills' 0 'left alone: .*later' $sync (@('-Check') + $ext)
+    Assert-Run 'check reports a generated skill that left the source' 1 "Stale skill 'shared'" $sync @('-Check')
+    Assert-Run 'sync removes a generated skill that left the source' 0 "\[REMOVE\] 'shared'" $sync @('-Sync')
+    Assert-That 'only the generated skill is removed' (-not (Test-Path "$claude/shared") -and (Test-Path "$claude/later/SKILL.md") -and (Test-Path "$claude/brand/SKILL.md"))
 
     # --- Repository without any commit ---
     Start-Case

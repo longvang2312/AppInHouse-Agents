@@ -72,7 +72,9 @@ try {
     Write-Text $app 'CLAUDE.md' 'my own rules'
     Write-Text $app 'PROGRESS.md' 'my progress'
     Write-Text $app '01_Input/spec.md' 'my spec'
-    Write-Text $app '.gitignore' "node_modules/`r`n.claude/skills/"
+    Write-Text $app '.claude/skills/brand/SKILL.md' 'my skill'
+    Write-Text $app 'docs/handoffs/core/TASK-001.md' '# Old handoff'
+    Write-Text $app '.gitignore' "node_modules/`r`n.agent/local.config.json"
     Save-Commit $app
 
     Invoke-Script $template 'install-harness.ps1' @('-Target', $app, '-DryRun')
@@ -85,12 +87,17 @@ try {
     Assert 'a file both sides have is offered as .harness-new' ((Read-Text $app 'CLAUDE.md.harness-new') -eq (Read-Text $template 'CLAUDE.md'))
     Assert 'template-only files are not copied' (-not (Test-File $app 'scripts/install-harness.ps1') -and -not (Test-File $app 'scripts/tests/install-tests.ps1') -and -not (Test-File $app 'INSTALL.md'))
     $ignore = Read-Text $app '.gitignore'
-    Assert '.gitignore keeps its content and gains only missing entries' ($ignore.StartsWith("node_modules/`r`n.claude/skills/`r`n") -and $ignore.Contains('.cursor/skills/') -and [regex]::Matches($ignore, '\.claude/skills/').Count -eq 1)
+    Assert '.gitignore keeps its content and gains only missing entries' ($ignore.StartsWith("node_modules/`r`n.agent/local.config.json`r`n") -and $ignore.Contains('.agent/mcp.local.json') -and [regex]::Matches($ignore, 'local\.config\.json').Count -eq 1 -and -not $ignore.Contains('skills/'))
     # The manual merge
     Write-Text $app 'CLAUDE.md' 'my own rules + see AGENTS.md'
     Remove-Item (Join-Path $app 'CLAUDE.md.harness-new')
     Invoke-Script $app 'init.ps1' @()
     Assert 'the installed harness initializes in the project' ($script:code -eq 0)
+    Assert 'existing project skills survive next to the generated ones' ((Read-Text $app '.claude/skills/brand/SKILL.md') -eq 'my skill' -and (Test-File $app '.claude/skills/01-orchestrator-architect/SKILL.md'))
+    $status = @(Invoke-GitQuiet -C $app status --porcelain -uall)
+    Assert 'generated skill mirrors stay out of Git' (@($status | Where-Object { $_ -match '\.(claude|agents|cursor)/skills/' }).Count -eq 0)
+    Invoke-Script $app 'validate-handoff.ps1' @()
+    Assert 'old handoffs of the project do not block it' ($script:code -eq 0 -and $script:output -match '1 old handoff')
 
     Invoke-Script $template 'install-harness.ps1' @('-Target', $app)
     Assert 'refuses a target with uncommitted changes' ($script:code -eq 1 -and $script:output -match 'uncommitted changes')

@@ -73,6 +73,8 @@ foreach ($f in $files) {
             $c = $Matches[1].Trim().Trim('"').Trim("'")
             if ($c -ine 'null' -and $c -ne '~') { $verCommit = $c }
         }
+    } else {
+        $status = 'NO_YAML'
     }
 
     $acDone  = ([regex]::Matches($raw, '(?m)^-\s*\[x\]\s*\*\*AC')).Count
@@ -133,6 +135,13 @@ Write-Host "=== Handoff Status (Single Source: docs/handoffs/ YAML Frontmatter) 
 if ($rows.Count -eq 0) {
     Write-Host "No active handoffs yet (only templates found). Create your first task with @arch." -ForegroundColor Yellow
     exit 0
+}
+
+$noYaml = @($rows | Where-Object { $_.Status -eq 'NO_YAML' }).Count
+if ($noYaml -gt 0) {
+    Write-Host "$noYaml handoff(s) without YAML frontmatter not shown (use -Json to list them)." -ForegroundColor DarkGray
+    $rows = @($rows | Where-Object { $_.Status -ne 'NO_YAML' })
+    if ($rows.Count -eq 0) { exit 0 }
 }
 
 $approved = @($rows | Where-Object { $_.Status -eq 'APPROVED' }).Count

@@ -31,10 +31,10 @@ $lockName = '.harness-lock'
 $latin1 = [System.Text.Encoding]::GetEncoding(28591)
 
 # Belong to the template repository itself; never copied
-$excludePatterns = @('^README\.md$', '^INSTALL\.md$', '^\.gitignore$', '^scripts/install-harness\.ps1$', '^scripts/tests/install-tests\.ps1$', '^docs/handoffs/.*(?<!TEMPLATE)\.md$')
+$excludePatterns = @('^README\.md$', '^INSTALL\.md$', '^\.gitignore$', '^\.github/skills/\.harness-synced$', '^scripts/install-harness\.ps1$', '^scripts/tests/install-tests\.ps1$', '^docs/handoffs/.*(?<!TEMPLATE)\.md$')
 # Belong to the project once created
 $seedPattern = '^(PROGRESS\.md$|harness\.config\.json$|\.agent/knowledge/|\.agent/rules/06-lessons-learned\.md$|01_Input/|02_Process/|03_Output/|docs/runbooks/)'
-$ignoreEntries = @('.agents/skills/', '.claude/skills/', '.cursor/skills/', '.agent/local.config.json', '.agent/mcp.local.json')
+$ignoreEntries = @('.agent/local.config.json', '.agent/mcp.local.json')
 
 function Stop-Install {
     param([string]$Message)
@@ -185,7 +185,7 @@ $missing = @($ignoreEntries | Where-Object { $present -notcontains $_ })
 if ($missing.Count -gt 0) {
     $nl = if ($ignoreText.Contains("`r`n")) { "`r`n" } else { "`n" }
     $gap = if ($ignoreText -eq '') { '' } elseif ($ignoreText.EndsWith("`n")) { $nl } else { "$nl$nl" }
-    Write-TargetFile '.gitignore' ($ignoreText + $gap + "# AI agent harness: generated skill mirrors and local settings$nl" + ($missing -join $nl) + $nl)
+    Write-TargetFile '.gitignore' ($ignoreText + $gap + "# AI agent harness: local settings$nl" + ($missing -join $nl) + $nl)
     if ($ignoreExists) { $updated += '.gitignore' } else { $added += '.gitignore' }
 }
 Write-TargetFile $lockName (($newLock -join "`n") + "`n")

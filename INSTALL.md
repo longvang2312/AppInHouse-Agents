@@ -59,6 +59,10 @@ Nếu dự án đã có file trùng tên, ví dụ `CLAUDE.md`, script giữ fil
 1. Chép phần cần thiết từ file `.harness-new` vào file của bạn. `CLAUDE.md`, `GEMINI.md`, `.windsurfrules` và `.github/copilot-instructions.md` phải có nhắc tới `AGENTS.md`.
 2. Xóa file `.harness-new`.
 
+**Skill có sẵn** trong `.claude/skills/`, `.agents/skills/`, `.cursor/skills/` được giữ nguyên. Nếu trùng tên với skill của harness, script giữ bản của bạn và báo `[WARN]`; hãy đổi tên một trong hai.
+
+**Handoff cũ** trong `docs/handoffs/` không có phần YAML ở đầu file sẽ được bỏ qua khi kiểm tra. Task nào còn đang làm thì thêm phần YAML theo `docs/handoffs/TASK-TEMPLATE.md`, vì handoff không có YAML không cho phép thay đổi code.
+
 ## Bước 5: Cấu hình dự án
 
 Từ bước này, làm việc trong thư mục dự án (`cd D:\Projects\MyApp`).
@@ -118,6 +122,8 @@ powershell -ExecutionPolicy Bypass -File scripts\install-harness.ps1 -Target D:\
 ```
 
 File bạn đã sửa vẫn được giữ. Sau đó làm lại Bước 4 và Bước 6. PR cập nhật cần một handoff, whitelist mẫu có ở mục 8 của [docs/USAGE_GUIDE.md](docs/USAGE_GUIDE.md).
+
+**Cập nhật từ bản 2.6.1 trở về trước:** `.gitignore` của dự án còn ba dòng `.agents/skills/`, `.claude/skills/`, `.cursor/skills/`. Nếu muốn commit skill riêng trong các thư mục này, hãy chạy `init.ps1` rồi xóa ba dòng đó.
 
 ## Hoàn tác
 

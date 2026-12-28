@@ -1,9 +1,5 @@
-# Auto-generated LOCAL IDE adapter skill mirrors (created by scripts/init.ps1 or scripts/sync-adapters.ps1 -Sync)
-# Single source of truth lives in .agent/skills/
-# Note: .github/skills/ IS committed to Git for GitHub Copilot cloud/CI agents and drift-checked by CI.
-.agents/skills/
-.claude/skills/
-.cursor/skills/
+# Generated skills in .agents/skills/, .claude/skills/ and .cursor/skills/ are ignored by a .gitignore that
+# scripts/sync-adapters.ps1 writes inside each folder, so skills the project adds there can be committed.
 
 # Local developer-only skill paths and personal MCP overrides
 .agent/local.config.json

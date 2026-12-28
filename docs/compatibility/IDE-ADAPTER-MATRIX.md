@@ -20,7 +20,7 @@ This matrix documents how each supported IDE/coding agent loads the **Core Contr
 
 ## 2. Why `.github/skills/` Is Committed While Local Mirrors Are Ignored
 
-- **Local IDEs** (Claude Code, Cursor, Antigravity local) run on developer machines where `scripts/init.ps1` (or `scripts/sync-adapters.ps1 -Sync`) runs during onboarding. Keeping `.agents/skills/`, `.claude/skills/`, and `.cursor/skills/` gitignored prevents noisy duplicate diffs in PRs.
+- **Local IDEs** (Claude Code, Cursor, Antigravity local) run on developer machines where `scripts/init.ps1` (or `scripts/sync-adapters.ps1 -Sync`) runs during onboarding. Keeping `.agents/skills/`, `.claude/skills/`, and `.cursor/skills/` copies out of Git prevents noisy duplicate diffs in PRs. The sync script writes a `.gitignore` inside each folder that lists only the generated skills, so skills the project adds there itself can still be committed.
 - **GitHub Copilot Cloud / Remote Agents** execute directly from the checked-out Git repository without running local developer scripts. Committing `.github/skills/` guarantees remote Copilot agents always have up-to-date core skills (external skills are never synced into `.github/skills/`), while `.github/workflows/ci-pr.yml` runs `scripts/sync-adapters.ps1 -Check -Targets github` to fail any PR where `.agent/skills/` changed without syncing `.github/skills/`.
 
 ---

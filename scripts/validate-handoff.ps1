@@ -177,6 +177,26 @@ function Resolve-BranchCompareRef {
     return $best
 }
 
+# Handoffs already in the base revision without YAML frontmatter: written before the project adopted this harness.
+# One that had YAML in the base is not in the result, so removing the YAML never skips validation.
+function Get-LegacyHandoffPaths {
+    param([string]$Root, [string]$Ref)
+    $legacy = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($p in @(Invoke-GitQuiet -C $Root -c core.quotepath=off ls-tree -r --name-only $Ref '--' docs/handoffs)) {
+        if ($p) { [void]$legacy.Add($p.Trim('"')) }
+    }
+    # Unchanged files are the same in the base; only changed and moved ones need a look at the base content
+    foreach ($line in @(Invoke-GitQuiet -C $Root -c core.quotepath=off diff --name-status -M $Ref '--' docs/handoffs)) {
+        $cols = @("$line" -split "`t" | ForEach-Object { $_.Trim('"') })
+        if ($cols.Count -lt 2 -or -not $legacy.Contains($cols[1])) { continue }
+        $baseText = @(Invoke-GitQuiet -C $Root show "${Ref}:$($cols[1])") -join "`n"
+        # Up to 3 leading characters: a UTF-8 byte order mark, however the console decodes it
+        if ($baseText -match '(?s)\A.{0,3}---\r?\n(.*?)\r?\n---') { [void]$legacy.Remove($cols[1]) }
+        elseif ($cols.Count -ge 3) { [void]$legacy.Add($cols[2]) }
+    }
+    return , $legacy
+}
+
 function Get-ChangedEntries {
     param([string]$Root, [string]$CompareRef)
     $entries = New-Object System.Collections.Generic.List[object]
@@ -354,6 +374,7 @@ foreach ($f in $files) {
         RelPath = $relPath
         Raw     = $raw
         Meta    = $meta
+        Legacy  = $false
         Errors  = (New-Object System.Collections.Generic.List[string])
     })
 }
@@ -370,6 +391,21 @@ if ($hasGit -and ($CheckGitDiff -or $CheckCommit) -and [string]::IsNullOrWhiteSp
     if ($null -eq $compareRef) {
         $globalErrors.Add("Base branch '$baseBranch' does not exist in Git (tried 'origin/$baseBranch' and '$baseBranch'). Pass -BaseRef or set mainBranch in harness.config.json.")
         $compareRef = ''
+    }
+}
+
+# Skip old handoffs without YAML (a file named with -Path is always validated)
+$legacyHandoffs = @()
+if ($hasGit -and [string]::IsNullOrWhiteSpace($Path) -and @($parsedHandoffs | Where-Object { $null -eq $_.Meta }).Count -gt 0) {
+    $legacyRef = $compareRef
+    if (-not $legacyRef) { $legacyRef = Resolve-BranchCompareRef -Root $repoRoot -Branch $config.mainBranch }
+    if (-not $legacyRef) { $legacyRef = Resolve-CompareRef -Root $repoRoot -RefName 'HEAD' }
+    if ($legacyRef) {
+        $legacyPaths = Get-LegacyHandoffPaths -Root $repoRoot -Ref $legacyRef
+        foreach ($ph in $parsedHandoffs) {
+            if ($null -eq $ph.Meta -and $legacyPaths.Contains($ph.RelPath)) { $ph.Legacy = $true }
+        }
+        $legacyHandoffs = @($parsedHandoffs | Where-Object { $_.Legacy })
     }
 }
 
@@ -398,12 +434,17 @@ if ($CheckGitDiff -or $CheckCommit) {
     }
 }
 
+foreach ($ah in $activeHandoffs) {
+    if ($ah.Legacy) { $globalWarnings.Add("'$($ah.RelPath)' has no YAML frontmatter, so it cannot authorize any change. Add the YAML from docs/handoffs/TASK-TEMPLATE.md if this task is still in progress.") }
+}
+
 # 1. Schema, State Machine, Maker-Checker, Review History, Circuit Breaker on ALL handoffs
 foreach ($ph in $parsedHandoffs) {
     $meta   = $ph.Meta
     $raw    = $ph.Raw
     $errors = $ph.Errors
 
+    if ($ph.Legacy) { continue }
     if ($null -eq $meta) {
         $errors.Add("Missing YAML frontmatter block (--- ... ---) at top of file.")
         continue
@@ -661,7 +702,12 @@ if ($parsedHandoffs.Count -eq 0 -and $globalErrors.Count -eq 0 -and $globalWarni
     exit 0
 }
 
+if ($legacyHandoffs.Count -gt 0) {
+    Write-Host "[SKIP] $($legacyHandoffs.Count) old handoff(s) without YAML frontmatter (already in the base branch)." -ForegroundColor DarkGray
+}
+
 foreach ($ph in $parsedHandoffs) {
+    if ($ph.Legacy) { continue }
     if ($ph.Errors.Count -gt 0) {
         Write-Host "[FAIL] $($ph.RelPath)" -ForegroundColor Red
         foreach ($e in $ph.Errors) {
@@ -692,5 +738,5 @@ if ($globalWarnings.Count -gt 0) {
     exit 0
 }
 
-Write-Host "`nAll $($parsedHandoffs.Count) handoff(s) PASSED validation." -ForegroundColor Green
+Write-Host "`nAll $($parsedHandoffs.Count - $legacyHandoffs.Count) handoff(s) PASSED validation." -ForegroundColor Green
 exit 0

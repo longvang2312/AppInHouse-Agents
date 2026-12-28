@@ -6,15 +6,21 @@ risk_level: MEDIUM
 status: READY_FOR_REVIEW
 implementer: "@coder"
 base_ref: main
-review_round: 0
-review_verdict: PENDING
+review_round: 1
+review_verdict: CHANGES_REQUESTED
 approval_required: true
 requirements_confirmed: 2026-12-28
 created: 2026-12-28
 verification:
-  commit: 05fbaf30e2c2ac4b38f5e163ff3b2014ac1b936e
+  commit: bfecfaaeaa3c06aa43d792bd0448ea1f543401a2
   preflight: PASSED
-review_history: []
+review_history:
+  - round: 1
+    reviewer: "@reviewer"
+    commit: "05fbaf30e2c2ac4b38f5e163ff3b2014ac1b936e"
+    result: CHANGES_REQUESTED
+    blockers: 0
+    majors: 2
 whitelist:
   - ".agent/skills/08-devops-deployment/SKILL.md"
   - ".agent/workflows/00-request-intake.md"
@@ -53,27 +59,46 @@ Users choose, when installing the harness, whether agents may push and merge on 
 See `whitelist`. `01_Input/` and `.github/workflows/` must not change.
 
 ## 3. Acceptance Criteria
-- [ ] **AC1**: `-Mode auto` and `-Mode ask` write the value into a new or existing config and keep every other setting; an unknown value is refused.
-- [ ] **AC2**: Without `-Mode`, a first install in a console asks; without a console it uses `ask`. An update keeps the project's value.
+- [x] **AC1**: `-Mode auto` and `-Mode ask` write the value into a new or existing config and keep every other setting; an unknown value is refused.
+- [x] **AC2**: Without `-Mode`, a first install in a console asks; without a console it uses `ask`. An update keeps the project's value.
 - [ ] **AC3**: In `ask`, the hook asks for every push and merge. In `auto`, it lets task-branch pushes and PR merges through.
 - [ ] **AC4**: In `auto`, it still asks for force pushes, remote deletions, admin merges, and pushing or merging straight into the main branch. Changing `releaseMode` asks in both modes.
-- [ ] **AC5**: All instruction files agree on when agents may push and merge.
-- [ ] **AC6**: All test suites pass on Windows PowerShell 5.1 and on Linux with pwsh 7.
+- [x] **AC5**: All instruction files agree on when agents may push and merge.
+- [x] **AC6**: All test suites pass on Windows PowerShell 5.1 and on Linux with pwsh 7.
 
 ## 4. Implementation Report
-- **Verified commit**: `05fbaf30e2c2ac4b38f5e163ff3b2014ac1b936e` — **Timestamp (UTC)**: `2026-12-28T15:21:14Z`
+- **Verified commit**: `bfecfaaeaa3c06aa43d792bd0448ea1f543401a2` — **Timestamp (UTC)**: `2026-12-28T15:40:26Z`
 
 | Check | Windows PS 5.1 | Linux pwsh 7 (Docker) |
 | :--- | :--- | :--- |
-| `run-tests.ps1` | 123 passed | 123 passed |
-| `install-tests.ps1` | 32 passed | 32 passed |
+| `run-tests.ps1` | 175 passed | 175 passed |
+| `install-tests.ps1` | 37 passed | 37 passed |
 | `input-guard-tests.ps1` | 69 passed | not rerun, guard unchanged |
 | `verify-adapters.ps1` | exit 0 | not run |
 | Install question answered 2, Enter, 1 | not run (needs a console) | auto, ask, ask |
 
-- **Known limits**: the hook reads command text only; it cannot see inside scripts and works only in Claude Code. Other IDEs rely on the written rules. Not tried in a live Claude Code session. CI has never run on GitHub.
+- **Changes after round 1**:
+  - Findings 1, 3: in `auto` the guard now lets through only a push with known options to a readable branch name that is not main, and a normal PR merge; anything else asks. It joins continued lines and follows `cd`, `-C`, and branch switches.
+  - Finding 2: edits containing `ask`/`auto`, every Write over a config that has `releaseMode`, and any command that seems to write to `harness.config.json` or runs the installer with `-Mode` ask.
+  - Finding 4: fixed except heredoc texts and `grep`/`echo` of these commands in `ask`; asking there is the safe side.
+  - Finding 5: broken JSON or an unknown mode stops the installer before it writes; empty files, `null`, and other key casing work.
+- **Known limits**: Git aliases are not resolved; the hook reads command text only; it cannot see inside scripts and works only in Claude Code. Other IDEs rely on the written rules. Not tried in a live Claude Code session. CI has never run on GitHub.
 
 ## 5. Independent Review (`@reviewer` — max 3 rounds)
+
+**Round 1** — 2026-12-28, reviewed commit `05fbaf30e2c2ac4b38f5e163ff3b2014ac1b936e`, verdict `CHANGES_REQUESTED` (0 blockers, 2 majors). AC3 and AC4 are not proven.
+
+**Ran**: `run-tests` 123, `install-tests` 32, `input-guard-tests` 69, all passed on Windows PS 5.1 and on Linux pwsh 7.6 (Docker); `verify-adapters` exit 0 on Windows. In temporary repos: about 140 commands through the guard, installs over 9 config variants, 2.8.0 to 2.9.0 update, dry runs, and the install question on a real PS 5.1 console (2, Enter, 1, 9 then 2: auto, ask, ask, auto).
+
+| # | Severity | File:Line | Finding |
+| :-: | :--- | :--- | :--- |
+| 1 | Major | `scripts/hooks/release-guard.ps1:44,50,58,67` | Ordinary command forms get past the guard. In `auto`: a flag or refspec after a line continuation (`git push origin feat/x \` + newline + `--force`; same for `origin main` and `gh pr merge 5 \` + `--admin`); `(git push origin main)`; `git -C <dir>` or `cd <dir> &&` when that folder is on main, because the branch is read from the session folder. In both modes: `git -c user.name="A B" merge x`, `gh -R o/r pr merge 5`. Fix: join continued lines, stop arguments at `)`, resolve the branch in the `-C`/`cd` folder or ask when unsure, and add tests. |
+| 2 | Major | `scripts/hooks/release-guard.ps1:26,41` | The simplest ways to change `releaseMode` do not ask: Edit with `"ask"` to `"auto"`, and `sed -i 's/"ask"/"auto"/' harness.config.json`. Neither contains the word `releaseMode`. The tests only cover text that does. |
+| 3 | Minor | `scripts/hooks/release-guard.ps1:69` | Also pass in `auto`: `HEAD:heads/main`, `--repo=origin main`, `'refs/heads/*'`, `--branches`, shortened flags (`--forc`, `--del`), `gh pr merge --delete-branch` (the workflow says always ask before deleting a remote branch), `gh api` ref updates. `Git Push` and `git "push"` pass in both modes. |
+| 4 | Minor | `scripts/hooks/release-guard.ps1:35,41,72` | Needless questions: `gh pr create -b "...git push..."`, heredoc texts, `grep -rn "git push"` (in `ask`), `grep releaseMode harness.config.json 2>/dev/null`, `git push ... 2> main`, `git checkout main -- file && git push`. |
+| 5 | Minor | `scripts/install-harness.ps1:89-96,203,221` | With `-Mode auto`, an empty config file is left empty but reported as `auto`; invalid JSON is edited and reported as `auto`; `"releaseMode": null` or a differently cased key gets a second key, which PS 5.1 then rejects. Without `-Mode`, an invalid existing value is reported as the mode. `-Mode AUTO` is written in capitals (works). |
+
+Not checked: a live Claude Code session, CI on GitHub, the install question on Linux.
 
 ## 6. Final Sign-Off (`@pm` / `@arch`)
 - **Decision**: `PENDING`

@@ -114,7 +114,12 @@ Bên viết code không được tự chấm bài mình. Có 2 cách:
 
 > @qa @sec Review độc lập TASK-001 theo docs/roles/CODE_REVIEWER.md.
 
-"Không sửa code" là lời dặn, không phải khóa. Script kiểm tra chỉ bắt được một phần: reviewer sửa code rồi ghi luôn commit mới vào handoff thì vẫn qua. Vì vậy sau khi review, hãy chạy `git status --short` và `git log --stat -3`: không được còn file code nào đang sửa dở, và commit của reviewer chỉ được có file handoff. Có file khác thì không nhận kết quả đó, giao người viết code xem lại rồi review lại.
+"Không sửa code" là lời dặn, không phải khóa. Script kiểm tra chỉ bắt được một phần: reviewer sửa code rồi ghi luôn commit mới vào handoff thì vẫn qua. Vì vậy sau khi review, hãy kiểm tra 2 việc:
+
+1. `git status --short`: không còn file nào đang sửa dở.
+2. `git log --stat` (commit mới nhất nằm trên cùng): chỉ xem các commit nằm **phía trên** commit chuyển sang `READY_FOR_REVIEW` gần nhất. Đó là commit của reviewer, chỉ được có file handoff. Commit code nằm phía dưới là của bên viết code, không tính.
+
+Reviewer có sửa file khác thì không nhận kết quả đó: giao người viết code xem lại rồi review lại.
 
 | Kết quả | Việc tiếp theo |
 | :--- | :--- |
@@ -175,7 +180,7 @@ Dừng ngay và báo lại nếu: status là BLOCKED_RESCOPE, yêu cầu chưa r
 Không được: ghi vào 01_Input/, ký APPROVED, push, merge, hạ tiêu chí hoặc bỏ test để cho qua.
 ```
 
-4. Khi goal xong, làm Bước 5: chạy thử, ký duyệt, mở PR. Nếu chưa ưng, nói trước khi ký duyệt để AI sửa và review lại.
+4. Khi goal xong, kiểm tra commit của reviewer như ở Bước 4, rồi làm Bước 5: chạy thử, ký duyệt, mở PR. Nếu chưa ưng, nói trước khi ký duyệt để AI sửa và review lại.
 
 Mỗi goal chỉ làm một task trên một nhánh. Goal chạy nhiều lượt liên tục nên tốn token hơn cách làm từng bước.
 

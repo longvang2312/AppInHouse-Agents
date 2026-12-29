@@ -3,10 +3,10 @@ task_id: TASK-002
 module: harness
 lane: STANDARD
 risk_level: MEDIUM
-status: READY_FOR_REVIEW
+status: REVIEW_PASSED
 implementer: "@be"
 base_ref: main
-review_round: 1
+review_round: 2
 review_verdict: REVIEW_PASSED
 approval_required: true
 requirements_confirmed: 2026-12-29
@@ -18,6 +18,12 @@ review_history:
   - round: 1
     reviewer: "@qa + @sec"
     commit: "e9eee9b4d25d8f6c2f2f3c2b7b60de6f12553957"
+    result: REVIEW_PASSED
+    blockers: 0
+    majors: 0
+  - round: 2
+    reviewer: "@qa + @sec"
+    commit: "59e5ee855c19435c7a621069539c28fc48ef00d2"
     result: REVIEW_PASSED
     blockers: 0
     majors: 0
@@ -129,6 +135,19 @@ See the YAML `whitelist`. `AGENTS.md` is included because the user asked for it.
 - **AC3 / AC4**: adapter checks and test suites above.
 - **Security**: the change to the maker-checker is a remapping only; no new bypass, secret or permission change found.
 
+### Round 2
+- **Reviewer**: `@qa` + `@sec`; **Review Date (UTC)**: `2026-12-29`
+- **Reviewed Commit**: `59e5ee855c19435c7a621069539c28fc48ef00d2` (only this handoff changed afterwards)
+- **Verdict**: `REVIEW_PASSED` (0 Blocker, 0 Major, 1 new Minor)
+- **Round 1 findings**: #1, #2, #3 and #4 are resolved. `AGENTS.md:94` names `@qa` / `@sec`; `AGENTS.md:33` includes scope; both guides prompt `@qa @sec`; all 8 old aliases are tested as implementer.
+- **Correction to round 1**: there are 8 old aliases, not 9 (and finding #4 should say 6 remaining mappings, not 7). This was the reviewer's counting error; the mapping results are unaffected.
+- **Commands & Exit Codes** (fresh clone at `848935e`, `main` = `f1b5568`):
+  - `scripts/tests/run-tests.ps1` -> `0` (184 passed, 0 failed)
+  - `scripts/tests/input-guard-tests.ps1` -> `0` (69 passed); `scripts/tests/install-tests.ps1` -> `0` (37 passed)
+  - `scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit` -> `0`
+  - `scripts/preflight.ps1 -Test -RequireCleanWorkingTree` -> `0`, passed with warnings: Build and Test are not configured (Template Mode)
+  - `scripts/verify-adapters.ps1 -CiOnly` -> `0`
+
 ### Findings
 | # | Round | Severity | File:Line | Issue | Recommendation |
 | :-: | :-: | :--- | :--- | :--- | :--- |
@@ -136,6 +155,7 @@ See the YAML `whitelist`. `AGENTS.md` is included because the user asked for it.
 | 2 | 1 | Minor | `AGENTS.md:33` | Merging `@pm` into `@arch` kept every duty except ownership of "scope". | Add "scope" to the `@arch` list if the omission was not intended. |
 | 3 | 1 | Minor | `docs/USAGE_GUIDE.md:70` | The "Independent QA & Security Review" step now calls only `@qa`, while the review commands use `@qa` + `@sec`. Security gates still apply through `CODE_REVIEWER.md`. Same in `docs/QUICKSTART.vi.md:109`. | Use `@qa @sec` in both prompts. |
 | 4 | 1 | Minor | `scripts/tests/run-tests.ps1:149` | Only `@backend` and `@coder` are tested, only on the reviewer side. The other 7 mappings and an old alias as `implementer` have no regression test. | Add cases for the remaining pairs and the reversed direction. |
+| 5 | 2 | Minor | `AGENTS.md:32` | `@sec` may now record reviews (line 94), but the rules against self-review and editing code here name only `@qa`; `GEMINI.md:21` likewise. `docs/roles/CODE_REVIEWER.md` already binds both, so no authority gap. | Write "`@qa` / `@sec`" in both places. |
 
 ---
 

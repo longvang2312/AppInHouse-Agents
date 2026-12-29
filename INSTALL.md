@@ -140,7 +140,7 @@ Cập nhật không đổi chế độ `ask`/`auto` đang dùng. Muốn đổi, 
 **Cập nhật từ bản 2.10.0 trở về trước:** có thêm hai kiểm tra với handoff đang làm dở:
 
 - **Không nhảy cóc trạng thái:** mỗi lần đổi trạng thái là một commit. Nếu bị báo `Status jump`, đặt lại trạng thái được nêu trong thông báo, commit, rồi đi tiếp từng bước.
-- **Hai task đang làm không sửa chung file:** nếu bị báo `File conflict` với một task đã bỏ từ lâu, hãy chuyển task đó sang `CANCELLED` (kèm `closed_reason`) và commit trên nhánh của nó.
+- **Hai task đang làm không sửa chung file:** nếu bị báo `File conflict` với một task đã bỏ từ lâu, hãy chuyển task đó sang `CANCELLED` (kèm `closed_reason`) và commit trên nhánh của nó. Phiếu cũ đã merge khi còn ở `REVIEW_PASSED` không giữ file nên không cần sửa.
 
 **Cập nhật từ bản 2.9.0 trở về trước:** quy tắc kiểm tra chặt hơn, nên handoff đang làm dở có thể bị báo lỗi:
 

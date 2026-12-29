@@ -36,25 +36,30 @@ function Resolve-Folder {
 function Get-InstallCommand {
     param([string]$Command)
     $web = 'curl|wget|irm|iwr|Invoke-RestMethod|Invoke-WebRequest'
-    if ($Command -match "\b($web)\b[^;\r\n]*\|\s*(sudo\s+)?(\S*/)?((ba|z|da)?sh|iex|Invoke-Expression)\b" -or
-        $Command -match "\b(iex|Invoke-Expression)\b[^;|\r\n]*(\b($web)\b|DownloadString)") { return $Matches[0] }
+    if ($Command -match '\b(ba|z|da)?sh\s+(-c\s+["'']?\$|<)\(\s*(curl|wget)\b') { return $Matches[0] }
+    # A document written with cat is text
+    $Command = $Command -replace '(?m)^([^\r\n]*\bcat\b[^\r\n]{0,300}?)<<-?\s*["'']?(\w+)["'']?([^\r\n]*)\r?\n(?s:.*?)\n\s*\2\b', '$1 $3'
 
     . (Join-Path $repoRoot 'scripts/lib/input-guard.ps1') # Expand-ShellCommand
     # Quoted text is an argument, not a command
     $text = [regex]::Replace((Expand-ShellCommand $Command), '"[^"]*"|''[^'']*''', { param($m) $m.Value -replace '[\s;&|(){}<>]', '_' })
-    $text = $text -replace '\d?>>?\s*[^\s;&|()]+', ' '
-    $prefix = '^\s*(?:(?:sudo|command|env|exec|time|then|do|else|xargs|timeout\s+\S+)\s+|\w+=\S*\s+)*(?:\S*[\\/])?'
+    $text = $text -replace '(?m)(^|\s)#\s[^\r\n]*', ' ' -replace '\d?>>?\s*[^\s;&|()]+', ' '
+    if ($text -match "\b($web)\s[^;\r\n]{0,500}?\|\s*(sudo\s+)?(\S{0,100}/)?((ba|z|da)?sh|iex|Invoke-Expression)\b" -or
+        $text -match "\b(iex|Invoke-Expression)\s[^;|\r\n]{0,200}?(\b($web)\b|DownloadString)") { return $Matches[0] }
+    $prefix = '^\s*(?:(?:sudo(?:\s+-\S+)*|command|env|exec|time|then|do|else|xargs|cmd\s+/c|timeout\s+\S+)\s+|\w+=\S*\s+)*(?:\S*[\\/])?'
+    # Options before the subcommand, e.g. 'pnpm --filter web add', 'yarn workspace web add'
+    $before = '(?:(?:--filter|--prefix|--dir|--cwd|--workspace|-C|-F|-w|workspace)\s+\S+\s+|-\S+\s+)*'
     # These always fetch something new
     $always = @(
         '(?:pipx|uv\s+tool|snap|flatpak|conda|mamba|brew|choco|scoop|winget|apt|apt-get|dnf|yum|zypper|gem|cargo)\s+(?:-\S+\s+)*(?:install|upgrade)\s'
-        '(?:npx\s+)?playwright\s+install\b', '(?:uv|poetry|cargo|apk|pnpm|yarn|bun)\s+(?:-\S+\s+)*add\s', 'yarn\s+global\s+add\s', '(?:pnpm|yarn)\s+dlx\s', '(?:uvx|bunx|pipx\s+run)\s', 'npx\s+(?:-\S+\s+)*(?:-y|--yes|-p|--package)\b'
+        '(?:npx\s+)?playwright\s+install\b', '(?:uv|poetry|cargo|apk)\s+(?:-\S+\s+)*add\s', "(?:pnpm|yarn|bun)\s+$before(?:global\s+)?add\s", '(?:npm|pnpm|yarn|bun)\s+create\s', 'npm\s+init\s+[^-\s]', '(?:docker|podman)\s+(?:image\s+)?pull\s', '(?:pnpm|yarn)\s+dlx\s', '(?:uvx|bunx|pipx\s+run)\s', 'npx\s+(?:-\S+\s+)*(?:-y|--yes|-p|--package)\b'
         'composer\s+(?:global\s+)?require\s', 'pacman\s+-S', 'code\s+--install-extension\s', 'msiexec\b', 'claude\s+(?:mcp\s+add|plugin\s+install)\b'
         'dotnet\s+(?:add\s+(?:\S+\s+)?package|package\s+add|(?:tool|workload|new)\s+install)\s'
         '(?:Install-(?:Module|Package|PackageProvider|Script|PSResource|WindowsFeature)|Add-WindowsCapability|Enable-WindowsOptionalFeature)\b'
     ) -join '|'
     # These restore the declared dependencies unless a package is named
-    $named = '(?:npm|pnpm|bun)\s+(?:-\S+\s+)*(?:install|add|i)|(?:py|python[\d.]*)\s+(?:-\S+\s+)*?-m\s+pip\s+install|pip[\d.]*\s+install|uv\s+pip\s+install|go\s+(?:get|install)'
-    $valueFlags = '^(-r|-c|-e|-i|-t|-w|-C|--requirement|--constraint|--editable|--index-url|--extra-index-url|--target|--prefix|--registry|--workspace|--filter|--cache|--dir|--loglevel)$'
+    $named = "(?:npm|pnpm|bun)\s+$before(?:install|add|i)|(?:(?:py|python[\d.]*)\s+(?:-\S+\s+)*?-m\s+|uv\s+)?pip[\d.]*\s+(?:-\S+\s+)*install|go\s+(?:get|install)"
+    $valueFlags = '^(-r|-c|-e|-i|-t|-w|-C|--requirement|--constraint|--editable|--index-url|--extra-index-url|--target|--prefix|--registry|--workspace|--filter|--cache|--dir|--loglevel|--omit|--include|--timeout|--retries|--proxy|--python|--platform|--log)$'
     foreach ($segment in ($text -split '\r?\n|;|&|\||[(){}]')) {
         $part = $segment -replace '\.(exe|cmd|ps1)(?=\s)', ''
         if ($part -match "$prefix(?:$always)") { return $segment.Trim() }

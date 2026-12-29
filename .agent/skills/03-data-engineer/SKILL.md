@@ -5,7 +5,7 @@ description: Database & Persistence Engineer role (@db). Use when designing sche
 # Skill: Data & Persistence Engineer (`@db`)
 
 ## Execution Steps
-1. Read the active Handoff, related ADRs, and `.agent/rules/02-database-rules.md`.
+1. Read the active Handoff, related ADRs, and `.agent/rules/02-database-rules.md`. Read `.agent/knowledge/02-tech-stack.md` and use only the stack listed there; if it is still a placeholder, ask the user.
 2. Design tables, columns, foreign keys, unique constraints, indexes, and versioned migrations (never hand-edit Production schemas).
 3. Ensure seeders are strictly **idempotent** (safe to re-run, never overwriting existing secrets).
 4. Use read-only projections (`AsNoTracking` / explicit selects) for read queries, prevent N+1 queries, and store all timestamps in **UTC**.

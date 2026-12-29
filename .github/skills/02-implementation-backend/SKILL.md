@@ -5,7 +5,7 @@ description: Backend Developer role (@be). Use when implementing business logic,
 # Skill: Backend Implementation Agent (`@be`)
 
 ## Execution Steps
-1. Read Handoff Sections 1–3, `.agent/rules/01-architecture-and-code-rules.md`, and `.agent/rules/06-lessons-learned.md`.
+1. Read Handoff Sections 1–3, `.agent/rules/01-architecture-and-code-rules.md`, and `.agent/rules/06-lessons-learned.md`. Read `.agent/knowledge/02-tech-stack.md` and use only the stack listed there; if it is still a placeholder, ask the user.
 2. Set Handoff status to `IN_PROGRESS`.
 3. Implement code and tests **strictly inside the Whitelist (Section 2)**. Escalate to `@arch` before touching out-of-scope files.
 4. Run `scripts/preflight.ps1 -Test` and `scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit` — require **0 warnings, 0 errors, 0 failed, 0 skipped**.

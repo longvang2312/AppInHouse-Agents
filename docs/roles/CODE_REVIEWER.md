@@ -27,7 +27,7 @@ Applies to any AI agent or IDE invoked as **`@qa`** or **`@sec`**.
    - Defenses against Injection, SSRF, XSS, and CSRF.
 5. **Classify Findings & Grade the Rubric** (Section 3):
    - 🔴 **Blocker**: Functional bug that breaks the main flow or corrupts data, runtime error in the changed flow, security vulnerability, Whitelist violation, invalid Fast Lane risk, stale commit verification, failing test, or build error/warning.
-   - 🟡 **Major**: Partial pass (the main flow works, but an AC or edge case fails), noticeable coupling or drift, mocked unit tests only, flaky or unverified runtime where Runtime Evidence is required, missing critical error-path tests, weak error handling, clear concurrency/performance risk.
+   - 🟡 **Major**: Partial pass (the main flow works, but an AC fails or an edge case gives a wrong result, even one no AC names), noticeable coupling or drift, mocked unit tests only, flaky or unverified runtime where Runtime Evidence is required, missing critical error-path tests, weak error handling, clear concurrency/performance risk.
    - 🔵 **Minor**: Naming, simplification, comments — **does NOT block `REVIEW_PASSED`**.
 6. **Record History & Apply the 3-Round Circuit Breaker**:
    - Append an entry to `review_history` (`round`, `reviewer`, `commit`, `result`, `blockers`, `majors`) and set `review_round` equal to `review_history.Count`.
@@ -54,4 +54,5 @@ Grade all 4 dimensions in every review round and record each grade with a one-li
 
 - **Pass bar**: `REVIEW_PASSED` requires **no dimension below B AND 0 Blocker AND 0 Major**; a justified `N/A` does not count against it. Grades are never averaged.
 - **Grades match findings**: every C has at least one 🟡 Major finding and every D at least one 🔴 Blocker, because the validator counts findings, not grades. A dimension with an open Major is at most C; with an open Blocker it is D.
+- **"Minor gaps" at B**: cosmetic issues or behavior nobody specified, never a wrong result.
 - **`N/A`**: allowed only when the dimension cannot apply (e.g. runtime for a docs-only change), with the reason. Runtime & UI/UX Behavior is never `N/A` when the task touches an API, UI, DB, or background service; the proof it needs is "Runtime Evidence" in `.agent/rules/03-qa-and-security-rules.md`.

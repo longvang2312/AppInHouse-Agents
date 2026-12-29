@@ -3,7 +3,7 @@ task_id: TASK-002
 module: harness
 lane: STANDARD
 risk_level: MEDIUM
-status: REVIEW_PASSED
+status: READY_FOR_REVIEW
 implementer: "@be"
 base_ref: main
 review_round: 1
@@ -12,7 +12,7 @@ approval_required: true
 requirements_confirmed: 2026-12-29
 created: 2026-12-29
 verification:
-  commit: e9eee9b4d25d8f6c2f2f3c2b7b60de6f12553957
+  commit: 59e5ee855c19435c7a621069539c28fc48ef00d2
   preflight: PASSED
 review_history:
   - round: 1
@@ -102,6 +102,13 @@ See the YAML `whitelist`. `AGENTS.md` is included because the user asked for it.
   - `scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit` in a clean clone -> `0`
   - `scripts/verify-adapters.ps1 -CiOnly` in a clean clone -> `0`
 - **Known limitation**: in the user's working folder `run-tests.ps1` reports 174 passed, 2 failed. The suite copies untracked files, and that folder holds untracked skill mirrors from an older version (`.agents/skills`, `.claude/skills`, `.cursor/skills`). They were left alone as agreed; a clean clone passes.
+
+
+### Round 2 update (user asked to fix all four Minor findings)
+- **Git Commit**: `59e5ee855c19435c7a621069539c28fc48ef00d2`; **Timestamp (UTC)**: `2026-12-29T07:22:31Z`
+- **Changes**: `@qa` / `@sec` both record reviews and `@arch` owns scope (`AGENTS.md`); review prompts call `@qa @sec` (`USAGE_GUIDE.md`, `QUICKSTART.vi.md`); every old alias is tested as implementer against the standard alias of its role (`run-tests.ps1`). There are 8 old aliases, not 9 as round 1 states.
+- **Commands & Exit Codes** (working folder, clean): `run-tests.ps1` -> `0` (184 passed), `input-guard-tests.ps1` -> `0` (69), `install-tests.ps1` -> `0` (37), `preflight.ps1 -Test -RequireCleanWorkingTree` -> `0` (warnings: Build and Test not configured), `verify-adapters.ps1` -> `0`.
+- **Known limitation resolved**: the user had the local skill mirrors regenerated and the empty `0.26.0` removed, so the suite also passes in the working folder.
 
 ---
 

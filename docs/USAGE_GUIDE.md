@@ -22,13 +22,13 @@ This guide explains how to bootstrap a new project with **AppInHouse-Agents**, r
      "lintCommand": "dotnet format --verify-no-changes",
      "buildCommand": "dotnet build --no-incremental",
      "testCommand": "dotnet test --no-build",
-     "e2eCommand": "npx playwright test",
+     "e2eCommand": "npx --no-install playwright test",
      "extraHighRiskPatterns": ["^src/billing/"]
    }
    ```
    - `mainBranch`: default base for diff checks. If it is not `main`, also change `branches:` in `.github/workflows/ci-pr.yml` and `base_ref` in the handoff templates.
    - `releaseMode`: `ask` (default) = agents ask before every push and merge; `auto` = after you approve a task, agents push, open the PR, and merge it once CI passes. The installer sets it (`-Mode ask|auto`); changing it later is this one line. Rules: "Release Mode" in [`00-request-intake.md`](../.agent/workflows/00-request-intake.md).
-   - `lintCommand`, `buildCommand`, `testCommand`, `e2eCommand`: what `scripts/preflight.ps1` runs, in this order. A command fails when its exit code is not 0. The tools they call must already be installed.
+   - `lintCommand`, `buildCommand`, `testCommand`, `e2eCommand`: what `scripts/preflight.ps1` runs, in this order. Each command passes or fails by its **last** exit code, so use one command, or a script that stops at the first error. Do not put `exit` in `buildCommand` or `testCommand`: it ends preflight before the later checks. `lintCommand` and `e2eCommand` run in their own PowerShell process. The tools they call must already be installed.
 
      | Layer | Command | Runs | If empty |
      | :--- | :--- | :--- | :--- |

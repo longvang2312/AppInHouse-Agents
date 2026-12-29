@@ -769,7 +769,13 @@ try {
     Write-RepoFile 'harness.config.json' ($layers -f $bad, $ok, $ok)
     Assert-Run 'a failing lint fails preflight, build and test still run, e2e is skipped' 1 '(?s)^(?!.*\[E2E\]).*Lint failed.*Build clean.*All tests passed.*End-to-end tests were not run.*Preflight FAILED' 'preflight.ps1' @('-Test', '-E2E')
     Write-RepoFile 'harness.config.json' ($layers -f 'no-such-linter-xyz', $ok, $ok)
-    Assert-Run 'a missing lint tool fails preflight and the build still runs' 1 '(?s)Lint failed.*no-such-linter-xyz.*Build clean.*Preflight FAILED' 'preflight.ps1'
+    Assert-Run 'a missing lint tool fails preflight and the build still runs' 1 '(?s)no-such-linter-xyz.*Lint failed.*Build clean.*Preflight FAILED' 'preflight.ps1'
+    foreach ($case in @(@('exit 0', 'Lint clean'), @('git --version; exit $LASTEXITCODE', 'Lint clean'), @('exit 5', 'Lint failed \(exit code 5\)'), @('break', 'Lint clean'), @("throw ''", 'Lint failed'))) {
+        Write-RepoFile 'harness.config.json' ($layers -f $case[0], $bad, $ok)
+        Assert-Run "build and test still run after lintCommand '$($case[0])'" 1 "(?s)$($case[1]).*Build failed.*All tests passed.*Preflight FAILED" 'preflight.ps1' @('-Test')
+    }
+    Write-RepoFile 'harness.config.json' ($layers -f "Write-Output 'it''s shown'", $ok, 'exit 3')
+    Assert-Run 'quotes and output of lintCommand are kept, and an exit in e2eCommand fails preflight' 1 "(?s)\[LINT\][^\n]*\n\s*it's shown.*End-to-end tests failed \(exit code 3\).*Preflight FAILED" 'preflight.ps1' @('-E2E')
     Write-RepoFile 'harness.config.json' ($layers -f 'cd docs; git --version', 'git ls-files --error-unmatch AGENTS.md', $ok)
     Assert-Run 'a cd in lintCommand does not move the build' 0 'Preflight PASSED\.' 'preflight.ps1'
     Write-RepoFile 'harness.config.json' ($layers -f $ok, $bad, $ok)

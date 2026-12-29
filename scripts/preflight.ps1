@@ -36,21 +36,26 @@ $BuildCommand = $config.buildCommand
 $TestCommand  = $config.testCommand
 $E2ECommand   = $config.e2eCommand
 
-# Runs a configured command and returns '' on success, else the reason. A missing tool is a reason too, so the
-# other checks still run, and a 'cd' inside the command does not move the next one.
-function Invoke-ConfiguredCommand {
+# Runs lintCommand or e2eCommand in its own PowerShell process and sets $script:commandExitCode. An 'exit', a 'cd',
+# or a missing tool in the command can then not stop or change the checks after it.
+# The output is not piped or captured: a pipe would wait for background processes the command leaves behind.
+function Invoke-IsolatedCommand {
     param([string]$Command)
-    $location = Get-Location
-    $global:LASTEXITCODE = 0
-    try {
-        Invoke-Expression $Command | Out-Host
-        if ($LASTEXITCODE -ne 0) { return "exit code $LASTEXITCODE" }
-        return ''
-    } catch {
-        return "$($_.Exception.Message)"
-    } finally {
-        Set-Location $location
-    }
+    # The same PowerShell as this one; from PATH when it is not in $PSHOME (e.g. installed as a .NET tool)
+    $name = if ($PSVersionTable.PSEdition -eq 'Core') { 'pwsh' } else { 'powershell' }
+    $shell = @("$name.exe", $name | ForEach-Object { Join-Path $PSHOME $_ } | Where-Object { Test-Path $_ -PathType Leaf }) + $name | Select-Object -First 1
+    $quoted = [System.Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($Command)
+    $code = @"
+`$ErrorActionPreference = 'Stop'
+`$global:LASTEXITCODE = 0
+foreach (`$once in 1) {
+    try { Invoke-Expression '$quoted' } catch { Write-Host "`$_" -ForegroundColor Red; exit 1 }
+}
+exit `$LASTEXITCODE
+"@
+    $encoded = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($code))
+    & $shell -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand $encoded
+    $script:commandExitCode = $LASTEXITCODE
 }
 
 try {
@@ -103,9 +108,9 @@ try {
     # 3. Layer 1 - Static/Lint (optional: skipped when lintCommand is empty)
     if (-not [string]::IsNullOrWhiteSpace($LintCommand)) {
         Write-Host "`n[LINT]  $LintCommand" -ForegroundColor Cyan
-        $reason = Invoke-ConfiguredCommand $LintCommand
-        if ($reason) {
-            Write-Host "[FAIL] Lint failed ($reason). Code must pass lintCommand from harness.config.json before review. Fix the findings above and run preflight again." -ForegroundColor Red
+        Invoke-IsolatedCommand $LintCommand
+        if ($commandExitCode -ne 0) {
+            Write-Host "[FAIL] Lint failed (exit code $commandExitCode). Code must pass lintCommand from harness.config.json before review. Fix the findings above and run preflight again." -ForegroundColor Red
             $failed = $true
         } else {
             Write-Host "[PASS] Lint clean." -ForegroundColor Green
@@ -166,9 +171,9 @@ try {
             Write-Host "`n[SKIP] End-to-end tests were not run because an earlier check failed. Fix it and run preflight -E2E again." -ForegroundColor Yellow
         } else {
             Write-Host "`n[E2E]   $E2ECommand" -ForegroundColor Cyan
-            $reason = Invoke-ConfiguredCommand $E2ECommand
-            if ($reason) {
-                Write-Host "[FAIL] End-to-end tests failed ($reason). The user flows in e2eCommand must work before release. Fix the failures above and run preflight -E2E again." -ForegroundColor Red
+            Invoke-IsolatedCommand $E2ECommand
+            if ($commandExitCode -ne 0) {
+                Write-Host "[FAIL] End-to-end tests failed (exit code $commandExitCode). The user flows in e2eCommand must work before release. Fix the failures above and run preflight -E2E again." -ForegroundColor Red
                 $failed = $true
             } else {
                 Write-Host "[PASS] End-to-end tests passed." -ForegroundColor Green

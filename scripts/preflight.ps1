@@ -40,6 +40,7 @@ $E2ECommand   = $config.e2eCommand
 # It may only add a failure, never turn one into a success: a tool can also report it with $host.SetShouldExit(n).
 # - SetShouldExit instead of 'exit': 'exit' drops tables of objects that are not printed yet.
 # - 'finally' and 'foreach': 'break' in the command must not skip the last check.
+# - A multiple of 256 becomes 1: Linux keeps only the low 8 bits of an exit code, so 256 would arrive as 0.
 # No double quotes in this text: Windows PowerShell removes them when it starts a program.
 $isolatedRunner = @'
 $ErrorActionPreference = 'Stop'
@@ -51,7 +52,7 @@ try {
         try { Invoke-Expression $HARNESS_COMMAND } catch { Write-Host ([string]$_) -ForegroundColor Red; $global:LASTEXITCODE = 1 }
     }
 } finally {
-    if ($global:LASTEXITCODE -ne 0) { $host.SetShouldExit($global:LASTEXITCODE) }
+    if ($global:LASTEXITCODE -ne 0) { $host.SetShouldExit($(if ($global:LASTEXITCODE % 256) { $global:LASTEXITCODE } else { 1 })) }
 }
 '@
 
@@ -61,6 +62,9 @@ try {
 # -Command with plain text, not -EncodedCommand: that makes Windows PowerShell write CLIXML to a redirected stderr.
 function Invoke-IsolatedCommand {
     param([string]$Command)
+    # With 'Stop', Windows PowerShell fails on the first stderr line when the caller redirects stderr
+    $ErrorActionPreference = 'Continue'
+    $previousValue = $env:HARNESS_COMMAND
     # The same PowerShell as this one; from PATH when it is not in $PSHOME (e.g. installed as a .NET tool)
     $name = if ($PSVersionTable.PSEdition -eq 'Core') { 'pwsh' } else { 'powershell' }
     $shell = @("$name.exe", $name | ForEach-Object { Join-Path $PSHOME $_ } | Where-Object { Test-Path $_ -PathType Leaf }) + $name | Select-Object -First 1
@@ -73,7 +77,7 @@ function Invoke-IsolatedCommand {
         # e.g. the command is longer than the system allows
         Write-Host "$($_.Exception.Message)" -ForegroundColor Red
     } finally {
-        $env:HARNESS_COMMAND = $null
+        $env:HARNESS_COMMAND = $previousValue
     }
 }
 

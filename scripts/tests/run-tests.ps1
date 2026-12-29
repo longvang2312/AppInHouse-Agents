@@ -778,10 +778,17 @@ try {
         Write-RepoFile 'harness.config.json' ($layers -f "[pscustomobject]@{ File = 'found-here' }; $($case[0])", $ok, $ok)
         Assert-Run "objects from lintCommand are printed before '$($case[0])', without CLIXML" $(if ($case[1] -eq 'Lint clean') { 0 } else { 1 }) "(?s)^(?!.*CLIXML)(?=.*\n\[(PASS|FAIL)\] Lint).*\nfound-here.*$($case[1])" 'preflight.ps1'
     }
-    foreach ($case in @(@("Write-Warning 'careful'", 'Lint clean'), @("throw 'stop'", 'Lint failed'), @('no-such-linter-xyz', 'Lint failed'), @("Write-Progress 'busy'", 'Lint clean'))) {
+    foreach ($case in @(@("Write-Warning 'careful'", 'Lint clean'), @("throw 'stop'", 'Lint failed'), @('no-such-linter-xyz', 'Lint failed'), @("Write-Progress 'busy'", 'Lint clean'), @('git no-such-command', 'Lint failed'))) {
         Write-RepoFile 'harness.config.json' ($layers -f $case[0], $ok, $ok)
         Assert-Run "no CLIXML in the output of lintCommand '$($case[0])'" $(if ($case[1] -eq 'Lint clean') { 0 } else { 1 }) "(?s)^(?!.*(CLIXML|</Objs>)).*\n\[(PASS|FAIL)\] $($case[1])" 'preflight.ps1'
     }
+    Write-RepoFile 'lint-256.ps1' 'exit 256'
+    Write-RepoFile 'harness.config.json' ($layers -f './lint-256.ps1', $ok, $ok)
+    Assert-Run 'a lint script that exits with 256 fails preflight (Linux would cut it to 0)' 1 '(?s)Lint failed.*Preflight FAILED' 'preflight.ps1'
+    # preflight called inside a session: stderr redirected by the caller, and the caller's variable is kept
+    Write-RepoFile 'scripts/in-session.ps1' '$env:HARNESS_COMMAND = ''mine''; & (Join-Path $PSScriptRoot ''preflight.ps1'') 2>&1; $code = $LASTEXITCODE; Write-Host "kept=$env:HARNESS_COMMAND"; exit $code'
+    Write-RepoFile 'harness.config.json' ($layers -f '$env:GIT_TRACE = 1; git --version; Write-Output lint-end', $ok, $ok)
+    Assert-Run 'stderr output of a passing lint is no failure when the caller redirects stderr' 0 '(?s)trace:.*\nlint-end.*Lint clean.*Preflight PASSED\..*kept=mine' 'in-session.ps1'
     Write-RepoFile 'harness.config.json' ($layers -f ('git --version #' + ('x' * 140000)), $ok, $ok)
     Assert-Run 'a lintCommand that is too long fails and the build still runs' 1 '(?s)Lint failed.*Build clean.*Preflight FAILED' 'preflight.ps1'
     Write-RepoFile 'harness.config.json' ($layers -f $ok, $ok, '$host.SetShouldExit(2)')

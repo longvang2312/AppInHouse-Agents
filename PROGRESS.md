@@ -26,7 +26,7 @@
 ### Small Project-Wide Decisions
 > One line each, max 15 rows. Use an ADR if it is costly to reverse or affects several modules.
 > `@arch` copies the decisions that affect a task into its handoff.
-> When full: delete superseded rows and move coding conventions to `.agent/rules/`.
+> When full: delete superseded rows and move coding conventions to `.agent/rules/` (as its own task, not after `REVIEW_PASSED`).
 
 | Date | Decision | Why |
 | :--- | :--- | :--- |

@@ -36,6 +36,10 @@ $blocked = @(
     'Get-ChildItem 01_Input -Recurse | ForEach-Object { if ($_.Length -eq 0) { Remove-Item $_.FullName } }', "Get-ChildItem 01_Input | ForEach-Object {`n  Write-Host `$_`n  Remove-Item `$_.FullName`n}"
     'Get-ChildItem 01_Input | ForEach-Object { $_ | Remove-Item }', 'Get-ChildItem 01_Input | ForEach-Object { $f = $_.FullName; Remove-Item $f }', 'foreach ($f in Get-ChildItem 01_Input) { Remove-Item $f.FullName }'
     'for f in 01_Input/*.md; do rm "$f"; done', 'for f in 01_Input/*.md; do mv "$f" docs/; done', 'for f in 01_Input/*; do rm -f -- "${f}"; done'
+    'for f in 01_Input/*.md; do truncate -s 0 "$f"; done', 'for f in 01_Input/*.md; do chmod 644 "$f"; done', 'bash -c "for f in 01_Input/*.md; do rm \"$f\"; done"', 'Get-ChildItem 01_Input | ForEach-Object { Move-Item -Destination docs -Path $_.FullName }'
+    'Get-ChildItem 01_Input | % { Remove-Item -Force -ErrorAction SilentlyContinue $_.FullName }', 'Get-ChildItem 01_Input | % { $_ | Move-Item -Destination docs }', '(cd 01_Input && rm a.md); ls', 'cmd /c del 01_Input\a.md'
+    'tar -xzf x.tgz -C 01_Input', 'wget -P 01_Input https://example.com/a', 'wget -O 01_Input/a https://example.com/a', 'curl -sSLo 01_Input/a.md https://example.com', 'sort -o 01_Input/a.csv x.csv', 'Invoke-WebRequest https://example.com -OutFile 01_Input/a', 'Expand-Archive x.zip -DestinationPath 01_Input', 'iwr https://example.com -o 01_Input/a', 'unzip -qd 01_Input x.zip'
+    "python -c `"from pathlib import Path; Path('01_Input/a.md').rename('b.md')`"", "python -c `"import os; os.replace('01_Input/a.md','b.md')`""
     'Get-ChildItem 01_Input | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force }', 'Get-ChildItem 01_Input | ForEach-Object { Move-Item "$($_.FullName)" docs }', 'powershell -Command "Get-ChildItem 01_Input | Remove-Item"'
     "Get-ChildItem -Recurse | Where-Object { `$_.FullName -match '01_Input' } | ForEach-Object { Remove-Item `$_.FullName }", "Get-ChildItem -Recurse | Where-Object { `$_.FullName -like '*01_Input*' } | Remove-Item"
      'Get-ChildItem 01_Input | Where-Object { $_.Length -eq 0 } | Remove-Item', "find 01_Input -type f | xargs -d '\n' rm", 'find 01_Input -type f | xargs -n 1 rm', "find docs -name '*.pdf' -exec cp {} 01_Input/ \;"
@@ -51,6 +55,13 @@ $allowed = @(
     "find . -path ./01_Input -prune -o -name '*.pyc' -delete", "find . -not -path './01_Input/*' -name '*.tmp' -delete", "find . ! -path './01_Input/*' -type f -exec rm {} +"
     'Get-ChildItem 01_Input | ForEach-Object { Write-Host "will rm nothing" }', 'Get-ChildItem 01_Input | ForEach-Object { Set-Content "out/$($_.Name)" x }'
     'Get-ChildItem 01_Input | ForEach-Object { $_.Name }; Remove-Item build'
+    # Reading Office files, archives and text with inline code
+    'unzip -p 01_Input/a.docx word/document.xml', 'unzip -p "01_Input/Yeu cau.xlsx" xl/sharedStrings.xml', 'unzip -o 01_Input/a.zip -d out', 'tar -czf out/a.tgz -C 01_Input .', 'tar -xzf 01_Input/a.tgz -C out', 'sort -d 01_Input/words.txt', 'curl -d @01_Input/a.json http://localhost:3000/import'
+    "python -c `"print(open('01_Input/a.md').read().replace('a','b'))`"", "node -e `"console.log(fs.readFileSync('01_Input/a.md','utf8').replace(/a/g,'b'))`"", 'Expand-Archive 01_Input/a.zip -DestinationPath out'
+    # Lists of names kept in a document
+    'cat 01_Input/modules.txt | xargs mkdir -p', 'for m in $(cat 01_Input/modules.txt); do mkdir -p "$m"; done', 'Get-Content 01_Input/old.txt | ForEach-Object { Remove-Item $_ }', 'foreach ($m in Get-Content 01_Input/modules.txt) { New-Item $m -ItemType Directory }'
+    # Other work next to the folder
+    '(cd 01_Input && ls); mkdir -p out', 'bash -c "cd 01_Input && ls"; mkdir -p out', 'Get-ChildItem | Where-Object Name -ne 01_Input | Remove-Item -Recurse', 'Get-ChildItem 01_Input | ForEach-Object { Add-Content -Path log.txt $_.FullName }'
     # Reading each document and writing the result elsewhere
     'for f in 01_Input/*.pdf; do mkdir -p "02_Process/$(basename "$f" .pdf)"; done', 'for f in 01_Input/*.md; do mkdir -p out/$f; done', 'for f in 01_Input/*.md; do pandoc "$f" -o out.docx; touch "out/$(basename $f).done"; done'
     'for f in 01_Input/*.md; do rm -f "out/$(basename $f)"; cp "$f" out/; done', 'Get-ChildItem 01_Input | ForEach-Object { Copy-Item $_.FullName out; Remove-Item tmp.txt }', 'Get-ChildItem 01_Input | ForEach-Object { Remove-Item "out/$($_.Name)"; Copy-Item $_.FullName out }'
@@ -98,10 +109,10 @@ try {
     [System.IO.File]::WriteAllText((Join-Path $app '01_Input/new.md'), 'x')
     Assert 'hook blocks git clean while 01_Input/ has a new document' ((Invoke-Hook 'Bash' @{ command = 'git clean -fdx' } $appHooks) -eq 2)
     Assert 'hook allows commands that keep new documents' ((Invoke-Hook 'Bash' @{ command = 'git reset --hard; git stash' } $appHooks) -eq 0)
-    foreach ($c in @('git add -A && git stash', 'git add . && git reset --hard', 'git stash -um "wip"')) {
+    foreach ($c in @('git add -A && git stash', '{ git add -A; git stash; }', 'git add . && git reset --hard', 'git stash -um "wip"')) {
         Assert "hook blocks a new document being lost: $c" ((Invoke-Hook 'Bash' @{ command = $c } $appHooks) -eq 2)
     }
-    foreach ($c in @('git add src/a.ts && git commit -m x && git reset --hard HEAD', 'git remote add up x; git stash', 'git stash; git worktree add ../x main')) {
+    foreach ($c in @('git add src/a.ts && git commit -m x && git reset --hard HEAD', 'git remote add up x; git stash', 'git add -A && git commit -m x && git reset --hard HEAD', 'git stash; git worktree add ../x main')) {
         Assert "hook allows, new documents stay: $c" ((Invoke-Hook 'Bash' @{ command = $c } $appHooks) -eq 0)
     }
     Assert 'hook still allows git clean without 01_Input/' ((Invoke-Hook 'Bash' @{ command = 'git clean -fdx -e 01_Input' } $appHooks) -eq 0)

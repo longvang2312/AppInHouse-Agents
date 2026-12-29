@@ -74,7 +74,8 @@ try {
     $apiFileWrite = $false
     $startsRun = $false
     . (Join-Path $repoRoot 'scripts/lib/input-guard.ps1') # Expand-ShellCommand
-    $text = $command -replace '(?m)(^|\s)#\s[^\r\n]*', '$1' # comments may contain apostrophes
+    # Comments may contain apostrophes; a # inside quotes is text
+    $text = [regex]::Replace(($command -replace '(?m)^\s*#[^\r\n]*', ''), '"[^"]*"|''[^'']*''|\s#\s[^\r\n]*', { param($m) if ($m.Value -match '^["'']') { $m.Value } else { '' } })
     $text = (Expand-ShellCommand $text) -replace '\$?\{\w+\}', 'X' -replace '@\{[^{}]*\}', 'X'
     for ($depth = 0; $depth -lt 5 -and $text -match '\$\([^()]*\)'; $depth++) {
         $inner = @([regex]::Matches($text, '\$\(([^()]*)\)') | ForEach-Object { $_.Groups[1].Value })

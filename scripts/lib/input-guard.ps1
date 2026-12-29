@@ -16,7 +16,12 @@ function Test-InputPath {
 # Puts the commands inside bash -c "...", powershell -Command "..." and cmd /c "..." next to the others
 function Expand-ShellCommand {
     param([string]$Command)
-    return ($Command -replace '\b(?:(?:bash|sh|zsh|pwsh|powershell)(?:\.exe)?["'']?\s(?:[^;|&\r\n"'']*\s)?-(?:\w*c|Command)|cmd(?:\.exe)?\s+/c)\s+(["''])((?:\\\1|(?!\1)[\s\S])*)\1', ' ; $2 ; ')
+    return [regex]::Replace($Command, '(?i)\b(?:(?:bash|sh|zsh|pwsh|powershell)(?:\.exe)?["'']?\s(?:[^;|&\r\n"'']*\s)?-(?:\w*c|Command)|cmd(?:\.exe)?\s+/c)\s+(["''])((?:\\\1|(?!\1)[\s\S])*)\1', {
+        param($m)
+        $inner = $m.Groups[2].Value.Replace('\' + $m.Groups[1].Value, $m.Groups[1].Value)
+        if ($inner -match '^\s*cd\s') { $inner = "($inner)" } # the folder changes only inside
+        " ; $inner ; "
+    })
 }
 
 function Test-CommandWritesInput {
@@ -31,37 +36,45 @@ function Test-CommandWritesInput {
     $write = 'tee|Tee-Object|Set-Content|sc|Add-Content|ac|Out-File|Export-Csv|Export-Clixml'
     # Commands whose last argument (or explicit destination) is written
     $copy = 'cp|copy|cpi|xcopy|robocopy|rsync|scp|ln|install|Copy-Item'
-    # Commands that write to an output option
-    $fetch = 'curl|wget|unzip|tar|7z|iwr|irm|Invoke-WebRequest|Invoke-RestMethod|Expand-Archive|sort'
-    $prefix = '^\s*(?:(?:sudo|command|env|exec|time|then|do|else|&)\s+|\w+=\S*\s+)*'
+    # Commands that write to an output option. The letters are case-sensitive and differ per tool:
+    # 'unzip -p' prints a file, 'wget -P' names a target folder.
+    $output = @(
+        'curl\s(?:.*\s)?(?-i:-\w*o|--output|--output-dir)', 'wget\s(?:.*\s)?(?-i:-\w*O|-P|--output-document|--directory-prefix)', 'unzip\s(?:.*\s)?-\w*d', '7z\s(?:.*\s)?-o', 'sort\s(?:.*\s)?(?-i:-o|--output)'
+        'tar\s+(?-i:-?\w*x\w*|--extract)\s(?:.*\s)?(?-i:-C|--directory)', '(?:iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\s(?:.*\s)?-o(?:u\w*)?', 'Expand-Archive\s(?:.*\s)?-DestinationPath'
+    ) -join '|'
+    $prefix = '^\s*(?:(?:sudo|command|env|exec|time|then|do|else|&|cmd(?:\.exe)?\s+/c)\s+|\w+=\S*\s+)*'
 
     $Command = $Command.Replace('{}', '_') # placeholder of find -exec and xargs
-    $delete = 'Remove-Item|rm|del|ri|erase'
-    $change = 'Remove-Item|rm|del|ri|erase|Move-Item|mv|Rename-Item|ren|Clear-Content|Set-Content|Add-Content|Out-File'
+    $move = 'Remove-Item|rm|del|ri|erase|Move-Item|mv|Rename-Item|ren|Clear-Content'
+    # The lines of a document are not the documents themselves: 'cat 01_Input/names.txt | xargs mkdir'
+    $Command = $Command -replace '(?<![\w-])(?:cat|Get-Content|gc|type|head|tail)\s[^;|&<>()\r\n]*01_Input[^;|&<>()\r\n]*(?=(?:2>(?:/dev/null|\$null)\s*)?[|)])', 'CONTENT '
     # A filter between listing and deleting does not matter, unless it is what selects the folder
-    $Command = [regex]::Replace($Command, '(?i)\|\s*(?:Where-Object|where|\?)\s*\{[^{}]*\}', {
+    $Command = [regex]::Replace($Command, '(?i)\|\s*(?:Where-Object|where|\?)\s*(?:\{[^{}]*\}|[^{}|;\r\n]+(?=\|))', {
         param($m) if ($m.Value -match '01_Input' -and $m.Value -notmatch '\s-(not|ne\b|cn|in)|!') { '| 01_Input ' } else { '' }
     })
 
     # Loops over the files: ForEach-Object { }, foreach (...) { }, for f in ...; do ...; done
     # Only a command whose first path is the current document counts, also through a variable set from it
     $body = '\{(?<body>(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*)'
-    foreach ($loop in [regex]::Matches($Command, "(?i)01_Input[^;\r\n]*\|\s*(?:ForEach-Object|foreach|%)\s*$body|\bforeach\s*\(\s*\`$(?<var>\w+)\s[^{]{0,300}?01_Input[^{]{0,300}$body")) {
+    $loops = Expand-ShellCommand $Command
+    foreach ($loop in [regex]::Matches($loops, "(?i)01_Input[^;\r\n]*\|\s*(?:ForEach-Object|foreach|%)\s*$body|\bforeach\s*\(\s*\`$(?<var>\w+)\s[^{]{0,300}?01_Input[^{]{0,300}$body")) {
         $block = $loop.Groups['body'].Value
         $names = @('_', 'PSItem') + @($loop.Groups['var'].Value | Where-Object { $_ })
         $names += @([regex]::Matches($block, "(?i)\`$(\w+)\s*=\s*\`$(?:$($names -join '|'))(?:\.FullName)?\s*(?:[;\r\n]|$)") | ForEach-Object { $_.Groups[1].Value })
         $document = "[`"'(\`$]*\`$(?:$($names -join '|'))(?:\.(?:FullName|PSPath))?[`"')]*(?=[\s;|}]|$)"
-        if ($block -imatch "(?:^|[{;|)\r\n])\s*(?:$change)\s+(?:-\w+\s+)*$document" -or
-            $block -imatch "$document\s*\|\s*(?:$delete)\b") { return $true }
+        if ($block -imatch "(?:^|[{;|)\r\n])\s*(?:$move)\s+(?:-\w+\s+(?:[^\s\-`$`"'(][^\s;|}]*\s+)?)*$document" -or
+            $block -imatch "(?:^|[{;|)\r\n])\s*(?:Set-Content|Add-Content|Out-File)\s+(?:-(?:(?:Literal|File)?Path|Force|NoNewline|Encoding\s+\w+)\s+)*$document" -or
+            $block -imatch "$document\s*\|\s*(?:$move)\b") { return $true }
     }
-    foreach ($loop in [regex]::Matches($Command, '(?i)\bfor\s+(?<var>\w+)\s+in\s[^;\r\n]*01_Input[^;\r\n]*[;\r\n]\s*do\b(?<body>[\s\S]*?)\bdone\b')) {
-        if ($loop.Groups['body'].Value -imatch "(?:^|[;&|\r\n])\s*(?:$mutate)\s+(?:-\S+\s+)*[`"']?\`$\{?$($loop.Groups['var'].Value)\}?[`"']?(?=[\s;]|$)") { return $true }
+    foreach ($loop in [regex]::Matches($loops, '(?i)\bfor\s+(?<var>\w+)\s+in\s[^;\r\n]*01_Input[^;\r\n]*[;\r\n]\s*do\b(?<body>[\s\S]*?)\bdone\b')) {
+        if ($loop.Groups['body'].Value -imatch "(?:^|[;&|\r\n])\s*(?:$mutate)\s+(?:-\S+\s+|\d+\w?\s+|[ugoa]*\+[rwxX]+\s+)*[`"']?\`$\{?$($loop.Groups['var'].Value)\}?[`"']?(?=[\s;]|$)") { return $true }
     }
 
     # Inline code (python -c, node -e, .NET calls): look for a write call together with the path
     if ($Command -imatch 'open\([^)]*01_Input[^)]*,\s*(mode\s*=\s*)?["''][rbt]*[wax+]' -or
-        $Command -imatch '01_Input[^;\r\n]*\.(write_text|write_bytes|unlink|touch|mkdir|rename|replace)\(' -or
-        $Command -imatch '\b(writeFile|appendFile|unlink|rmSync|rmtree|makedirs|WriteAll\w+|AppendAll\w+|os\.remove|os\.rename|File\]::(Delete|Create|Move|Replace)|Directory\]::(Delete|Move|CreateDirectory))\w*\([^)]*01_Input' -or
+        $Command -imatch '01_Input[^;\r\n]*\.(write_text|write_bytes|unlink|touch|mkdir)\(' -or
+        $Command -imatch 'Path\([^)]*01_Input[^)]*\)\s*\.(rename|replace)\(' -or
+        $Command -imatch '\b(writeFile|appendFile|unlink|rmSync|rmtree|makedirs|WriteAll\w+|AppendAll\w+|os\.remove|os\.rename|os\.replace|File\]::(Delete|Create|Move|Replace)|Directory\]::(Delete|Move|CreateDirectory))\w*\([^)]*01_Input' -or
         $Command -imatch '(copy\w*|copyFile\w*|move|File\]::Copy)\([^)]*,[^)]*01_Input' -or
         $Command -imatch '01_Input[^;\r\n]*\.(Delete|MoveTo)\(' -or
         $Command -imatch '01_Input[^;\r\n]*\|\s*(ForEach-Object|foreach|%)\s+(-MemberName\s+)?(Delete|MoveTo)\b' -or
@@ -72,6 +85,13 @@ function Test-CommandWritesInput {
     $Command = $Command -replace '(\bgit(?:\.exe)?\s[^;&|\r\n]*\bclean\b[^;&|\r\n]*?)\s(?:-e|--exclude)[\s=]+["'']?/?01_Input/?["'']?(?=\s|$)', '$1'
 
     $Command = Expand-ShellCommand $Command
+    # '(cd 01_Input && ls)' changes the folder only inside the parentheses
+    $subshell = '(?<![\w$])\(\s*((?:cd|pushd)\s[^()]*)\)'
+    foreach ($inner in [regex]::Matches($Command, $subshell)) {
+        if (Test-CommandWritesInput $inner.Groups[1].Value) { return $true }
+    }
+    $Command = $Command -replace $subshell, ''
+
     $insideInput = $false
     $pipelines = $Command -split '\r?\n|;|&&|\|\||(?<![>&\d])&(?![>&\d])|[{}]|\$\(|(?<!\w)\(|\s-(?:c|Command)\s+["'']'
     foreach ($pipeline in $pipelines) {
@@ -99,7 +119,7 @@ function Test-CommandWritesInput {
                 if ($arguments -inotmatch '-Destination\s' -and $arguments -imatch "\s$path(?:\s+-(?:Recurse|Force|r|f|a|v))*\s*[""']?\s*$") { return $true }
                 if ($insideInput -and $arguments -match '\s\.{1}/?\s*$') { return $true }
             }
-            if ($stage -imatch "$prefix(?:$fetch)\s(?:.*\s)?(?:-o|-O|-d|-C|-P|--output|--directory|-OutFile|-DestinationPath)[\s=]*$path") { return $true }
+            if ($stage -imatch "$prefix(?:$output)[\s=]*$path") { return $true }
         }
         if ($pipeline -imatch "$prefix(?:cd|pushd|chdir|sl|Set-Location|Push-Location)\s") {
             $insideInput = $pipeline -imatch "01_Input"
@@ -141,6 +161,6 @@ function Get-CommandDiscards {
         if ($order.IndexOf($kind) -gt $order.IndexOf($lost)) { $lost = $kind }
     }
     # 'git add -A && git stash': the new files are tracked by the time they are lost
-    if ($lost -eq 'tracked' -and $Command -cmatch '(?:^|[;&|\r\n])\s*git(?:\s+-C\s+\S+)?\s+(?:add|stage)\s(?:[^;&|\r\n]*\s)?(?:-A|--all|\.|\./|:/|\*|[^\s;&|]*01_Input[^\s;&|]*)(?=[\s;&|]|$)[\s\S]*\bgit\s[^;&|\r\n]*\b(?:stash|reset|checkout|switch|restore)\b') { $lost = 'untracked' }
+    if ($lost -eq 'tracked' -and $Command -cmatch '(?:^|[;&|({\r\n])\s*git(?:\s+-C\s+\S+)?\s+(?:add|stage)\s(?:[^;&|\r\n]*\s)?(?:-A|--all|\.|\./|:/|\*|[^\s;&|]*01_Input[^\s;&|]*)(?=[\s;&|]|$)(?:(?!\bgit\s+commit\b)[\s\S])*\bgit\s[^;&|\r\n]*\b(?:stash|reset|checkout|switch|restore)\b') { $lost = 'untracked' }
     return $lost
 }

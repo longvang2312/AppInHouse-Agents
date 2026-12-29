@@ -109,7 +109,57 @@ foreach ($rel in @('AGENTS.md', 'CLAUDE.md', 'GEMINI.md', '.windsurfrules', '.gi
     }
 }
 
-# 7. Skill Sync Check (CI checks committed 'github' mirror; local checks all 4 mirrors)
+# 7. One reading list per role: the 'Read First' section of its SKILL.md. Adapters only point there.
+# Only the files shipped by the harness are checked; agents, commands and skills the project adds are its own.
+$sharedReading = @('AGENTS.md', 'PROGRESS.md', '.agent/knowledge/01-project-overview.md', '.agent/knowledge/02-tech-stack.md', '.agent/rules/00-cowork-and-handoff-rules.md', '.agent/rules/01-architecture-and-code-rules.md', '.agent/rules/03-qa-and-security-rules.md', '.agent/rules/06-lessons-learned.md', '.agent/rules/07-agent-state-rules.md')
+$roleSkills = @('01-orchestrator-architect', '02-implementation-backend', '03-data-engineer', '04-qa-engineer', '05-security-reviewer', '06-documentation-engineer', '07-frontend-ui-ux', '08-devops-deployment')
+
+function Test-LinkedFiles {
+    param([string]$RelPath, [string]$Text)
+    foreach ($m in [regex]::Matches($Text, '(?<![\w/.])(\.agent|docs)/[\w./-]+\.md\b')) {
+        if (-not (Test-Path (Join-Path $repoRoot $m.Value))) { $errors.Add("[Read First] '$RelPath' names a file that does not exist: $($m.Value)") }
+    }
+}
+
+foreach ($skill in $roleSkills) {
+    $rel = ".agent/skills/$skill/SKILL.md"
+    if (-not (Test-Path (Join-Path $repoRoot $rel))) { $errors.Add("[Read First] Missing role skill: $rel"); continue }
+    $text = Get-Content -Path (Join-Path $repoRoot $rel) -Raw -Encoding UTF8
+    $section = [regex]::Match($text, '(?ms)^## Read First\s*$(.*?)(?=^## |\z)').Groups[1].Value
+    foreach ($file in $sharedReading) {
+        if (-not $section.Contains("``$file``")) { $errors.Add("[Read First] '$rel' does not list $file in its Read First section.") }
+    }
+    Test-LinkedFiles $rel $text
+}
+
+$pointers = [ordered]@{
+    '.claude/agents/orchestrator-architect.md' = '01-orchestrator-architect'; '.claude/agents/implementation-agent.md' = '02-implementation-backend'
+    '.claude/agents/data-agent.md' = '03-data-engineer'; '.claude/agents/qa-agent.md' = '04-qa-engineer'
+    '.claude/agents/security-reviewer.md' = '05-security-reviewer'; '.claude/agents/documentation-agent.md' = '06-documentation-engineer'
+    '.claude/agents/frontend-ui-ux-agent.md' = '07-frontend-ui-ux'; '.claude/agents/devops-agent.md' = '08-devops-deployment'
+}
+# Entry files often belong to the project: a warning there. AGENTS.md, which they must name, leads to the same lists.
+$entryFiles = @('CLAUDE.md', 'GEMINI.md', '.windsurfrules', '.github/copilot-instructions.md', '.cursor/rules/00-core-agents.mdc')
+foreach ($rel in $entryFiles) { $pointers[$rel] = '<role>' }
+foreach ($name in @('plan-wave', 'implement-task', 'review-task', 'release-task')) {
+    $pointers[".cursor/commands/$name.md"] = ''
+    $pointers[".github/prompts/$name.prompt.md"] = ''
+}
+foreach ($rel in $pointers.Keys) {
+    if (-not (Test-Path (Join-Path $repoRoot $rel))) { continue } # the project may not use this tool
+    $text = Get-Content -Path (Join-Path $repoRoot $rel) -Raw -Encoding UTF8
+    $skillPath = if ($pointers[$rel]) { ".agent/skills/$($pointers[$rel])/SKILL.md" } else { '.agent/skills/' }
+    $found = @(foreach ($needed in @('AGENTS.md', $skillPath, 'Read First')) {
+        if (-not $text.Contains($needed)) { "[Read First] '$rel' does not point to '$needed'." }
+    })
+    if ($text -match '\.agent/(rules|knowledge)/[\w.-]+') { $found += "[Read First] '$rel' keeps its own reading list ($($Matches[0])). Put it in the Read First section of the role's SKILL.md." }
+    foreach ($message in $found) {
+        if ($entryFiles -contains $rel) { Write-Host "[WARN] $message" -ForegroundColor Yellow } else { $errors.Add($message) }
+    }
+    Test-LinkedFiles $rel $text
+}
+
+# 8. Skill Sync Check (CI checks committed 'github' mirror; local checks all 4 mirrors)
 $syncScript = Join-Path $PSScriptRoot 'sync-adapters.ps1'
 if ($CiOnly) {
     & $syncScript -Check -Targets github

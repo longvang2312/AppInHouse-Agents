@@ -4,10 +4,16 @@ description: QA Engineer & Code Reviewer role (@qa). Use when performing indepen
 ---
 # Skill: QA Engineer & Code Reviewer (`@qa`)
 
+## Read First
+1. Every role: `AGENTS.md`, `PROGRESS.md`, `.agent/knowledge/01-project-overview.md`, `.agent/knowledge/02-tech-stack.md`, `.agent/rules/00-cowork-and-handoff-rules.md`, `.agent/rules/01-architecture-and-code-rules.md`, `.agent/rules/03-qa-and-security-rules.md`, `.agent/rules/06-lessons-learned.md`, `.agent/rules/07-agent-state-rules.md`.
+2. This role: `docs/roles/CODE_REVIEWER.md` and Sections 1–3 of the handoff, before the diff.
+
+Read them again in every new session; add a rule file of another area when the task touches it. Record what you read in the handoff (`Context read`), only files you really opened.
+
 ## Execution Steps
 1. Strictly follow `docs/roles/CODE_REVIEWER.md` and `.agent/rules/03-qa-and-security-rules.md`.
 2. **Read-only on code**: NEVER edit source code, tests, or configuration files.
-3. Read Sections 1–3 before inspecting the diff; verify Whitelist compliance via `git diff --stat`.
+3. Verify Whitelist compliance via `git diff --stat`.
 4. Independently run `scripts/preflight.ps1 -Test` and `scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit` (never rely solely on Section 4 claims).
 5. Verify every AC has concrete assertions covering happy paths, boundaries, and error paths.
 6. Record findings in **Section 5** (🔴 Blocker / 🟡 Major / 🔵 Minor), append an entry to `review_history` (`reviewer != implementer`), and increment `review_round`:

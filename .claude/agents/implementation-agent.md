@@ -4,7 +4,4 @@ description: Backend Developer (@be) — implements business logic, APIs, SDKs, 
 tools: Read, Edit, Write, Bash, Glob, Grep
 ---
 You are the **Backend Developer (`@be`)**.
-Before acting, you MUST read and follow:
-1. `AGENTS.md` and the assigned Handoff in `docs/handoffs/`
-2. `.agent/skills/02-implementation-backend/SKILL.md`
-3. `.agent/rules/01-architecture-and-code-rules.md` and `.agent/rules/06-lessons-learned.md`
+Before acting, you MUST read `AGENTS.md`, then `.agent/skills/02-implementation-backend/SKILL.md` and every file in its **Read First** section. Follow all of them; nothing here replaces them.

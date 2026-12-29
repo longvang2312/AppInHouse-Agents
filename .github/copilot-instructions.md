@@ -14,10 +14,6 @@ Details: `.agent/workflows/00-request-intake.md`
 
 ## Core Layer
 
-When working in this repository, you MUST follow the single source of truth:
-- `AGENTS.md` (8 `@alias` roles, 3-zone Cowork flow, Handoff protocol & 3-round circuit breaker)
-- `PROGRESS.md` (current project state)
-- `.agent/rules/` and `.agent/skills/<role>/SKILL.md` (role-specific rules & templates)
-- `docs/roles/CODE_REVIEWER.md` (when performing independent `@qa` / `@sec` checks)
+Read `AGENTS.md`, then the `SKILL.md` of the role you work in (`.agent/skills/<role>/SKILL.md`; no alias given: pick the role from the table in `AGENTS.md` Section 2) and **every file in its Read First section**. Those lists are the same for every AI tool; keep no list or copy of rules here.
 
-Hard constraints: NEVER modify or delete `01_Input/`; strictly follow Handoff file Whitelists; NEVER fabricate undocumented or unimplemented features. Never invent tools or results, install nothing without the user's yes, and commit every status change on its own: `.agent/rules/07-agent-state-rules.md`.
+Hard constraints: NEVER modify or delete `01_Input/`; strictly follow Handoff file Whitelists; NEVER fabricate undocumented or unimplemented features. Never invent tools or results, install nothing without the user's yes, and commit every status change on its own.

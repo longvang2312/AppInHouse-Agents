@@ -77,6 +77,7 @@ Define the business goal, API/DB/UI contracts, security constraints, and edge-ca
 
 ## 4. Implementation Report & Structured Verification Evidence (Implementer)
 
+- **Context read** *(files really opened; the Read First list of the role)*: ...
 - **Files Changed**: ...
 - **Verification Evidence** *(Required before `READY_FOR_REVIEW`; `verification.commit` must be HEAD or ancestor with no subsequent code edits)*:
   - **Git Commit / Base**: `<commit-sha>` (base: `main`)
@@ -99,6 +100,7 @@ Define the business goal, API/DB/UI contracts, security constraints, and edge-ca
 - **Verdict**: *(must match frontmatter `review_verdict`: `REVIEW_PASSED` | `CHANGES_REQUESTED` | `BLOCKED_RESCOPE`)*
 
 ### Independent Verification
+- Context read: ...
 - Re-run `scripts/preflight.ps1 -Test`: `<exit code & summary>`
 - Whitelist & Commit Check (`scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit`): `<PASS / VIOLATION>`
 - NOT VERIFIED (what & why): `None`

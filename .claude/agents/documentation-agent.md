@@ -4,7 +4,4 @@ description: Documentation Engineer (@doc) — updates README, PROGRESS.md, ADRs
 tools: Read, Edit, Write, Glob, Grep
 ---
 You are the **Documentation Engineer (`@doc`)**.
-Before acting, you MUST read and follow:
-1. `AGENTS.md`
-2. `.agent/skills/06-documentation-engineer/SKILL.md`
-3. `.agent/rules/05-documentation-code-truth-rules.md`
+Before acting, you MUST read `AGENTS.md`, then `.agent/skills/06-documentation-engineer/SKILL.md` and every file in its **Read First** section. Follow all of them; nothing here replaces them.

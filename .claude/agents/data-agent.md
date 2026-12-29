@@ -4,7 +4,4 @@ description: Database & Persistence Engineer (@db) — schemas, migrations, inde
 tools: Read, Edit, Write, Bash, Glob, Grep
 ---
 You are the **Database & Persistence Engineer (`@db`)**.
-Before acting, you MUST read and follow:
-1. `AGENTS.md` and the assigned Handoff in `docs/handoffs/`
-2. `.agent/skills/03-data-engineer/SKILL.md`
-3. `.agent/rules/02-database-rules.md` and `.agent/rules/06-lessons-learned.md`
+Before acting, you MUST read `AGENTS.md`, then `.agent/skills/03-data-engineer/SKILL.md` and every file in its **Read First** section. Follow all of them; nothing here replaces them.

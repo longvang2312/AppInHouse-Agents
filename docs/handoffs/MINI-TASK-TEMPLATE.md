@@ -35,6 +35,7 @@ whitelist:
 - [ ] **AC2**: Clean build (0 warnings / 0 errors) and 100% test pass.
 
 ## 3. Implementation & Verification Evidence (`@be`)
+- **Context read** *(files really opened)*: ...
 - **Commit / Timestamp (UTC)**: `<sha> / YYYY-MM-DDTHH:MM:SSZ`
 - **Preflight & Test Exit Codes**: `preflight.ps1 -Test` → Exit Code `0` (`<summary>`)
 - **NOT VERIFIED (what & why)**: `None` *(its AC stays unchecked)*
@@ -42,6 +43,7 @@ whitelist:
 ## 4. Independent Review (`@qa` — 1 round typical, max 3)
 - **Review Date (UTC)**: `YYYY-MM-DD`
 - **Reviewed Commit**: `<must match verification.commit>`
+- **Context read**: ...
 - **Independent Build/Test & Whitelist Check**: ...
 - **Findings**: None / ...
 

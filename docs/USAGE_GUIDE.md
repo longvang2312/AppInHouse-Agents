@@ -90,14 +90,14 @@ After a full Wave is `APPROVED`, ask `@doc` to publish human-facing guides or su
 
 ## 4. Using Multiple AI Tools / IDEs Together
 
-Every tool reads the **same Core** (`AGENTS.md` + `.agent/` + `docs/`):
+Every tool reads the **same Core** (`AGENTS.md` + `.agent/` + `docs/`). What a role must read is listed once, in the **Read First** section of its `.agent/skills/<role>/SKILL.md`; the files of each tool only point there, and `scripts/verify-adapters.ps1` (also in CI) fails when one keeps its own list, misses the pointer, or names a missing file (a warning for entry files such as `CLAUDE.md`, which a project may own). No script can make a model read a file: agents record what they read under `Context read` in the handoff, and the validator checks the result.
 
 | Tool / IDE | Auto-Discovered Adapter | How to Use |
 | :--- | :--- | :--- |
 | **Antigravity / Gemini** | `GEMINI.md`, `AGENTS.md`, `.agents/skills/` | Use `@arch`, `@qa`, `@doc`, etc. directly in chat. |
 | **Claude Code** | `CLAUDE.md`, `.claude/agents/`, `.claude/skills/`, `.claude/settings.json` | Invoke subagents or `@alias`; `UserPromptSubmit`, `PreToolUse` & `Stop` hooks run locally as an assistant guardrail (**CI `ci-pr.yml` is the authoritative gate**). |
 | **Cursor IDE** | `.cursor/rules/*.mdc`, `.cursor/commands/`, `.cursor/skills/` | Use `/plan-wave`, `/implement-task`, `/review-task`, `/release-task` in chat. |
-| **GitHub Copilot** | `.github/copilot-instructions.md`, `.github/instructions/`, `.github/prompts/`, `.github/skills/` | Trigger prompt files in Copilot Chat; PRs use `.github/PULL_REQUEST_TEMPLATE.md` & `ci-pr.yml`. |
+| **GitHub Copilot** | `.github/copilot-instructions.md`, `.github/prompts/`, `.github/skills/` | Trigger prompt files in Copilot Chat; PRs use `.github/PULL_REQUEST_TEMPLATE.md` & `ci-pr.yml`. |
 | **Windsurf / Codex CLI** | `.windsurfrules`, `AGENTS.md` | Prompt directly with `@alias`. |
 
 ### Adding a New IDE in the Future

@@ -4,6 +4,12 @@ description: PM & Solution Architect role (@arch). Use when analyzing 01_Input/,
 ---
 # Skill: Orchestrator & Solution Architect (`@arch`)
 
+## Read First
+1. Every role: `AGENTS.md`, `PROGRESS.md`, `.agent/knowledge/01-project-overview.md`, `.agent/knowledge/02-tech-stack.md`, `.agent/rules/00-cowork-and-handoff-rules.md`, `.agent/rules/01-architecture-and-code-rules.md`, `.agent/rules/03-qa-and-security-rules.md`, `.agent/rules/06-lessons-learned.md`, `.agent/rules/07-agent-state-rules.md`.
+2. This role: `.agent/rules/05-documentation-code-truth-rules.md`, `.agent/workflows/00-request-intake.md`, `.agent/workflows/01-end-to-end-workflow.md`, and the requirements in `01_Input/`.
+
+Read them again in every new session; add a rule file of another area when the task touches it. Record what you read in the handoff (`Context read`), only files you really opened.
+
 ## Core Responsibilities
 1. **Requirement Intake**: Follow `.agent/workflows/00-request-intake.md`: clarify with the user, summarize, and wait for a clear yes before writing any plan or handoff. Record it as `requirements_confirmed` and in Section 1.
 2. **Requirement Analysis**: Read `01_Input/` (read-only) and verify assumptions directly against the live codebase.

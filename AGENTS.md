@@ -14,7 +14,7 @@ This document governs **all AI agents and IDEs** (Antigravity/Gemini, Claude Cod
 
 ## 2. The 8 Agent Roles & Alias Governance (`@alias`)
 
-When invoked with any alias below, adopt that role and read its `SKILL.md` under `.agent/skills/`:
+When invoked with any alias below, adopt that role, read its `SKILL.md` under `.agent/skills/`, and read every file in its **Read First** section before acting. That section is the only reading list of the role; adapters of the AI tools only point to it:
 
 | # | Primary Role | Alias | Core Skill (`.agent/skills/`) | Primary Responsibilities |
 | :-: | :--- | :--- | :--- | :--- |
@@ -41,8 +41,8 @@ To prevent context bloat as projects grow, `.agent/rules/` are split into 3 tier
 
 | Tier | Rules | When to Load |
 | :--- | :--- | :--- |
-| **Always-On** | `00-cowork-and-handoff-rules.md`, `01-architecture-and-code-rules.md`, security baselines in `03-qa-and-security-rules.md`, `07-agent-state-rules.md` | Every coding/review session. |
-| **Contextual** | `02-database-rules.md`, `04-frontend-ui-ux-rules.md`, `05-documentation-code-truth-rules.md`, relevant entries of `06-lessons-learned.md` | Load only when the task touches DB, UI, Docs, or matching module lessons. |
+| **Always-On** | `00-cowork-and-handoff-rules.md`, `01-architecture-and-code-rules.md`, `03-qa-and-security-rules.md`, `06-lessons-learned.md`, `07-agent-state-rules.md`, and `.agent/knowledge/` | Every session, every role. |
+| **Contextual** | `02-database-rules.md`, `04-frontend-ui-ux-rules.md`, `05-documentation-code-truth-rules.md` | The role's Read First section names it, or the task touches DB, UI, or Docs. |
 | **Enforced** | `01_Input/` agent write guard (Claude Code hook), YAML schema, State Machine, Whitelist Diff Gate, Adapter Sync | Always enforced automatically by `scripts/`, hooks, and CI. |
 
 ---

@@ -507,6 +507,27 @@ try {
     Assert-Run 'sync removes a generated skill that left the source' 0 "\[REMOVE\] 'shared'" $sync @('-Sync')
     Assert-That 'only the generated skill is removed' (-not (Test-Path "$claude/shared") -and (Test-Path "$claude/later/SKILL.md") -and (Test-Path "$claude/brand/SKILL.md"))
 
+    # --- One reading list per role: adapters only point to the skill ---
+    Start-Case
+    $verify = 'verify-adapters.ps1'
+    Assert-Run 'the shipped adapters point to the shared reading lists, without a warning' 0 '\A(?![\s\S]*\[WARN\])' $verify @('-CiOnly')
+    Write-RepoFile '.claude/agents/my-agent.md' 'my own agent, reads .agent/rules/00-cowork-and-handoff-rules.md'
+    Assert-Run 'an agent the project added is its own business' 0 '' $verify @('-CiOnly')
+    Edit-RepoFile '.claude/agents/data-agent.md' '03-data-engineer' '02-implementation-backend'
+    Assert-Run 'an agent that points to the wrong skill fails' 1 "data-agent\.md' does not point to '\.agent/skills/03-data-engineer" $verify @('-CiOnly')
+    foreach ($rel in @('CLAUDE.md', 'GEMINI.md', '.windsurfrules', '.cursor/rules/00-core-agents.mdc', '.github/copilot-instructions.md', '.cursor/commands/review-task.md', '.github/prompts/plan-wave.prompt.md', '.claude/agents/qa-agent.md')) {
+        Start-Case
+        Edit-RepoFile $rel '\z' "`nAlso read .agent/rules/02-database-rules.md`n"
+        $own = $rel -match 'commands|prompts|agents/'
+        Assert-Run "$rel with its own reading list: $(if ($own) { 'fails' } else { 'warns' })" $(if ($own) { 1 } else { 0 }) 'keeps its own reading list' $verify @('-CiOnly')
+    }
+    Start-Case
+    Edit-RepoFile '.claude/agents/documentation-agent.md' 'Read First' 'Read'
+    Edit-RepoFile '.cursor/commands/plan-wave.md' '01-orchestrator-architect' '01-gone'
+    Edit-RepoFile '.agent/skills/08-devops-deployment/SKILL.md' ', `\.agent/rules/07-agent-state-rules\.md`' ''
+    $null = Invoke-GitQuiet rm -q .agent/rules/02-database-rules.md
+    Assert-Run 'missing pointers, shared rules and files are reported' 1 "03-data-engineer/SKILL\.md' names a file that does not exist[\s\S]*08-devops-deployment/SKILL\.md' does not list \.agent/rules/07[\s\S]*documentation-agent\.md' does not point to 'Read First'[\s\S]*01-gone" $verify @('-CiOnly')
+
     # --- Stop hook: a turn that changed code cannot end without the task flow ---
     $sid = 'test-session'
     $transcript = Join-Path $work '.git/transcript.jsonl'

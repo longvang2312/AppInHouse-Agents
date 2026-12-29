@@ -53,7 +53,7 @@ AppInHouse-Agents/
 └── [MULTI-IDE ADAPTERS — POINTERS TO CORE]
     ├── GEMINI.md               # Antigravity / Gemini
     ├── CLAUDE.md + .claude/    # Claude Code (subagent pointers + PowerShell hooks)
-    ├── .cursor/                # Cursor IDE (scoped .mdc rules + slash commands + local-synced skills)
+    ├── .cursor/                # Cursor IDE (core .mdc rule + slash commands + local-synced skills)
     ├── .github/                # GitHub Copilot (instructions + prompts + committed skills + PR CI gate)
     └── .windsurfrules          # Windsurf IDE
 ```

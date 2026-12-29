@@ -137,6 +137,11 @@ File bạn đã sửa vẫn được giữ. Sau đó làm lại Bước 4 và B�
 
 Cập nhật không đổi chế độ `ask`/`auto` đang dùng. Muốn đổi, sửa dòng `releaseMode` trong `harness.config.json`, hoặc thêm `-Mode` vào lệnh trên.
 
+**Cập nhật từ bản 2.11.0 trở về trước:** danh sách file mỗi vai trò phải đọc nay nằm ở một chỗ, mục **Read First** trong `.agent/skills/<vai-trò>/SKILL.md`.
+
+- 6 file quy tắc trùng lặp trong `.cursor/rules/` (01 đến 03) và `.github/instructions/` sẽ bị xóa, trừ file bạn đã sửa.
+- Nếu bạn đã sửa 8 file `.claude/agents/`, lệnh của Cursor hoặc prompt của Copilot, `verify-adapters.ps1` sẽ báo lỗi cho tới khi bạn gộp bản mới: các file này chỉ trỏ tới `SKILL.md`, không ghi danh sách đọc riêng. Với file chính như `CLAUDE.md`, `GEMINI.md` thì chỉ cảnh báo. Quy tắc riêng của dự án nên để trong `.agent/rules/`.
+
 **Cập nhật từ bản 2.10.0 trở về trước:** có thêm hai kiểm tra với handoff đang làm dở:
 
 - **Không nhảy cóc trạng thái:** mỗi lần đổi trạng thái là một commit. Nếu bị báo `Status jump`, đặt lại trạng thái được nêu trong thông báo, commit, rồi đi tiếp từng bước.

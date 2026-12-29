@@ -4,6 +4,12 @@ description: DevOps & Release Engineer role (@ops). Use when verifying CleanExit
 ---
 # Skill: DevOps & Release Engineer (`@ops`)
 
+## Read First
+1. Every role: `AGENTS.md`, `PROGRESS.md`, `.agent/knowledge/01-project-overview.md`, `.agent/knowledge/02-tech-stack.md`, `.agent/rules/00-cowork-and-handoff-rules.md`, `.agent/rules/01-architecture-and-code-rules.md`, `.agent/rules/03-qa-and-security-rules.md`, `.agent/rules/06-lessons-learned.md`, `.agent/rules/07-agent-state-rules.md`.
+2. This role: the handoff of the task, the "Release Mode" section of `.agent/workflows/00-request-intake.md`, and `docs/runbooks/README.md`.
+
+Read them again in every new session; add a rule file of another area when the task touches it. Record what you read in the handoff (`Context read`), only files you really opened.
+
 ## Execution Steps
 1. Verify the Task Handoff is `APPROVED` (Section 6) before release actions.
 2. Run `scripts/preflight.ps1 -Test -RequireCleanWorkingTree` and `scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit` to confirm a spotless working tree, clean build, and zero leftover test artifacts.

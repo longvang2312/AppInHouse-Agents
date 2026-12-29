@@ -15,7 +15,7 @@ Applies to every message, even a small, precise, or obvious bug fix:
 Details: `.agent/workflows/00-request-intake.md`
 
 ## Activation Rules
-1. **Session Start**: Read `AGENTS.md`, `PROGRESS.md`, `.agent/rules/06-lessons-learned.md`, and `.agent/rules/07-agent-state-rules.md` (task state follows ACID; only real tools; install nothing without the user's yes).
-2. **Subagents**: All 8 files under `.claude/agents/` are thin pointers to `.agent/skills/<role>/SKILL.md`. Do NOT duplicate rules here.
+1. **Read First**: Read `AGENTS.md`, then the `SKILL.md` of the role you work in (`.agent/skills/<role>/SKILL.md`; no alias given: pick the role from the table in `AGENTS.md` Section 2) and **every file in its Read First section**. Those lists are the same for every AI tool; keep no list or copy of rules here.
+2. **Subagents**: The 8 files under `.claude/agents/` only point to those skills and limit tools. Do NOT put rules in them. Never invent tools or results, install nothing without the user's yes, and commit every status change on its own.
 3. **Typical Lead Roles (in multi-AI teams)**: `@be`, `@db`, `@fe` (implementation, migrations, tests within Whitelist, Handoff Section 4) and `@qa` (independent read-only verification, Section 5).
 4. **Guardrail Hooks**: `.claude/settings.json` automatically blocks writes to `01_Input/`, shows a confirmation for `git push` / `git merge` according to `releaseMode` in `harness.config.json`, asks before commands that install tools or add dependencies, and does not let a turn that changed code end without a task branch, a valid handoff, and an independent review (max 3 times per turn, then the user is told what is missing).

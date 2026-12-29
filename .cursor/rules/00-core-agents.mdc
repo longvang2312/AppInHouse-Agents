@@ -18,14 +18,10 @@ Details: `.agent/workflows/00-request-intake.md`
 
 ## Core Layer
 
-Before executing any request, you MUST read and follow:
-1. Core rules & 8 `@alias` roles: `AGENTS.md`
-2. Current project progress: `PROGRESS.md`
-3. Shared KWSR brain: `.agent/knowledge/`, `.agent/rules/`, `.agent/skills/`
-4. Independent review standard (when invoked as `@qa`, `@sec`): `docs/roles/CODE_REVIEWER.md`
+Read `AGENTS.md`, then the `SKILL.md` of the role you work in (`.agent/skills/<role>/SKILL.md`; no alias given: pick the role from the table in `AGENTS.md` Section 2) and **every file in its Read First section**. Those lists are the same for every AI tool; keep no list or copy of rules here.
 
 Hard constraints:
 - NEVER modify or delete files in `01_Input/`.
 - Restrict all code changes strictly to the Whitelist in `docs/handoffs/`.
 - Enforce the 3-round review circuit breaker (`BLOCKED_RESCOPE` if Round 3 still fails).
-- Never invent tools or results, install nothing without the user's yes, and commit every status change on its own: `.agent/rules/07-agent-state-rules.md`.
+- Never invent tools or results, install nothing without the user's yes, and commit every status change on its own.

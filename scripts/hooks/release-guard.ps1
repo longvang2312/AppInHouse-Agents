@@ -69,9 +69,23 @@ try {
     $apiPullMerge = $command -match '/pulls/[^/\s"'']+/merge\b|\bmergePullRequest\b|\benablePullRequestAutoMerge\b'
     $apiRefWrite = $command -match '/merges\b|\bmergeBranch\b|\bcreateCommitOnBranch\b|\b(create|update|delete)Refs?\b' -or
         ($command -match '/git/refs\b' -and $command -match '\s(-X|--method|--request|-[fFd]|--field|--raw-field|--data\S*|--input|-Method|-Body)\b')
-    $apiFileWrite = $command -match '/contents/|/dispatches\b' -and $command -notmatch '\s(-X|--method|--request|-Method)[\s=]*["'']?GET\b' -and
-        $command -match '\s(-X|--method|--request|-[fFd]|--field|--raw-field|--data\S*|--input|-Method|-Body)\b'
-    $startsRun = $command -match '\bgh(\.exe)?\s[^;&|\r\n]*\b(workflow\s+run|release\s+(create|delete|edit|upload))\b'
+    # Direct calls to the GitHub API and gh, one command at a time
+    $apiFileWrite = $false
+    $startsRun = $false
+    foreach ($segment in ($command -replace '\s-(?:c|Command)\s+["'']', ' ; ' -split '\r?\n|;|&&|\|\||\||(?<![\w=?])&|[(){}]')) {
+        if ($segment -notmatch '^\s*(?:(?:sudo|command|env|exec|time|then|do|else|if|!)\s+|\$?\w+\s*=\s*["'']?\s*|[&"'']\s*)*(?<tool>gh|curl|wget|irm|iwr|Invoke-RestMethod|Invoke-WebRequest)(?:\.exe)?["'']?\s(?<rest>.*)$') { continue }
+        $tool = $Matches['tool']
+        $rest = ' ' + $Matches['rest']
+        $sends = if ($tool -eq 'gh') { '\s(-X|--method\b|-[fF]|--field\b|--raw-field\b|--input\b)' }
+            elseif ($tool -in @('curl', 'wget')) { '\s(-\w*X|-[dFT]|--(request|data|json|form|upload-file|method|post|body)[\w-]*)' }
+            else { '\s-([Mm]ethod|[Bb]ody|[Ii]n[Ff]ile)\b' }
+        $reads = $rest -match '\s(-\w*X|--method|--request|-Method)[\s=]*["'']?GET\b'
+        if ($rest -match '/contents/|/dispatches\b|/git/refs\b|/releases\b|/rerun' -and $rest -cmatch $sends -and -not $reads) { $apiFileWrite = $true }
+        if ($tool -eq 'gh') {
+            $words = @(($rest -replace '\s(-R|--repo|--hostname)[\s=]+\S+', ' ') -split '\s+' | ForEach-Object { $_.Trim('"', "'") } | Where-Object { $_ -and $_ -notmatch '^-' })
+            if ($words.Count -gt 1 -and "$($words[0]) $($words[1])" -match '^(workflow run|run rerun|release (create|new|delete|delete-asset|edit|upload))$') { $startsRun = $true }
+        }
+    }
     $gitEvents = [regex]::Matches($command, @"
 (?x) (?<paren>\(\s*)? (?<![\w./-]) (?:cd|pushd|Set-Location|sl)\s+(?:(?:-Path|-LiteralPath|/d|--)\s+)? (?<cd>$word)
 | (?<popd>\b(?:popd|Pop-Location)\b)

@@ -67,8 +67,10 @@ try {
     }
 
     $unfinished = @($statuses.GetEnumerator() | Where-Object { $_.Value -in @('PENDING', 'IN_PROGRESS', 'READY_FOR_REVIEW', 'CHANGES_REQUESTED') } | ForEach-Object { "$($_.Key) is still $($_.Value)" })
-    # After 3 failed rounds the agent must stop and talk to the user, not continue
-    if (@($statuses.Values | Where-Object { $_ -eq 'BLOCKED_RESCOPE' -or $_ -in $HarnessClosedStatuses }).Count -gt 0) { $unfinished = @() }
+    # After 3 failed rounds the agent must stop and talk to the user, not continue. A new task that has only been
+    # prepared next to the closed one waits for the user as well.
+    if ($statuses.Values -contains 'BLOCKED_RESCOPE') { $unfinished = @() }
+    elseif (@($statuses.Values | Where-Object { $_ -in $HarnessClosedStatuses }).Count -gt 0) { $unfinished = @($unfinished | Where-Object { $_ -notmatch ' is still PENDING$' }) }
     $nudge = ($problems.Count -eq 0 -and $unfinished.Count -gt 0 -and -not $state.nudged)
     if ($problems.Count -eq 0 -and -not $nudge) { exit 0 }
 

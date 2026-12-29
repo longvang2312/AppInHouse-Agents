@@ -27,15 +27,22 @@ function Test-CommandWritesInput {
     $fetch = 'curl|wget|unzip|tar|7z|iwr|irm|Invoke-WebRequest|Invoke-RestMethod|Expand-Archive|sort'
     $prefix = '^\s*(?:(?:sudo|command|env|exec|time|then|do|else|&)\s+|\w+=\S*\s+)*'
 
+    $Command = $Command.Replace('{}', '_') # placeholder of find -exec and xargs
+    $item = '(?:-\w+\s+)*["''(\$]*\$(?:_|PSItem)(?![\w])' # the current item as the first argument
+    $inBlock = 'Remove-Item|rm|del|ri|erase|Move-Item|mv|Rename-Item|ren|Clear-Content|Set-Content|Add-Content|Out-File'
+
     # Inline code (python -c, node -e, .NET calls): look for a write call together with the path
     if ($Command -imatch 'open\([^)]*01_Input[^)]*,\s*(mode\s*=\s*)?["''][rbt]*[wax+]' -or
         $Command -imatch '01_Input[^;\r\n]*\.(write_text|write_bytes|unlink|touch|mkdir|rename|replace)\(' -or
-        $Command -imatch '\b(writeFile|appendFile|unlink|rmSync|rmtree|makedirs|WriteAll\w+|AppendAll\w+|os\.remove|os\.rename|File\]::(Delete|Create|Move))\w*\([^)]*01_Input' -or
+        $Command -imatch '\b(writeFile|appendFile|unlink|rmSync|rmtree|makedirs|WriteAll\w+|AppendAll\w+|os\.remove|os\.rename|File\]::(Delete|Create|Move|Replace)|Directory\]::(Delete|Move|CreateDirectory))\w*\([^)]*01_Input' -or
         $Command -imatch '(copy\w*|copyFile\w*|move|File\]::Copy)\([^)]*,[^)]*01_Input' -or
         $Command -imatch '01_Input[^;\r\n]*\.(Delete|MoveTo)\(' -or
-        $Command -imatch '01_Input[^;\r\n]*\|\s*(ForEach-Object|foreach|%)\s*\{[^}]*\b(Remove-Item|rm|del|ri|erase|Move-Item|mv|Rename-Item|ren|Clear-Content)\s') { return $true }
+        $Command -imatch '01_Input[^;\r\n]*\|\s*(ForEach-Object|foreach|%)\s+(-MemberName\s+)?(Delete|MoveTo)\b' -or
+        $Command -imatch "01_Input[^;\r\n]*\|\s*(ForEach-Object|foreach|%)\s*\{(?:[^}]*;)?\s*(?:$inBlock)\s+$item" -or
+        $Command -imatch "\bfind\s[^;|\r\n]*01_Input[^;|\r\n]*\s-(?:exec|execdir)\s+(?:\S*/)?(?:ba)?sh\s+-c\s+[`"'][^`"']*\b(?:$mutate)\s") { return $true }
 
-    # 'git clean -e 01_Input' leaves the folder alone
+    # 'git clean -e 01_Input' and 'find -not -path 01_Input' leave the folder alone
+    $Command = $Command -replace '(?:-not|!)\s+-i?(?:path|wholename)\s+\S*01_Input\S*|-i?(?:path|wholename|name)\s+\S*01_Input\S*\s+-prune\b', ''
     $Command = $Command -replace '(\bgit(?:\.exe)?\s[^;&|\r\n]*\bclean\b[^;&|\r\n]*?)\s(?:-e|--exclude)[\s=]+["'']?/?01_Input/?["'']?(?=\s|$)', '$1'
 
     $insideInput = $false
@@ -50,10 +57,11 @@ function Test-CommandWritesInput {
         foreach ($stage in ($pipeline -split '\|')) {
             $hit = $insideInput -or $stage -imatch '01_Input'
             # Deleting or moving what an earlier stage listed: 'ls 01_Input | xargs rm'
-            if ($stage -imatch "$prefix(?:xargs\s+(?:-\S+\s+)*)?(?:$mutate)(?:\s|$)" -and ($hit -or $mentions)) { return $true }
+            if ($stage -imatch "$prefix(?:xargs\s+(?:-\S+\s+(?:_\s+)?)*(?:\S*/)?)?(?:$mutate)(?:\s|$)" -and ($hit -or $mentions)) { return $true }
+            if ($mentions -and $stage -imatch "${prefix}xargs\s.*\b(?:sed|perl)\s(?:.*\s)?-\w*i") { return $true }
             if (-not $hit) { continue }
             if ($stage -imatch "$prefix(?:$write)\s") { return $true }
-            if ($stage -imatch "${prefix}find\s.*\s-(?:delete\b|(?:exec|execdir|ok|okdir)\s+(?:$mutate)\s)") { return $true }
+            if ($stage -imatch "${prefix}find\s.*\s-(?:delete\b|(?:exec|execdir|ok|okdir)\s+(?:\S*/)?(?:(?:$mutate)\s|(?:sed|perl)\s(?:.*\s)?-\w*i))") { return $true }
             if ($stage -imatch "$prefix(?:sed|perl)\s(?:.*\s)?-\w*i") { return $true }
             if ($stage -imatch "$prefix(?:dd)\s.*\bof=$path") { return $true }
             if ($stage -imatch "${prefix}git\s+(?:-C\s+\S+\s+)?(?:checkout|restore|rm|mv|clean|apply)\s") { return $true }
@@ -73,23 +81,36 @@ function Test-CommandWritesInput {
 }
 
 # Git commands that throw away uncommitted work in the whole repository, so also documents the user has just added.
-# The caller checks whether 01_Input/ has any.
-function Test-CommandDiscardsChanges {
+# Returns '' or what is lost: 'tracked' (changes to tracked files), 'untracked' (new files as well),
+# or 'ignored' (files in .gitignore as well). The caller checks whether 01_Input/ has any of these.
+function Get-CommandDiscards {
     param([string]$Command)
-    foreach ($part in ($Command -split '\r?\n|;|&&|\|\||\||[()]')) {
-        if ($part -cnotmatch '^\s*(?:(?:sudo|command|&)\s+)*git(?:\.exe)?(?:\s+-[Cc]\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+(?<verb>clean|stash|reset|checkout|restore)\b(?<rest>.*)$') { continue }
+    # Look inside bash -c "...", then keep other quoted texts such as commit messages out of the way
+    $Command = $Command -creplace '\s-(?:c|[Cc]ommand)\s+(["''])(.*?)\1', ' ; $2 ; '
+    $Command = $Command -replace '(["''])([^\s"'']*)\1', '$2' -replace '"[^"]*"|''[^'']*''', 'QUOTED'
+    $lost = ''
+    foreach ($part in ($Command -split '\r?\n|;|&&|\|\||\||(?<![>&\d])&(?![>&\d])|[(){}]')) {
+        if ($part -cnotmatch '^\s*(?:(?:sudo|command|env|exec|time|then|do|else|if|!)\s+|\w+=\S*\s+)*git(?:\.exe)?(?:\s+-[Cc]\s+\S+|\s+--[\w-]+(?:=\S+)?)*\s+(?<verb>clean|stash|reset|checkout|switch|restore)(?<rest>\s.*)?$') { continue }
         $verb = $Matches['verb']
-        $rest = $Matches['rest']
-        $wholeTree = $rest -match '\s\./?(\s|$)'
+        $rest = "$($Matches['rest'])" -replace '\d?>.*$', ''
+        $paths = @(($rest -creplace '\s(-e|--exclude|-m|--message)[\s=]+\S+', ' ') -split '\s+' | Where-Object { $_ -and $_ -notmatch '^-' })
+        $wholeTree = @($paths | Where-Object { $_ -match '^(\.|\./|:/|(\./|:/)?\*)$' }).Count -gt 0
+        $kind = ''
         if ($verb -eq 'clean') {
-            if ($rest -cnotmatch '\s(-\w*f\w*|--force)\b' -or $rest -cmatch '\s(-\w*n\w*|--dry-run)\b' -or $rest -match '(-e|--exclude)[\s=]*["'']?/?01_Input') { continue }
-            $paths = @(($rest -replace '\s(-e|--exclude)[\s=]+\S+', ' ') -split '\s+' | Where-Object { $_ -and $_ -notmatch '^-|^\d?>' })
-            if ($paths.Count -eq 0 -or $wholeTree) { return $true }
+            if ($rest -cnotmatch '\s(-\w*f\w*|--force)\b' -or $rest -cmatch '\s(-\w*n\w*|--dry-run)\b' -or $rest -match '\s(-e|--exclude)[\s=]*/?01_Input') { continue }
+            if ($paths.Count -eq 0 -or $wholeTree) { $kind = if ($rest -cmatch '\s-\w*[xX]') { 'ignored' } else { 'untracked' } }
         }
-        elseif ($verb -eq 'stash') { if ($rest -notmatch '^\s+(list|show|pop|apply|drop|clear|branch|create|store)\b|\s--\s+\S') { return $true } }
-        elseif ($verb -eq 'reset') { if ($rest -match '\s--hard\b') { return $true } }
-        elseif ($verb -eq 'checkout') { if ($wholeTree -or $rest -cmatch '\s(-f|--force)\b') { return $true } }
-        elseif ($wholeTree -and ($rest -cnotmatch '\s(--staged|-S)\b' -or $rest -cmatch '\s(--worktree|-W)\b')) { return $true }
+        elseif ($verb -eq 'stash') {
+            if ($paths.Count -gt 0 -and $paths[0] -notin @('push', 'save')) { continue }
+            if ($paths.Count -gt 1 -and $paths[0] -eq 'push' -and -not $wholeTree) { continue }
+            $kind = if ($rest -cmatch '\s(-\w*a\w*|--all)\b') { 'ignored' } elseif ($rest -cmatch '\s(-\w*u\w*|--include-untracked)\b') { 'untracked' } else { 'tracked' }
+        }
+        elseif ($verb -eq 'reset') { if ($rest -match '\s--hard\b') { $kind = 'tracked' } }
+        elseif ($verb -eq 'switch') { if ($rest -cmatch '\s(-f|--force|--discard-changes)\b') { $kind = 'tracked' } }
+        elseif ($verb -eq 'checkout') { if ($wholeTree -or $rest -cmatch '\s(-f|--force)\b') { $kind = 'tracked' } }
+        elseif ($wholeTree -and ($rest -cnotmatch '\s(--staged|-S)\b' -or $rest -cmatch '\s(--worktree|-W)\b')) { $kind = 'tracked' }
+        $order = @('', 'tracked', 'untracked', 'ignored')
+        if ($order.IndexOf($kind) -gt $order.IndexOf($lost)) { $lost = $kind }
     }
-    return $false
+    return $lost
 }

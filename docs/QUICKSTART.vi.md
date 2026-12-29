@@ -125,7 +125,7 @@ Sau khi bạn chọn hướng và đồng ý bản tóm tắt mới:
 
 Handoff đã đóng được giữ lại để tra cứu, không dùng để sửa code nữa.
 
-Sau khi review đạt, đừng sửa code hay `README.md` nữa. Nếu sửa thì phải test và review lại. Riêng việc merge nhánh chính vào nhánh task (không dùng rebase) thì không cần review lại, trừ khi phải sửa xung đột trong file của task.
+Sau khi review đạt, đừng sửa code hay `README.md` nữa. Nếu sửa thì phải test và review lại. Riêng việc merge nhánh chính vào nhánh task (không dùng rebase) thì không cần review lại, trừ khi nhánh chính cũng đổi đúng file của task: lúc đó phải test và review lại, kể cả khi Git tự gộp được.
 
 ### Bước 5: Duyệt và merge
 

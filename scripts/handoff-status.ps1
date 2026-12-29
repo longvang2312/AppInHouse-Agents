@@ -97,7 +97,7 @@ foreach ($f in $files) {
     }
     if ($status -in @('READY_FOR_REVIEW', 'REVIEW_PASSED') -and (-not [string]::IsNullOrWhiteSpace($headSha))) {
         $isStale = $false
-        if ([string]::IsNullOrWhiteSpace($verCommit)) {
+        if (-not (Test-CommitId -Root $repoRoot -Sha $verCommit)) {
             $isStale = $true
         } else {
             $null = Invoke-GitQuiet -C $repoRoot merge-base --is-ancestor $verCommit HEAD

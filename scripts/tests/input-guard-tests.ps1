@@ -28,6 +28,8 @@ $blocked = @(
     'Get-ChildItem 01_Input | Remove-Item', "[IO.File]::WriteAllText('01_Input/a.md', 'x')", 'if (1) { Remove-Item 01_Input\a.md }'
     'find 01_Input -name "*.md" -delete', 'find 01_Input -type f -exec rm {} \;', 'find 01_Input -type f -exec rm -f {} +'
     'Get-ChildItem 01_Input | ForEach-Object { $_.Delete() }', '(Get-Item 01_Input\a.md).Delete()', 'Get-ChildItem 01_Input | % { Remove-Item $_.FullName }'
+    "find 01_Input -name '*.md' -exec sed -i 's/a/b/' {} +", 'find 01_Input -type f -exec /bin/rm {} +', "find 01_Input -type f -exec sh -c 'rm `$1' _ {} \;", "grep -rl foo 01_Input | xargs sed -i 's/a/b/'", 'find 01_Input -type f | xargs -I{} rm {}'
+    "[IO.Directory]::Delete('01_Input/x', `$true)", "[IO.File]::Replace('a', '01_Input/x', `$null)", 'Get-ChildItem 01_Input | ForEach-Object { Set-Content $_ x }', 'Get-ChildItem 01_Input | ForEach-Object Delete'
 )
 $allowed = @(
     'cat 01_Input/a.md', 'ls -la 01_Input', 'grep -rn "x" 01_Input/', 'cat x 2>/dev/null; cat 01_Input/a.md', 'cat 01_Input/a.md 2>/dev/null', 'cat 01_Input/a.md 2>&1 | head'
@@ -37,20 +39,23 @@ $allowed = @(
     'Get-Content 01_Input\a.md', 'Copy-Item 01_Input\a.md docs\', 'Copy-Item -Destination docs -Path 01_Input\a.md', 'Get-Content 01_Input\a.md | Set-Content docs\a.md', 'sort 01_Input/a.csv'
     'rm -rf build', 'find 01_Input -name "*.md"', 'find 01_Input -type f -exec cat {} \;', 'find build -delete; ls 01_Input'
     'Get-ChildItem 01_Input | ForEach-Object { $_.Name }', 'git clean -fd -e 01_Input'
+    "find . -path ./01_Input -prune -o -name '*.pyc' -delete", "find . -not -path './01_Input/*' -name '*.tmp' -delete", "find . ! -path './01_Input/*' -type f -exec rm {} +"
+    'Get-ChildItem 01_Input | ForEach-Object { Write-Host "will rm nothing" }', 'Get-ChildItem 01_Input | ForEach-Object { Set-Content "out/$($_.Name)" x }'
 )
 foreach ($c in $blocked) { Assert "should block: $c" (Test-CommandWritesInput $c) }
 foreach ($c in $allowed) { Assert "should allow: $c" (-not (Test-CommandWritesInput $c)) }
 
 $discards = @(
     'git clean -fdx', 'git clean -f', 'git -C app clean -fd', 'cd app && git clean -fd .', 'git clean --force -d', 'git stash', 'git stash -u', 'git stash push -m x', 'git reset --hard', 'git reset --hard HEAD~1'
-    'git checkout .', 'git checkout -- .', 'git checkout -f main', 'git restore .', 'git restore --staged --worktree .'
+    'git switch -f main', 'git switch --discard-changes main', 'git restore :/', 'git restore "."', 'git checkout -- *', 'git clean -fdx :/', 'git clean -fdx *', 'git -C "D:/my repo" reset --hard', 'if true; then git reset --hard; fi', '{ git stash -u; }', 'bash -c "git clean -fdx"'
+    'git status & git reset --hard', 'GIT_PAGER= git stash -u', 'git checkout .', 'git checkout -- .', 'git checkout -f main', 'git restore .', 'git restore --staged --worktree .'
 )
 $keeps = @(
     'git clean -n', 'git clean -fdn', 'git clean -fdx src', 'git clean -fd -e 01_Input', 'git stash list', 'git stash pop', 'git stash push -- src/a.txt', 'git reset HEAD~1', 'git checkout main', 'git checkout -b feat/x', 'git checkout -- src/a.txt'
-    'git restore --staged .', 'git restore src/a.txt', 'git commit -m "git clean -fdx"', 'echo git clean -f'
+    'git restore --staged .', 'git restore src/a.txt', 'git commit -m "git clean -fdx"', 'echo git clean -f', 'git stash push src/a.txt', 'git stash push -m "x" src/a.txt', 'git switch main', 'git switch -c feat/x', 'git commit -m "fix; git reset --hard"'
 )
-foreach ($c in $discards) { Assert "should count as discarding: $c" (Test-CommandDiscardsChanges $c) }
-foreach ($c in $keeps) { Assert "should not count as discarding: $c" (-not (Test-CommandDiscardsChanges $c)) }
+foreach ($c in $discards) { Assert "should count as discarding: $c" ([bool](Get-CommandDiscards $c)) }
+foreach ($c in $keeps) { Assert "should not count as discarding: $c" (-not (Get-CommandDiscards $c)) }
 
 # The hook itself, as Claude Code calls it
 $psExe = (Get-Process -Id $PID).Path
@@ -75,7 +80,15 @@ try {
     Assert 'hook allows git clean while 01_Input/ has nothing new' ((Invoke-Hook 'Bash' @{ command = 'git clean -fdx' } $appHooks) -eq 0)
     [System.IO.File]::WriteAllText((Join-Path $app '01_Input/new.md'), 'x')
     Assert 'hook blocks git clean while 01_Input/ has a new document' ((Invoke-Hook 'Bash' @{ command = 'git clean -fdx' } $appHooks) -eq 2)
+    Assert 'hook allows commands that keep new documents' ((Invoke-Hook 'Bash' @{ command = 'git reset --hard; git stash' } $appHooks) -eq 0)
     Assert 'hook still allows git clean without 01_Input/' ((Invoke-Hook 'Bash' @{ command = 'git clean -fdx -e 01_Input' } $appHooks) -eq 0)
+    $null = & git -C $app add 01_Input/new.md
+    Assert 'hook blocks a hard reset of a staged document' ((Invoke-Hook 'Bash' @{ command = 'git reset --hard' } $appHooks) -eq 2)
+    $null = & git -C $app -c user.name=t -c user.email=t@example.invalid commit -q -m x
+    [System.IO.File]::WriteAllText((Join-Path $app '.gitignore'), '*.log')
+    [System.IO.File]::WriteAllText((Join-Path $app '01_Input/customer.log'), 'x')
+    Assert 'hook blocks git clean -x with an ignored document' ((Invoke-Hook 'Bash' @{ command = 'git clean -fdx' } $appHooks) -eq 2)
+    Assert 'hook allows git clean that keeps the ignored document' ((Invoke-Hook 'Bash' @{ command = 'git clean -fd' } $appHooks) -eq 0)
 } finally {
     if (Test-Path $app) { Remove-Item -Path $app -Recurse -Force }
 }

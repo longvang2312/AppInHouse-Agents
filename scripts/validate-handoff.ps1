@@ -242,13 +242,8 @@ function Test-CommitBinding {
         [string]$CompareRef = '',
         [string[]]$OtherHandoffs = @()
     )
-    if ([string]::IsNullOrWhiteSpace($RecordedSha) -or $RecordedSha.Trim().Length -lt 7) {
-        return "verification.commit ('$RecordedSha') is missing or too short (minimum 7 hex chars)."
-    }
-
-    $null = Invoke-GitQuiet -C $Root rev-parse --verify "$RecordedSha^{commit}"
-    if ($LASTEXITCODE -ne 0) {
-        return "verification.commit '$RecordedSha' does not resolve to a valid Git commit."
+    if (-not (Test-CommitId -Root $Root -Sha $RecordedSha)) {
+        return "verification.commit '$RecordedSha' is not a valid Git commit ID (7 to 40 hex characters; no branch names or expressions such as HEAD~1)."
     }
 
     $null = Invoke-GitQuiet -C $Root merge-base --is-ancestor $RecordedSha HEAD
@@ -397,11 +392,41 @@ foreach ($ah in $activeHandoffs) {
     if ($ah.Legacy) { $globalWarnings.Add("'$($ah.RelPath)' has no YAML frontmatter, so it cannot authorize any change. Add the YAML from docs/handoffs/TASK-TEMPLATE.md if this task is still in progress.") }
 }
 
+# Where this handoff was in the base branch before a possible rename
+function Get-BaseHandoffPath {
+    param([string]$RelPath)
+    $entry = @($changedEntries | Where-Object { $_.Path -eq $RelPath }) | Select-Object -First 1
+    if ($entry -and $entry.OldPath) { return $entry.OldPath }
+    return $RelPath
+}
+
+# Closing a task and using up 3 review rounds are final: looks at the versions of this handoff in the base branch
+# and in the commits of the task branch. Returns 'CLOSED', 'BLOCKED' or ''.
+function Get-EarlierEnd {
+    param([string]$RelPath)
+    if (-not $compareRef) { return '' }
+    $basePath = Get-BaseHandoffPath $RelPath
+    $versions = @("${compareRef}:$basePath")
+    foreach ($p in @(@($RelPath, $basePath) | Select-Object -Unique)) {
+        $versions += @(Invoke-GitQuiet -C $repoRoot log --format=%H "$compareRef..HEAD" '--' $p | Where-Object { $_ } | ForEach-Object { "${_}:$p" })
+    }
+    $result = ''
+    foreach ($version in $versions) {
+        $text = @(Invoke-GitQuiet -C $repoRoot show $version) -join "`n"
+        if ($LASTEXITCODE -ne 0) { continue }
+        $old = Parse-HandoffFrontmatter -Content $text
+        if ($null -eq $old) { continue }
+        if ($old['status'] -in $HarnessClosedStatuses) { return 'CLOSED' }
+        $rounds = $old['review_history']
+        if ($rounds.Count -ge 3 -and $rounds[$rounds.Count - 1]['result'] -ne 'REVIEW_PASSED') { $result = 'BLOCKED' }
+    }
+    return $result
+}
+
 # A handoff may lack 'requirements_confirmed' only if it already did in the base (created by an older version)
 function Test-BaseLacksConfirmation {
     param([string]$RelPath)
-    $entry = @($changedEntries | Where-Object { $_.Path -eq $RelPath }) | Select-Object -First 1
-    $basePath = if ($entry -and $entry.OldPath) { $entry.OldPath } else { $RelPath }
+    $basePath = Get-BaseHandoffPath $RelPath
     $base = if ($compareRef) { $compareRef } else { 'HEAD' }
     $text = @(Invoke-GitQuiet -C $repoRoot show "${base}:$basePath") -join "`n"
     return ($LASTEXITCODE -eq 0 -and $text -notmatch '(?m)^requirements_confirmed\s*:')
@@ -456,10 +481,11 @@ foreach ($ph in $parsedHandoffs) {
     if ($preflight -and ($validPreflight -notcontains $preflight)) { $errors.Add("Invalid verification.preflight '$preflight'.") }
 
     # Handoffs created before this field existed do not have the key and are accepted
-    if ($meta.ContainsKey('requirements_confirmed') -and $status -ne 'PENDING' -and $meta['requirements_confirmed'] -notmatch '^\d{4}-\d{2}-\d{2}$') {
+    # A task may be dropped before the user ever confirmed it
+    if ($meta.ContainsKey('requirements_confirmed') -and $status -notin @('PENDING', 'CANCELLED') -and $meta['requirements_confirmed'] -notmatch '^\d{4}-\d{2}-\d{2}$') {
         $errors.Add("Status '$status' requires 'requirements_confirmed: YYYY-MM-DD' (the date the user confirmed the request summary, see .agent/workflows/00-request-intake.md).")
-    } elseif (-not $meta.ContainsKey('requirements_confirmed') -and $status -ne 'PENDING' -and $isActive -and -not (Test-BaseLacksConfirmation $ph.RelPath)) {
-        $errors.Add("This handoff requires 'requirements_confirmed: YYYY-MM-DD' (the date the user confirmed the request summary).")
+    } elseif (-not $meta.ContainsKey('requirements_confirmed') -and $status -ne 'CANCELLED' -and $isActive -and -not (Test-BaseLacksConfirmation $ph.RelPath)) {
+        $errors.Add("This handoff requires 'requirements_confirmed: YYYY-MM-DD' (the date the user confirmed the request summary; 'null' while PENDING).")
     }
 
     $wl = $meta['whitelist']
@@ -467,7 +493,7 @@ foreach ($ph in $parsedHandoffs) {
         $errors.Add("Whitelist cannot be empty.")
     } elseif ($isActive -and -not $isClosed) {
         foreach ($p in $wl) {
-            if ($p -match '^[./]*([^/]*\*\*|\*(/|$))') { $errors.Add("Whitelist pattern '$p' is too broad: start it with a folder or file name.") }
+            if ($p -match '^[./]*([^/]*\*\*|[^/]*\*[^/]*/|\*$)') { $errors.Add("Whitelist pattern '$p' is too broad: start it with a folder or file name.") }
         }
     }
 
@@ -512,6 +538,8 @@ foreach ($ph in $parsedHandoffs) {
         }
         if (-not $entry.ContainsKey('commit') -or [string]::IsNullOrWhiteSpace($entry['commit'])) {
             $errors.Add("review_history round $expectedRound is missing 'commit'.")
+        } elseif ($isActive -and $entry['commit'] -notmatch '^[0-9a-fA-F]{7,40}$') {
+            $errors.Add("review_history round $expectedRound commit '$($entry['commit'])' is not a commit ID (7 to 40 hex characters).")
         }
         $eRes = if ($entry.ContainsKey('result')) { $entry['result'] } else { '' }
         if ($validResults -notcontains $eRes) {
@@ -570,6 +598,15 @@ foreach ($ph in $parsedHandoffs) {
         $errors.Add("Circuit Breaker violation: round $round did not pass review; status must be BLOCKED_RESCOPE. Stop and reconsider the requirement and the approach with the user.")
     }
 
+    if ($isActive) {
+        $end = Get-EarlierEnd $ph.RelPath
+        if ($end -eq 'CLOSED' -and -not $isClosed) {
+            $errors.Add("This task was already closed (FAILED or CANCELLED), which is final. Continue in a new handoff.")
+        } elseif ($end -eq 'BLOCKED' -and -not $isClosed -and $status -ne 'BLOCKED_RESCOPE') {
+            $errors.Add("Circuit Breaker violation: this task already failed 3 review rounds, and they cannot be reset. Close it as FAILED or CANCELLED and continue in a new handoff.")
+        }
+    }
+
     # Closing a task and continuing in a new one
     $others = @($allHandoffs | Where-Object { $_.RelPath -ne $ph.RelPath -and $null -ne $_.Meta })
     if ($isClosed -and [string]::IsNullOrWhiteSpace($meta['closed_reason'])) {
@@ -613,13 +650,15 @@ if ($hasGit -and ($CheckGitDiff -or $CheckCommit) -and $globalErrors.Count -eq 0
 
     # 2b. Commit-binding check on active handoffs only
     if ($CheckCommit -or $CheckGitDiff) {
+        # Not $compareRef: with -Path it may come from the handoff's own base_ref
+        $staleRef = if ([string]::IsNullOrWhiteSpace($BaseRef)) { "$(Resolve-BranchCompareRef -Root $repoRoot -Branch $config.mainBranch)" } else { $compareRef }
         $unverified = @($allHandoffs | Where-Object { $null -ne $_.Meta -and $_.Meta['status'] -in $HarnessUnverifiedStatuses } | ForEach-Object { $_.RelPath })
         foreach ($ah in $activeHandoffs) {
             if ($null -eq $ah.Meta) { continue }
             $st = $ah.Meta['status']
             $vc = $ah.Meta['verification']['commit']
             if ($st -in @('READY_FOR_REVIEW', 'REVIEW_PASSED', 'APPROVED') -and -not [string]::IsNullOrWhiteSpace($vc)) {
-                $cbErr = Test-CommitBinding -Root $repoRoot -RecordedSha $vc -HandoffRelPath $ah.RelPath -CompareRef $compareRef -OtherHandoffs $unverified
+                $cbErr = Test-CommitBinding -Root $repoRoot -RecordedSha $vc -HandoffRelPath $ah.RelPath -CompareRef $staleRef -OtherHandoffs $unverified
                 if ($cbErr) {
                     $ah.Errors.Add($cbErr)
                 }
@@ -692,7 +731,7 @@ if ($hasGit -and ($CheckGitDiff -or $CheckCommit) -and $globalErrors.Count -eq 0
 
             # Fast Lane diff checks (file count <= 3 excluding handoffs & PROGRESS.md; actual changed files not in high-risk areas)
             foreach ($ah in $activeHandoffs) {
-                if ($null -eq $ah.Meta -or $ah.Meta['lane'] -ne 'FAST' -or $ah.Meta['status'] -in $HarnessClosedStatuses) { continue }
+                if ($null -eq $ah.Meta -or $ah.Meta['lane'] -ne 'FAST' -or $ah.Meta['status'] -in (@('PENDING') + $HarnessClosedStatuses)) { continue }
 
                 $fastCodeFiles = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
                 foreach ($ce in $nonInputChanges) {

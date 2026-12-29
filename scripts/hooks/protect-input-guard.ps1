@@ -24,9 +24,11 @@ if ($payload.tool_name -in @('Edit', 'Write', 'NotebookEdit')) {
     $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
     $cwd = "$($payload.cwd)".Replace('\', '/').TrimEnd('/')
     $here = -not $cwd -or "$cwd/".StartsWith($root.Replace('\', '/') + '/', [System.StringComparison]::OrdinalIgnoreCase)
-    if (-not $blocked -and $here -and (Test-CommandDiscardsChanges $command)) {
+    $lost = if ($blocked -or -not $here) { '' } else { Get-CommandDiscards $command }
+    if ($lost) {
         . (Join-Path $root 'scripts/lib/harness-common.ps1')
-        if (@(Invoke-GitQuiet -C $root status --porcelain -uall '--' 01_Input).Count -gt 0) {
+        $show = @(switch ($lost) { 'tracked' { '-uno' } 'untracked' { '-uall' } default { '-uall'; '--ignored' } })
+        if (@(Invoke-GitQuiet -C $root status --porcelain @show '--' 01_Input).Count -gt 0) {
             [Console]::Error.WriteLine('[BLOCKED] 01_Input/ holds documents the user has not committed yet, and this command would remove or hide them. Limit it to other paths (e.g. git clean -fd -e 01_Input), or ask the user to commit them first.')
             exit 2
         }

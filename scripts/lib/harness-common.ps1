@@ -12,10 +12,21 @@ function Test-TemplateMode {
     if (-not (Test-Path $overviewPath)) { return $false }
     $raw = Get-Content -Path $overviewPath -Raw -Encoding UTF8
     if ($raw -notmatch '<Project Name>') { return $false }
+    $found = $false
     foreach ($ref in $BaseRefs) {
         if ([string]::IsNullOrWhiteSpace($ref)) { continue }
+        $null = Invoke-GitQuiet -C $Root rev-parse --verify "$ref^{commit}"
+        if ($LASTEXITCODE -ne 0) { continue }
+        $found = $true
         $base = @(Invoke-GitQuiet -C $Root show "${ref}:.agent/knowledge/01-project-overview.md") -join "`n"
         if ($LASTEXITCODE -eq 0 -and $base -notmatch '<Project Name>') { return $false }
+    }
+    if ($BaseRefs.Count -gt 0 -and -not $found) {
+        # No base branch to ask (e.g. mainBranch not configured yet): look at the earlier versions on this branch
+        foreach ($sha in @(Invoke-GitQuiet -C $Root log --format=%H HEAD '--' .agent/knowledge/01-project-overview.md)) {
+            $old = @(Invoke-GitQuiet -C $Root show "${sha}:.agent/knowledge/01-project-overview.md") -join "`n"
+            if ($LASTEXITCODE -eq 0 -and $old -notmatch '<Project Name>') { return $false }
+        }
     }
     return $true
 }
@@ -105,9 +116,19 @@ function Resolve-BranchCompareRef {
     return $best
 }
 
+# A recorded commit must be a real commit ID: a branch name or 'HEAD~1' would move along with later edits.
+function Test-CommitId {
+    param([string]$Root, [string]$Sha)
+    if ($Sha -notmatch '^[0-9a-fA-F]{7,40}$') { return $false }
+    $full = "$(Invoke-GitQuiet -C $Root rev-parse --verify "$Sha^{commit}")".Trim()
+    return ($LASTEXITCODE -eq 0 -and $full.StartsWith($Sha, [System.StringComparison]::OrdinalIgnoreCase))
+}
+
 # Files changed since the verified commit (committed or not) that need a new verification.
 # Not stale: -Allowed, PROGRESS.md, 01_Input/, and files that only came in by merging the base branch
 # (same content as the base, and not part of what the task itself had changed at the verified commit).
+# Stale as well: merged files that were put back to an older version, which undoes the work of another task.
+# -CompareRef must come from -BaseRef or mainBranch, never from the handoff, which could name its own branch.
 function Get-StalePaths {
     param([string]$Root, [string]$Commit, [string]$CompareRef, [string[]]$Allowed = @())
     $untracked = @(Invoke-GitQuiet -C $Root ls-files --others --exclude-standard)
@@ -116,8 +137,10 @@ function Get-StalePaths {
     if ($CompareRef) {
         $fork = Invoke-GitQuiet -C $Root merge-base $CompareRef $Commit
         if ($LASTEXITCODE -eq 0 -and $fork) {
-            $ownOrDifferent = @(Invoke-GitQuiet -C $Root diff --name-only --no-renames $CompareRef) + $untracked +
-                @(Invoke-GitQuiet -C $Root diff --name-only --no-renames $fork $Commit)
+            $different = @(Invoke-GitQuiet -C $Root diff --name-only --no-renames $CompareRef)
+            $merged = @(Invoke-GitQuiet -C $Root diff --name-only --no-renames $fork $CompareRef)
+            $changed += @($merged | Where-Object { $different -contains $_ })
+            $ownOrDifferent = $different + $untracked + @(Invoke-GitQuiet -C $Root diff --name-only --no-renames $fork $Commit)
         }
     }
     foreach ($entry in @($changed | Where-Object { $_ } | Sort-Object -Unique)) {

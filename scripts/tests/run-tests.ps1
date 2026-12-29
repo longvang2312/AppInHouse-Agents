@@ -230,13 +230,25 @@ try {
     Edit-RepoFile $handoff '(?m)^status: .*$' 'status: BLOCKED_RESCOPE'
     Assert-Run 'the successor cannot start before the old task is closed' 1 'close that task as FAILED or CANCELLED' $validator $localArgs
     Edit-RepoFile $handoff '(?m)^status: .*$' 'status: FAILED'
+    $closed = [System.IO.File]::ReadAllText((Join-Path $work $handoff))
+    Write-Handoff -Status IN_PROGRESS
+    Assert-Run 'a closed task cannot be reopened' 1 'already closed' $validator $localArgs
+    Write-RepoFile $handoff $closed
     Remove-Item (Join-Path $work $next)
     Assert-Run 'a FAILED handoff does not authorize code' 1 "Whitelist violation: changed file 'src/core/a.txt'" $validator $localArgs
     Edit-RepoFile $handoff '(?m)^    majors: 0$(?![\s\S]*^    majors: 0$)' "    majors: 0`n  - round: 4`n    reviewer: `"@qa`"`n    commit: abcdef1`n    result: CHANGES_REQUESTED`n    blockers: 1`n    majors: 0"
     Edit-RepoFile $handoff '(?m)^review_round: 3' 'review_round: 4'
     Assert-Run 'a fourth review round is rejected' 1 'at most 3 review rounds' $validator $localArgs
     Start-Case
-    Write-Handoff -Status CANCELLED
+    Write-Handoff -Status BLOCKED_RESCOPE
+    Write-RepoFile $handoff $text.Replace('review_verdict: CHANGES_REQUESTED', 'review_verdict: BLOCKED_RESCOPE')
+    $sha = Save-Commit 'blocked after 3 rounds'
+    Write-Handoff -Status APPROVED -Commit $sha; $null = Save-Commit 'rounds reset'
+    Assert-Run 'rounds cannot be reset on the task branch' 1 'already failed 3 review rounds' $validator $ciArgs
+    $null = Invoke-GitQuiet branch -f with-blocked $sha
+    Assert-Run 'rounds cannot be reset after merging the blocked task' 1 'already failed 3 review rounds' $validator @('-BaseRef', 'with-blocked', '-CheckGitDiff', '-CheckCommit', '-RequireApproved')
+    Start-Case
+    Write-Handoff -Status CANCELLED -Confirmed ''
     Assert-Run 'CANCELLED needs a reason' 1 'requires .closed_reason' $validator $localArgs
     Edit-RepoFile $handoff '(?m)^closed_reason: null' 'closed_reason: "no longer needed"'
     Assert-Run 'CANCELLED needs no successor' 0 '' $validator $localArgs
@@ -248,6 +260,7 @@ try {
     Write-RepoFile $overview '# <Project Name>'; Write-RepoFile 'src/core/a.txt' 'a'; $null = Save-Commit 'placeholder back'
     Assert-Run 'putting the placeholder back does not switch the gates off' 1 'without any added or modified handoff' $validator $ciArgs
     Assert-Run 'nor does it locally' 1 'without any added or modified handoff' $validator $localArgs
+    Assert-That 'nor does an unknown main branch' (-not (Test-TemplateMode -Root $work -BaseRefs @('nope')))
     $null = Invoke-GitQuiet checkout -q -B template-base main
     Write-RepoFile $overview '# <Project Name>'; $null = Save-Commit 'template'
     $null = Invoke-GitQuiet checkout -q -B feat/case
@@ -275,12 +288,39 @@ try {
     Remove-Item (Join-Path $work 'src/core/a.txt')
     Assert-Run 'undoing a reviewed file is stale' 1 'Stale verification[\s\S]*src/core/a\.txt' $validator $newer
 
+    $null = Invoke-GitQuiet reset -q --hard
+    $before = Invoke-GitQuiet rev-parse HEAD
+    Edit-RepoFile 'README.md' '(?s)^.*$' ([System.IO.File]::ReadAllText((Join-Path $work 'README.md')) + 'x'); $null = Invoke-GitQuiet checkout -q $sha '--' README.md; $null = Save-Commit 'undo base work'
+    Assert-Run 'putting a merged file back to its old version is stale' 1 'Stale verification[\s\S]*README\.md' $validator $newer
+    $null = Invoke-GitQuiet reset -q --hard "$before~1"
+    $null = Invoke-GitQuiet merge -q --no-edit -s ours newer-main
+    Assert-Run 'a merge that drops the base work is stale' 1 'Stale verification[\s\S]*src/core/other\.txt' $validator $newer
+
+    # --- The recorded commit must be a fixed one ---
+    Start-Case
+    Write-RepoFile 'src/core/a.txt' 'a'; $sha = Save-Commit 'code'
+    foreach ($ref in @('HEAD~00', 'feat/case')) {
+        Write-Handoff -Status APPROVED -Commit $ref
+        Assert-Run "verification.commit '$ref' is rejected" 1 'not a valid Git commit ID' $validator $localArgs
+    }
+    Write-Handoff -Status APPROVED -Commit $sha
+    Edit-RepoFile $handoff '(?m)^base_ref: .*$' 'base_ref: feat/case'; $null = Save-Commit 'approve'
+    Write-RepoFile 'src/core/a.txt' 'late edit'; $null = Save-Commit 'late edit'
+    Assert-Run 'base_ref cannot hide a late edit' 1 'Stale verification' $validator (@('-Path', $handoff) + $localArgs)
+
     # --- Preparing the next task next to an approved one ---
     Start-Case
     Write-RepoFile 'src/core/a.txt' 'a'; $sha = Save-Commit 'code'
     Write-Handoff -Status APPROVED -Commit $sha
     Write-Handoff -Id TASK-002 -Status PENDING -Confirmed ''; $null = Save-Commit 'approve + next'
     Assert-Run 'a handoff for the next task keeps the approval valid' 0 '' $validator $ciArgs
+
+    Start-Case
+    foreach ($n in 1..5) { Write-RepoFile "src/core/$n.txt" 'a' }
+    $sha = Save-Commit 'five files'
+    Write-Handoff -Status APPROVED -Commit $sha
+    Write-Handoff -Id TASK-002 -Template 'MINI-TASK-TEMPLATE.md' -ExtraWhitelist 'src/core/**' -Status PENDING -Confirmed ''; $null = Save-Commit 'approve + next fast'
+    Assert-Run 'a prepared Fast Lane task is not charged with the files of the approved one' 0 '' $validator $ciArgs
 
     # --- Reviewers and high-risk work ---
     Write-Handoff -Status APPROVED -Commit $sha -Reviewer '@doc'
@@ -297,7 +337,7 @@ try {
 
     # --- Whitelist patterns and file names ---
     Start-Case
-    foreach ($pattern in @('**', '*', '**/*', './**', '**/*.cs', '**.cs', '*/**', 's**')) {
+    foreach ($pattern in @('**', '*', '**/*', './**', '**/*.cs', '**.cs', '*/**', 's**', '*c*/**', 's*/**')) {
         Write-Handoff -ExtraWhitelist $pattern
         Assert-Run "whitelist '$pattern' is too broad" 1 'is too broad' $validator $localArgs
     }
@@ -316,6 +356,8 @@ try {
     Write-Handoff
     Edit-RepoFile $handoff '(?m)^requirements_confirmed: .*\n' ''
     Assert-Run 'a new handoff without the confirmation line fails' 1 'This handoff requires .requirements_confirmed' $validator $localArgs
+    Edit-RepoFile $handoff '(?m)^status: .*$' 'status: PENDING'
+    Assert-Run 'also while it is PENDING' 1 'This handoff requires .requirements_confirmed' $validator $localArgs
     Start-Case
     Write-Handoff -Status PENDING -Confirmed ''; $null = Save-Commit 'plan'
     $null = Invoke-GitQuiet branch -f with-plan
@@ -453,6 +495,9 @@ try {
     Invoke-Hook 'request-intake.ps1'
     Edit-RepoFile $handoff '(?m)^created: .*$' 'created: 2026-01-01'; Write-Handoff -Id TASK-002 -Status PENDING -Confirmed ''; Write-RepoFile 'src/core/a.txt' 'a'
     Assert-Stop 'stop: a blocked task is not pushed to continue' 0
+    Edit-RepoFile $handoff '(?m)^status: .*$' 'status: CANCELLED'; Edit-RepoFile $handoff '(?m)^closed_reason: null' 'closed_reason: "x"'
+    Write-Handoff -Id TASK-002
+    Assert-Stop 'stop: the started successor is pushed to continue' 2 'TASK-002-demo.md is still IN_PROGRESS'
     Start-Case
     Write-RepoFile $overview '<Project Name>'; $null = Save-Commit 'placeholder back'
     Invoke-Hook 'request-intake.ps1'; Write-RepoFile 'src/core/a.txt' 'a'
@@ -480,10 +525,12 @@ try {
     }
     Start-Case
     foreach ($command in @('git push', 'git push -u origin feat/case', 'git add a && git -C "my dir" push origin feat/case', 'git merge feat/x', 'git --no-pager merge x', 'git -c user.name="A B" merge x', 'Git "push"', "git \`n push", '(git push)', 'gh pr merge 5 --merge', 'gh -R o/r pr merge 5', 'gh pr -R o/r merge 5', 'gh api repos/o/r/merges -f base=main -f head=x', 'curl -X PUT https://api.github.com/repos/o/r/pulls/5/merge',
-            'gh api -X PUT repos/o/r/contents/a.txt -f message=x -f content=eA==', 'gh api repos/o/r/actions/workflows/deploy.yml/dispatches -f ref=main', 'gh workflow run deploy.yml', 'gh -R o/r workflow run deploy.yml', 'gh release create v1')) {
+            'gh api -X PUT repos/o/r/contents/a.txt -f message=x -f content=eA==', 'gh api repos/o/r/actions/workflows/deploy.yml/dispatches -f ref=main', 'gh workflow run deploy.yml', 'gh -R o/r workflow run deploy.yml', 'gh release create v1',
+            'gh api -XPUT repos/o/r/contents/a.txt -fmessage=x', 'gh api -XDELETE repos/o/r/git/refs/heads/x', 'gh api -X GET repos/o/r/contents/a && gh api -X PUT repos/o/r/contents/a --input b.json', 'S=$(gh api -X GET repos/o/r/contents/f --jq .sha); gh api -X PUT repos/o/r/contents/f -f sha=$S',
+            'gh workflow -R o/r run deploy.yml', 'gh run rerun 123', 'gh release new v1', 'gh api repos/o/r/releases -f tag_name=v1', 'bash -c "gh workflow run deploy.yml"', 'curl -sX PUT https://api.github.com/repos/o/r/contents/a -d @b.json')) {
         Assert-Guard 'releaseMode missing' $command $true
     }
-    foreach ($command in @('git status', 'git stash push', 'git merge-base a b', 'git merge --abort', 'git log --grep push', 'git commit -m "explain git push and git merge"', 'gh pr view 5', 'gh api repos/o/r/contents/a.txt', 'gh api -X GET repos/o/r/contents/a.txt -f ref=main', 'gh workflow list', 'gh run list', 'gh release view v1', 'gh pr create -t "x" -b "then git push"', 'grep releaseMode harness.config.json 2>/dev/null', 'npm run build')) {
+    foreach ($command in @('git status', 'git stash push', 'git merge-base a b', 'git merge --abort', 'git log --grep push', 'git commit -m "explain git push and git merge"', 'gh pr view 5', 'gh api repos/o/r/contents/a.txt', 'gh api -X GET repos/o/r/contents/a.txt -f ref=main', 'gh workflow list', 'gh run list', 'gh release view v1', 'git add src/contents/page.md && rm -f old.txt', 'git diff --stat && test -d src/contents/en', 'cut -d, -f1 data/contents/right.csv', 'gh pr list --search "workflow run"', 'curl -fsSL https://api.github.com/repos/o/r/contents/a', 'gh pr create -t "x" -b "then git push"', 'grep releaseMode harness.config.json 2>/dev/null', 'npm run build')) {
         Assert-Guard 'ask' $command $false
     }
     Write-RepoFile 'harness.config.json' '{ "mainBranch": "main", "releaseMode": "auto" }'

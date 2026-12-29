@@ -24,7 +24,9 @@
 | — | *(None yet — create from `docs/architecture/ADR-TEMPLATE.md` for major architectural decisions)* | — |
 
 ### Small Project-Wide Decisions
-> One line each. Use an ADR if it is costly to reverse or affects several modules.
+> One line each, max 15 rows. Use an ADR if it is costly to reverse or affects several modules.
+> `@arch` copies the decisions that affect a task into its handoff.
+> When full: delete superseded rows and move coding conventions to `.agent/rules/`.
 
 | Date | Decision | Why |
 | :--- | :--- | :--- |

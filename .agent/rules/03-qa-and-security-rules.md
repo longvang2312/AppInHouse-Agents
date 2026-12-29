@@ -1,6 +1,6 @@
 # Rule 03 — QA & Security Gate Rules
 
-1. **Independent Verification**: Reviewers (`@qa @sec`) NEVER trust Section 4 claims — re-run clean builds and the full test suite (not just filtered unit tests) to catch regressions.
+1. **Independent Verification**: Reviewers (`@qa @sec`) NEVER trust Section 4 claims — re-run clean builds and the full test suite (not just filtered unit tests) to catch regressions. A check that cannot run is recorded as `NOT VERIFIED` and its AC stays unchecked (`.agent/rules/07-agent-state-rules.md`).
 2. **Real Behavioral Assertions**: Tests must assert exact status codes, payloads, boundary values (null, empty, max length, concurrency, timeouts), and error paths.
 3. **5 Mandatory Security Gates**:
    - **AuthN**: Endpoints enforce the required authentication scheme.

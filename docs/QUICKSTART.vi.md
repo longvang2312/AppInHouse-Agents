@@ -212,6 +212,22 @@ Goal không chuyển được giữa các công cụ, nhưng tiến độ nằm 
 
 Nhờ `@arch` đưa thêm `.agent/knowledge/**` vào whitelist của task đầu tiên, và yêu cầu người làm thay `<Project Name>` trong `.agent/knowledge/01-project-overview.md` bằng tên thật. Từ lúc đó, mọi PR có thay đổi code đều phải có handoff đã `APPROVED`.
 
+## AI thiếu công cụ thì sao
+
+AI chỉ được dùng công cụ có thật trên máy. Thiếu gì, AI phải dừng lại và nói rõ: thiếu gì, để làm gì, lệnh cài và ảnh hưởng tới máy hay dự án. Bạn đồng ý thì mới cài. Riêng Claude Code còn hiện hộp xác nhận khi chạy lệnh cài đặt.
+
+Phần nào không kiểm tra được sẽ ghi `NOT VERIFIED` và tiêu chí đó chưa được tính là đạt.
+
+## Đang làm dở mà mất phiên chat thì sao
+
+Không mất gì đã commit. Mỗi lần đổi trạng thái là một commit, nên mở phiên mới và gõ:
+
+```text
+Đọc AGENTS.md, chạy scripts/handoff-status.ps1 rồi làm tiếp TASK-001.
+```
+
+Nếu hai task đang làm cùng sửa một file, task bắt đầu sau sẽ bị chặn (`File conflict`). Hãy làm xong task trước, hoặc bảo `@arch` chia lại phạm vi.
+
 ## Mẹo
 
 - Mỗi lần chỉ làm một task. Task nhỏ thì review nhanh và ít lỗi hơn.

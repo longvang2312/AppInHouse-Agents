@@ -44,6 +44,7 @@ whitelist:
 > - Valid `lane`: `STANDARD`, `FAST` (DB/Auth/Security/Prod CI MUST be `STANDARD`; Fast Lane max 3 changed files excluding handoff & `PROGRESS.md`).
 > - `implementer`: Self-declared implementer alias (must not match any `review_history[].reviewer`; declarative check only, does not prove identity).
 > - Valid `verification.preflight`: `NOT_RUN`, `PASSED`, `FAILED`. `verification.commit` MUST be `HEAD` or an ancestor of `HEAD` with all subsequent changes (committed or uncommitted) restricted strictly to this handoff file, `PROGRESS.md`, unverified handoffs of other tasks, or files merged unchanged from the base branch.
+> - Commit every status change on its own, one step at a time (`.agent/rules/07-agent-state-rules.md`). From `IN_PROGRESS` until `APPROVED` this task holds the files of its `whitelist`, so keep the patterns narrow.
 > - `review_round` MUST equal the number of entries in `review_history`.
 
 ---
@@ -83,7 +84,8 @@ Define the business goal, API/DB/UI contracts, security constraints, and edge-ca
   - **Commands & Exit Codes**:
     - `scripts/preflight.ps1 -Test` → Exit Code: `<0>`
     - `<full test command>` → Exit Code: `<0>` (`<X passed, 0 failed, 0 skipped>`)
-  - **Skipped Steps (if any & reason)**: `None`
+  - **NOT VERIFIED (what & why)**: `None` *(its AC stays unchecked)*
+  - **Tools or packages installed (with the user's yes)**: `None`
 - **Notes / Lessons Learned (optional)**: ...
 
 ---
@@ -99,6 +101,7 @@ Define the business goal, API/DB/UI contracts, security constraints, and edge-ca
 ### Independent Verification
 - Re-run `scripts/preflight.ps1 -Test`: `<exit code & summary>`
 - Whitelist & Commit Check (`scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit`): `<PASS / VIOLATION>`
+- NOT VERIFIED (what & why): `None`
 
 ### Findings
 | # | Round | Severity | File:Line | Issue | Recommendation |

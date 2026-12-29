@@ -5,6 +5,8 @@
     - ask  : every push and merge.
     - auto : everything except a plain push of a task branch and a normal pull request merge. A push it cannot read
              for certain (variables, wildcards, unknown options or folders) also asks.
+    Installing a tool or adding a dependency always needs a confirmation (.agent/rules/07-agent-state-rules.md);
+    restoring what the project already declares does not.
     Changing releaseMode itself always needs a confirmation. Best effort, by design: it recognizes the command forms
     listed in scripts/tests/run-tests.ps1 and cannot see inside scripts or Git aliases. Any internal error asks.
     Compatible with Windows PowerShell 5.1 and PowerShell 7+ (pwsh).
@@ -30,6 +32,43 @@ function Resolve-Folder {
     return ''
 }
 
+# The part of a command that installs a tool or adds a dependency; '' when there is none
+function Get-InstallCommand {
+    param([string]$Command)
+    $web = 'curl|wget|irm|iwr|Invoke-RestMethod|Invoke-WebRequest'
+    if ($Command -match "\b($web)\b[^;\r\n]*\|\s*(sudo\s+)?(\S*/)?((ba|z|da)?sh|iex|Invoke-Expression)\b" -or
+        $Command -match "\b(iex|Invoke-Expression)\b[^;|\r\n]*(\b($web)\b|DownloadString)") { return $Matches[0] }
+
+    . (Join-Path $repoRoot 'scripts/lib/input-guard.ps1') # Expand-ShellCommand
+    # Quoted text is an argument, not a command
+    $text = [regex]::Replace((Expand-ShellCommand $Command), '"[^"]*"|''[^'']*''', { param($m) $m.Value -replace '[\s;&|(){}<>]', '_' })
+    $text = $text -replace '\d?>>?\s*[^\s;&|()]+', ' '
+    $prefix = '^\s*(?:(?:sudo|command|env|exec|time|then|do|else|xargs|timeout\s+\S+)\s+|\w+=\S*\s+)*(?:\S*[\\/])?'
+    # These always fetch something new
+    $always = @(
+        '(?:pipx|uv\s+tool|snap|flatpak|conda|mamba|brew|choco|scoop|winget|apt|apt-get|dnf|yum|zypper|gem|cargo)\s+(?:-\S+\s+)*(?:install|upgrade)\s'
+        '(?:npx\s+)?playwright\s+install\b', '(?:uv|poetry|cargo|apk|pnpm|yarn|bun)\s+(?:-\S+\s+)*add\s', 'yarn\s+global\s+add\s', '(?:pnpm|yarn)\s+dlx\s', '(?:uvx|bunx|pipx\s+run)\s', 'npx\s+(?:-\S+\s+)*(?:-y|--yes|-p|--package)\b'
+        'composer\s+(?:global\s+)?require\s', 'pacman\s+-S', 'code\s+--install-extension\s', 'msiexec\b', 'claude\s+(?:mcp\s+add|plugin\s+install)\b'
+        'dotnet\s+(?:add\s+(?:\S+\s+)?package|package\s+add|(?:tool|workload|new)\s+install)\s'
+        '(?:Install-(?:Module|Package|PackageProvider|Script|PSResource|WindowsFeature)|Add-WindowsCapability|Enable-WindowsOptionalFeature)\b'
+    ) -join '|'
+    # These restore the declared dependencies unless a package is named
+    $named = '(?:npm|pnpm|bun)\s+(?:-\S+\s+)*(?:install|add|i)|(?:py|python[\d.]*)\s+(?:-\S+\s+)*?-m\s+pip\s+install|pip[\d.]*\s+install|uv\s+pip\s+install|go\s+(?:get|install)'
+    $valueFlags = '^(-r|-c|-e|-i|-t|-w|-C|--requirement|--constraint|--editable|--index-url|--extra-index-url|--target|--prefix|--registry|--workspace|--filter|--cache|--dir|--loglevel)$'
+    foreach ($segment in ($text -split '\r?\n|;|&|\||[(){}]')) {
+        $part = $segment -replace '\.(exe|cmd|ps1)(?=\s)', ''
+        if ($part -match "$prefix(?:$always)") { return $segment.Trim() }
+        if ($part -notmatch "$prefix(?:$named)(?<rest>(\s.*)?)$") { continue }
+        $skip = $false
+        foreach ($token in @($Matches['rest'] -split '\s+' | ForEach-Object { $_.Trim('"', "'") } | Where-Object { $_ })) {
+            if ($skip) { $skip = $false; continue }
+            if ($token -cmatch $valueFlags) { $skip = $true; continue }
+            if ($token -notmatch '^(-|\.|/|[A-Za-z]:[\\/])') { return $segment.Trim() } # not an option or a local path
+        }
+    }
+    return ''
+}
+
 try {
     $payload = [Console]::In.ReadToEnd() | ConvertFrom-Json
     if ($null -eq $payload -or $null -eq $payload.tool_input) { exit 0 }
@@ -48,13 +87,16 @@ try {
     }
 
     $command = [string]$payload.tool_input.command
-    if ($command -notmatch 'git|gh|/merge|harness') { exit 0 }
     $command = $command -replace '[\\`]\r?\n', ' ' # continued lines
     # Commit messages and PR texts may mention these commands
     $quoted = '(\s+|=)@?("(\\.|[^"\\])*"|''[^'']*'')'
     $command = $command -replace ('(?s)(?<=\s)(-[a-zA-Z]*m|--message|--title|--body)' + $quoted), ''
     $command = $command -replace ('(?s)(?<=\bgh\s+(pr|issue|release)\s[^;&|\r\n]*\s)-[bt]' + $quoted), ''
     $command = $command -replace '\d?>\s*(/dev/null|\$null\b|&\d)', ' '
+
+    $install = Get-InstallCommand $command
+    if ($install) { Request-Confirmation "This installs a tool or adds a dependency, which needs the user's consent: $install" }
+    if ($command -notmatch 'git|gh|/merge|harness') { exit 0 }
 
     $writes = '>|\bsed\s+(-\S+\s+)*(-\S*i|--in-place)|\b(perl|python\d?|py|node|jq|tee|cp|mv|rm|sc|Copy-Item|Move-Item|Remove-Item|Set-Content|Add-Content|Out-File)\b|WriteAll|\bgit\b.*\b(checkout|restore)\b'
     if (($command -match 'harness\.config\.json' -and $command -match $writes) -or $command -match 'install-harness\.ps1\b[^;|\r\n]*\s-M') {

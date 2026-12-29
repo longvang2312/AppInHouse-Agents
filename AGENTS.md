@@ -41,7 +41,7 @@ To prevent context bloat as projects grow, `.agent/rules/` are split into 3 tier
 
 | Tier | Rules | When to Load |
 | :--- | :--- | :--- |
-| **Always-On** | `00-cowork-and-handoff-rules.md`, `01-architecture-and-code-rules.md`, security baselines in `03-qa-and-security-rules.md` | Every coding/review session. |
+| **Always-On** | `00-cowork-and-handoff-rules.md`, `01-architecture-and-code-rules.md`, security baselines in `03-qa-and-security-rules.md`, `07-agent-state-rules.md` | Every coding/review session. |
 | **Contextual** | `02-database-rules.md`, `04-frontend-ui-ux-rules.md`, `05-documentation-code-truth-rules.md`, relevant entries of `06-lessons-learned.md` | Load only when the task touches DB, UI, Docs, or matching module lessons. |
 | **Enforced** | `01_Input/` agent write guard (Claude Code hook), YAML schema, State Machine, Whitelist Diff Gate, Adapter Sync | Always enforced automatically by `scripts/`, hooks, and CI. |
 
@@ -92,6 +92,8 @@ PENDING ──► IN_PROGRESS ──► READY_FOR_REVIEW ──► REVIEW_PASSED
 ```
 
 ### Mandatory Transition Guards (Enforced by `scripts/validate-handoff.ps1`)
+- **Every change (ACID, `.agent/rules/07-agent-state-rules.md`)**: one status change per commit, only along the arrows, committed only when the validator passes. A jump such as `PENDING → APPROVED` is rejected; go back to the last valid status and take each step. `REVIEW_PASSED` and `APPROVED` may go back to `IN_PROGRESS` or `READY_FOR_REVIEW` when the verification became stale and a review round is left.
+- **File conflicts**: from `IN_PROGRESS` until `APPROVED` or closed, a task holds the files of its whitelist. A task that started later and changes one of them fails, also when the other task is on another branch known to this clone.
 - **`PENDING → any other status`**: `requirements_confirmed` holds the date the user confirmed the summary from Step 0 *(self-declared; handoffs already in the base branch without this field are still accepted)*.
 - **`IN_PROGRESS → READY_FOR_REVIEW`**: `verification.preflight == PASSED`, `verification.commit` is `HEAD` or an ancestor of `HEAD` with all subsequent changes (committed or uncommitted) restricted strictly to the active handoff file, `PROGRESS.md`, unverified handoffs of other tasks, or files merged unchanged from the base branch (any other edit after preflight invalidates old verification; merge the base branch into the task branch, do not rebase), structured evidence recorded in Section 4, and all diff changes stay strictly within active handoff `whitelist` (for `FAST` lane: max 3 changed files excluding handoff & `PROGRESS.md`, and no high-risk paths).
 - **`READY_FOR_REVIEW → REVIEW_PASSED / CHANGES_REQUESTED / BLOCKED_RESCOPE`**: Only `@qa` / `@sec` append a new entry to `review_history` (incrementing `review_round` to match `review_history.Count`, with `reviewer != implementer`) bound to the reviewed `commit`. The last review must include `@sec` when `risk_level` is `HIGH`/`CRITICAL` or the task changed a high-risk path (DB/Auth/Security/CI/harness), written as `reviewer: "@qa + @sec"`.
@@ -123,7 +125,8 @@ This repository defines the **Development Harness** (for coding agents modifying
    - `03_Output/reports/` summarizes completed Waves; it never overrides task status.
 3. **`01_Input/` belongs to the user**: users add, edit, rename, and delete files there freely, at any time, without a handoff. **Agents only read it and MUST NEVER write to it.** The Claude Code hook blocks the usual write and delete commands (listed in `scripts/tests/input-guard-tests.ps1`); a command written in another way may pass, so the rule applies even when the hook is silent; other IDEs rely on this rule, and CI does not check the folder because Git cannot tell a user's change from an agent's.
 4. **100% Codebase Truth** (`.agent/rules/05-documentation-code-truth-rules.md`): Never document unimplemented features as live.
-5. **Language Policy**: Keep source code, DB schemas, git commits, and agent system files in **English**. Communicate with the user in the user's preferred language (default: **Vietnamese** with standard English technical terms, or **English** when prompted in English).
+5. **Real tools only** (`.agent/rules/07-agent-state-rules.md`): check that a tool exists before using it, install nothing without the user's yes, and report what could not run as `NOT VERIFIED`. Never invent tools, commands, or results.
+6. **Language Policy**: Keep source code, DB schemas, git commits, and agent system files in **English**. Communicate with the user in the user's preferred language (default: **Vietnamese** with standard English technical terms, or **English** when prompted in English).
 
 ---
 

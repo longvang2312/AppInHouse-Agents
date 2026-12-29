@@ -28,3 +28,4 @@ Hard constraints:
 - NEVER modify or delete files in `01_Input/`.
 - Restrict all code changes strictly to the Whitelist in `docs/handoffs/`.
 - Enforce the 3-round review circuit breaker (`BLOCKED_RESCOPE` if Round 3 still fails).
+- Never invent tools or results, install nothing without the user's yes, and commit every status change on its own: `.agent/rules/07-agent-state-rules.md`.

@@ -66,6 +66,10 @@ The prompts below are for running each step yourself.
 Prompt `@be`, `@db`, or `@fe` (or combine them):
 > `@be @db Implement docs/handoffs/<module>/TASK-001-*.md strictly within its YAML whitelist, including any README.md update it lists. Commit your code, run scripts/preflight.ps1 -Test and scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit, record verification.commit + verification.preflight: PASSED and Section 4 evidence, then commit the handoff and set status: READY_FOR_REVIEW.`
 
+> **Tools**: agents use only what is installed. If something is missing, they stop and ask with the exact install command; what they could not check is reported as `NOT VERIFIED`. In Claude Code, install commands also show a confirmation.
+>
+> **State**: every status change is its own commit, so any agent can continue from the handoff after a crash or a closed chat. Two tasks in progress cannot change the same file: the one that started first keeps it. Rules: `.agent/rules/07-agent-state-rules.md`.
+
 ### Step C — Independent QA & Security Review (Max 3 Rounds)
 Open a **separate session/agent** (or switch IDE, e.g., Gemini reviewing Claude's code) and prompt `@qa` + `@sec`:
 > `@qa @sec Independently review docs/handoffs/<module>/TASK-001-*.md per docs/roles/CODE_REVIEWER.md. Stay strictly read-only on source code, re-run preflight and validate-handoff -CheckGitDiff -CheckCommit, append review_history (reviewer != implementer), update review_round, review_verdict, and status in YAML frontmatter, and log findings in Section 5.`
@@ -135,7 +139,7 @@ Skills the project already has in `.agents/skills/`, `.claude/skills/`, `.cursor
 | :--- | :--- | :--- |
 | `scripts/init.ps1` | One-command bootstrap: syncs adapters, verifies adapters, and runs preflight | `-ExtraSkillDirs` |
 | `scripts/handoff-status.ps1` | Dashboard of all tasks, lanes, AC progress, stale verification, and `review_round/3` alerts | `-Module <name>`, `-Json` |
-| `scripts/validate-handoff.ps1` | Enforces YAML schema, `implementer != reviewer`, `@sec` review of high-risk changes, no overly broad whitelist, links between a `FAILED` task and its successor, Fast Lane (≤3 files & risk), State Machine, Circuit Breaker, ancestor commit-binding, and PR-scoped Whitelist. Skips handoffs without YAML that were already in the base branch | `-Path <file>`, `-BaseRef <ref>`, `-CheckGitDiff`, `-CheckCommit`, `-RequireApproved` (CI) |
+| `scripts/validate-handoff.ps1` | Enforces YAML schema, `implementer != reviewer`, `@sec` review of high-risk changes, no overly broad whitelist, links between a `FAILED` task and its successor, Fast Lane (≤3 files & risk), State Machine without skipped steps, no file changed by two tasks in progress, Circuit Breaker, ancestor commit-binding, and PR-scoped Whitelist. Skips handoffs without YAML that were already in the base branch | `-Path <file>`, `-BaseRef <ref>`, `-CheckGitDiff`, `-CheckCommit`, `-RequireApproved` (CI) |
 | `scripts/preflight.ps1` | Checks Git status, Handoff validity, Build, and Tests | `-Test`, `-RequireCleanWorkingTree`, `-BaseRef <ref>` |
 | `scripts/sync-adapters.ps1` | Validates `SKILL.md` frontmatter and syncs `.agent/skills/` (+ external dirs to local mirrors only); leaves the project's own skills alone | `-Sync`, `-Check`, `-ExtraSkillDirs`, `-Targets` |
 | `scripts/tests/run-tests.ps1` | Regression tests for the gates above, run in a temporary Git repo (also in CI) | — |

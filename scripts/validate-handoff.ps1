@@ -400,27 +400,62 @@ function Get-BaseHandoffPath {
     return $RelPath
 }
 
-# Closing a task and using up 3 review rounds are final: looks at the versions of this handoff in the base branch
-# and in the commits of the task branch. Returns 'CLOSED', 'BLOCKED' or ''.
+# Committed versions of a handoff, oldest first: the one in the base branch, then those of the task branch
+$handoffVersions = @{}
+function Get-HandoffVersions {
+    param([string]$RelPath)
+    if ($handoffVersions.ContainsKey($RelPath)) { return , $handoffVersions[$RelPath] }
+    $versions = New-Object System.Collections.Generic.List[object]
+    if ($compareRef) {
+        $paths = @(@($RelPath, (Get-BaseHandoffPath $RelPath)) | Select-Object -Unique)
+        $commits = @(Invoke-GitQuiet -C $repoRoot log --reverse --topo-order --format=%H "$compareRef..HEAD" '--' @paths | Where-Object { $_ })
+        foreach ($commit in @($compareRef) + $commits) {
+            foreach ($p in $paths) {
+                $text = @(Invoke-GitQuiet -C $repoRoot show "${commit}:$p") -join "`n"
+                if ($LASTEXITCODE -ne 0) { continue }
+                $versions.Add([pscustomobject]@{ InBase = ($commit -eq $compareRef); Meta = (Parse-HandoffFrontmatter -Content $text) })
+                break
+            }
+        }
+    }
+    $handoffVersions[$RelPath] = $versions
+    return , $versions
+}
+
+# Closing a task and using up 3 review rounds are final. Returns 'CLOSED', 'BLOCKED' or ''.
 function Get-EarlierEnd {
     param([string]$RelPath)
-    if (-not $compareRef) { return '' }
-    $basePath = Get-BaseHandoffPath $RelPath
-    $versions = @("${compareRef}:$basePath")
-    foreach ($p in @(@($RelPath, $basePath) | Select-Object -Unique)) {
-        $versions += @(Invoke-GitQuiet -C $repoRoot log --format=%H "$compareRef..HEAD" '--' $p | Where-Object { $_ } | ForEach-Object { "${_}:$p" })
-    }
     $result = ''
-    foreach ($version in $versions) {
-        $text = @(Invoke-GitQuiet -C $repoRoot show $version) -join "`n"
-        if ($LASTEXITCODE -ne 0) { continue }
-        $old = Parse-HandoffFrontmatter -Content $text
+    foreach ($version in (Get-HandoffVersions $RelPath)) {
+        $old = $version.Meta
         if ($null -eq $old) { continue }
         if ($old['status'] -in $HarnessClosedStatuses) { return 'CLOSED' }
         $rounds = $old['review_history']
         if ($rounds.Count -ge 3 -and $rounds[$rounds.Count - 1]['result'] -ne 'REVIEW_PASSED') { $result = 'BLOCKED' }
     }
     return $result
+}
+
+# Follows the status from commit to commit up to the file on disk. A skipped step does not count, so it can be
+# repaired by going back to the last valid status. Returns an error text or $null.
+function Get-StatusJump {
+    param([string]$RelPath, [string]$Status)
+    $versions = @((Get-HandoffVersions $RelPath) | ForEach-Object { $_ })
+    # An old handoff that only got its YAML now had its status before
+    $anyStart = @($versions | Where-Object { $_.InBase -and $null -eq $_.Meta }).Count -gt 0
+    $last = ''
+    foreach ($next in @($versions | Where-Object { $null -ne $_.Meta }) + @([pscustomobject]@{ InBase = $false; Meta = @{ status = $Status } })) {
+        $to = $next.Meta['status']
+        if ($next.InBase -or $to -eq $last -or $to -eq 'CANCELLED' -or ($last -eq '' -and $anyStart) -or $HarnessTransitions["$last"] -contains $to) { $last = $to }
+    }
+    if ($last -eq $Status) { return $null }
+    if ($last -eq '') {
+        # A squashed pull request brings in only the final version; CI cannot tell it from a skipped flow
+        if ($RequireApproved) { return $null }
+        return "Status jump: a new handoff cannot start as '$Status'. Commit each status change on its own, beginning with PENDING or IN_PROGRESS."
+    }
+    $possible = (@($HarnessTransitions[$last]) + 'CANCELLED') -join ', '
+    return "Status jump: '$last' -> '$Status' is not allowed (possible: $possible). Set the status back to '$last', commit, and continue one committed step at a time."
 }
 
 # A handoff may lack 'requirements_confirmed' only if it already did in the base (created by an older version)
@@ -607,6 +642,14 @@ foreach ($ph in $parsedHandoffs) {
         }
     }
 
+    if ($isActive -and -not $isClosed -and $validStatuses -contains $status) {
+        $jump = Get-StatusJump -RelPath $ph.RelPath -Status $status
+        if ($jump) { $errors.Add($jump) }
+        if ($status -eq 'CHANGES_REQUESTED' -and $verdict -ne 'CHANGES_REQUESTED') {
+            $errors.Add("Status 'CHANGES_REQUESTED' requires review_verdict: CHANGES_REQUESTED and its review_history entry (change them together).")
+        }
+    }
+
     # Closing a task and continuing in a new one
     $others = @($allHandoffs | Where-Object { $_.RelPath -ne $ph.RelPath -and $null -ne $_.Meta })
     if ($isClosed -and [string]::IsNullOrWhiteSpace($meta['closed_reason'])) {
@@ -629,6 +672,43 @@ foreach ($ph in $parsedHandoffs) {
             $errors.Add("supersedes '$($meta['supersedes'])': close that task as FAILED or CANCELLED before this one starts.")
         }
     }
+}
+
+# Handoffs on other branches of this machine (also fetched ones) that hold files: path -> ref
+function Get-HeldElsewhere {
+    $held = @{}
+    $refs = @(Invoke-GitQuiet -C $repoRoot for-each-ref '--format=%(refname)' refs/heads refs/remotes | Where-Object { $_ -and $_ -notmatch '/HEAD$' })
+    $open = @(Invoke-GitQuiet -C $repoRoot for-each-ref --no-merged HEAD '--format=%(refname)' refs/heads refs/remotes | Where-Object { $refs -contains $_ })
+    if ($open.Count -eq 0) { return $held }
+    # One call for many branches, in parts because of the length limit of a command line
+    $find = {
+        param($Statuses, $In)
+        for ($i = 0; $i -lt $In.Count; $i += 150) {
+            $part = @($In[$i..([Math]::Min($i + 149, $In.Count - 1))])
+            Invoke-GitQuiet -C $repoRoot grep -l -E "^status: *.?($($Statuses -join '|'))" @part '--' docs/handoffs
+        }
+    }
+    $hits = @(& $find $HarnessHoldingStatuses $open | Where-Object { $_ -match '\.md$' -and $_ -notmatch 'TEMPLATE\.md$' })
+    if ($hits.Count -eq 0) { return $held }
+    # A task that is finished on any branch is finished; other branches may still have an older copy
+    $done = @(& $find (@('APPROVED') + $HarnessClosedStatuses) $refs | ForEach-Object { ($_ -split ':', 2)[1] })
+    foreach ($hit in $hits) {
+        $ref, $path = $hit -split ':', 2
+        if ($done -contains $path -or $held.ContainsKey($path)) { continue }
+        $held[$path] = $ref
+    }
+    return $held
+}
+
+# When a task started to hold its files: the first commit with such a status. Not committed yet = last.
+function Get-HoldTime {
+    param([string]$Ref, [string]$RelPath)
+    foreach ($line in @(Invoke-GitQuiet -C $repoRoot log --reverse --topo-order '--format=%H %at' $Ref '--' $RelPath)) {
+        $sha, $time = "$line" -split ' ', 2
+        $text = @(Invoke-GitQuiet -C $repoRoot show "${sha}:$RelPath") -join "`n"
+        if ($LASTEXITCODE -eq 0 -and $text -match '(?m)^status:\s*["'']?([A-Z_]+)' -and $Matches[1] -in $HarnessHoldingStatuses) { return [long]$time }
+    }
+    return [long]::MaxValue
 }
 
 # 2. Diff-scoped checks: Commit-Binding, Whitelist & Fast Lane diff checks
@@ -711,6 +791,33 @@ if ($hasGit -and ($CheckGitDiff -or $CheckCommit) -and $globalErrors.Count -eq 0
                     }
                     if (-not $matched) {
                         $globalErrors.Add("Whitelist violation: changed file '$p' does not match whitelist of any $handoffKind.")
+                    }
+                }
+            }
+
+            # Two tasks in progress may not change the same file. The one that started first keeps it.
+            $working = @($activeHandoffs | Where-Object { $null -ne $_.Meta -and $_.Meta['status'] -in $HarnessHoldingStatuses })
+            if ($working.Count -gt 0) {
+                $holders = @($allHandoffs | Where-Object { $null -ne $_.Meta -and $_.Meta['status'] -in $HarnessHoldingStatuses } |
+                    ForEach-Object { [pscustomobject]@{ RelPath = $_.RelPath; Ref = 'HEAD'; Meta = $_.Meta } })
+                $here = @($allHandoffs | Where-Object { $null -ne $_.Meta -and $_.Meta['status'] -ne 'PENDING' } | ForEach-Object { $_.RelPath })
+                foreach ($item in (Get-HeldElsewhere).GetEnumerator()) {
+                    if ($here -contains $item.Key) { continue } # this branch has its own copy
+                    $meta = Parse-HandoffFrontmatter -Content (@(Invoke-GitQuiet -C $repoRoot show "$($item.Value):$($item.Key)") -join "`n")
+                    if ($null -ne $meta) { $holders += [pscustomobject]@{ RelPath = $item.Key; Ref = $item.Value; Meta = $meta } }
+                }
+                $paths = @($nonInputChanges | ForEach-Object { $_.Path; $_.OldPath } | Where-Object { $_ -and $_ -ine 'PROGRESS.md' -and -not $activeHandoffPaths.Contains($_) } | Select-Object -Unique)
+                foreach ($ah in $working) {
+                    $own = @($paths | Where-Object { $p = $_; @($ah.Meta['whitelist'] | Where-Object { Test-GlobMatch -FilePath $p -Pattern $_ }).Count -gt 0 })
+                    foreach ($holder in $holders) {
+                        if ($own.Count -eq 0 -or $holder.RelPath -eq $ah.RelPath -or $holder.Meta['task_id'] -ieq $ah.Meta['supersedes']) { continue }
+                        $shared = @($own | Where-Object { $p = $_; @($holder.Meta['whitelist'] | Where-Object { Test-GlobMatch -FilePath $p -Pattern $_ }).Count -gt 0 })
+                        if ($shared.Count -eq 0) { continue }
+                        $mine = Get-HoldTime -Ref 'HEAD' -RelPath $ah.RelPath
+                        $theirs = Get-HoldTime -Ref $holder.Ref -RelPath $holder.RelPath
+                        if ($mine -lt $theirs -or ($mine -eq $theirs -and [string]::CompareOrdinal($ah.RelPath, $holder.RelPath) -lt 0)) { continue }
+                        $where = if ($holder.Ref -eq 'HEAD') { 'this branch' } else { "branch '$($holder.Ref -replace '^refs/(heads|remotes)/', '')'" }
+                        $ah.Errors.Add("File conflict: $($shared -join ', ') belongs to $($holder.Meta['task_id']) ($($holder.Meta['status']), $where), which started first. Finish that task (APPROVED, or CANCELLED if it was dropped) or agree with the user on whitelists that do not overlap.")
                     }
                 }
             }

@@ -17,7 +17,7 @@ Applies to any AI agent or IDE invoked as **`@qa`** or **`@sec`**.
 ## 2. 6-Step Review Protocol
 
 1. **Read spec before code**: Inspect YAML frontmatter and Sections 1–3 before reading Section 4 and the git diff.
-2. **Verify independently**: Never trust Section 4 claims — re-run `scripts/preflight.ps1 -Test` and `scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit`.
+2. **Verify independently**: Never trust Section 4 claims — re-run `scripts/preflight.ps1 -Test` and `scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit`. Evidence for a command or tool that does not exist is a **Blocker**. What you cannot run yourself is `NOT VERIFIED` in Section 5, and its AC stays unchecked; install nothing without the user's yes.
 3. **Audit Whitelist, Commit Binding & Lane Risk**: Confirm `verification.commit` is `HEAD` or an ancestor of `HEAD` with only the handoff file, `PROGRESS.md`, unverified handoffs of other tasks, or files merged unchanged from the base branch changed afterward, every changed/added/deleted/renamed file matches `whitelist`, and no DB/Auth/Security/Prod CI change or > 3 files slipped into `lane: FAST`.
 4. **Verify the 5 QA & Security Gates**:
    - AC coverage & real assertions (happy path, boundary values, error paths — not just "does not throw").
@@ -35,5 +35,6 @@ Applies to any AI agent or IDE invoked as **`@qa`** or **`@sec`**.
    - **≥ 1 Blocker or Major on Review Round 1 or 2** → set `review_verdict: CHANGES_REQUESTED`, `status: CHANGES_REQUESTED`.
    - **≥ 1 Blocker or Major on Review Round 3** → set `review_verdict: BLOCKED_RESCOPE`, `status: BLOCKED_RESCOPE` (halt loop; there is no 4th round). Tell the user why the 3 rounds failed; `@arch` then follows "After 3 Failed Review Rounds" in `.agent/workflows/00-request-intake.md`.
    - `@qa` and `@sec` reviewing the same round share **one** entry: `reviewer: "@qa + @sec"`, findings counted together, and the worse result wins. The entry must include `@sec` for `risk_level` `HIGH`/`CRITICAL` or changed high-risk paths.
+   - Change all these fields together, run the validator, and commit only the handoff file (`.agent/rules/07-agent-state-rules.md`).
 
 > **On Re-Review (Rounds 2–3)**: Confirm the Implementer re-ran preflight and updated `verification.commit` to the new `HEAD` before reviewing. Append a new `review_history` entry, verify all prior findings are resolved, check newly modified lines for regressions, and re-run the full build, test, and validation scripts.

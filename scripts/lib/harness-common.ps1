@@ -36,6 +36,21 @@ $HarnessClosedStatuses = @('FAILED', 'CANCELLED')
 # Statuses without a verified commit: such a handoff may be added or edited next to a verified task
 $HarnessUnverifiedStatuses = @('PENDING', 'IN_PROGRESS', 'CHANGES_REQUESTED', 'BLOCKED_RESCOPE') + $HarnessClosedStatuses
 
+# A task in one of these statuses holds the files of its whitelist: no other task may change them
+$HarnessHoldingStatuses = @('IN_PROGRESS', 'READY_FOR_REVIEW', 'CHANGES_REQUESTED', 'REVIEW_PASSED')
+# Allowed status changes, one per commit. '' = a new handoff. Every open status may also become CANCELLED.
+# REVIEW_PASSED and APPROVED go back when the verification became stale.
+$HarnessTransitions = @{
+    ''                  = @('PENDING', 'IN_PROGRESS', 'READY_FOR_REVIEW', 'BLOCKED_RESCOPE', 'FAILED')
+    'PENDING'           = @('IN_PROGRESS')
+    'IN_PROGRESS'       = @('PENDING', 'READY_FOR_REVIEW')
+    'READY_FOR_REVIEW'  = @('IN_PROGRESS', 'REVIEW_PASSED', 'CHANGES_REQUESTED', 'BLOCKED_RESCOPE')
+    'CHANGES_REQUESTED' = @('IN_PROGRESS', 'READY_FOR_REVIEW', 'BLOCKED_RESCOPE')
+    'REVIEW_PASSED'     = @('APPROVED', 'IN_PROGRESS', 'READY_FOR_REVIEW')
+    'APPROVED'          = @('IN_PROGRESS', 'READY_FOR_REVIEW')
+    'BLOCKED_RESCOPE'   = @('FAILED')
+}
+
 # Planning and reporting artifacts: a diff containing only these needs no task handoff.
 # Handoff templates are part of the harness, not planning artifacts.
 $HarnessPlanningRegex = '^(PROGRESS\.md$|docs/handoffs/(?!.*TEMPLATE\.md$)|docs/architecture/|02_Process/|03_Output/)'

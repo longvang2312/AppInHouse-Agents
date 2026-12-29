@@ -6,3 +6,4 @@
 4. **`03_Output/` holds only verified human-facing deliverables**: Publish here only after the task/Wave is `APPROVED`.
 5. **Clarify and Confirm Before Changing Anything**: Follow `.agent/workflows/00-request-intake.md`. No file, branch, or commit is created or changed for a new request until the user has confirmed the summary; anything outside it needs a new confirmation.
 6. **3-Round Review Circuit Breaker**: If Round 3 still fails review → set status to `BLOCKED_RESCOPE` and stop. `@arch` reconsiders the requirement and the approach with the user, then continues in a **new handoff** and closes the old one as `FAILED`, or closes it as `CANCELLED`. Never add a 4th round or reset the count in the same handoff.
+7. **Agent State & Tools**: Status changes follow ACID, and only real, approved tools are used. See `.agent/rules/07-agent-state-rules.md`.

@@ -37,6 +37,7 @@ whitelist:
 ## 3. Implementation & Verification Evidence (`@be`)
 - **Commit / Timestamp (UTC)**: `<sha> / YYYY-MM-DDTHH:MM:SSZ`
 - **Preflight & Test Exit Codes**: `preflight.ps1 -Test` → Exit Code `0` (`<summary>`)
+- **NOT VERIFIED (what & why)**: `None` *(its AC stays unchecked)*
 
 ## 4. Independent Review (`@qa` — 1 round typical, max 3)
 - **Review Date (UTC)**: `YYYY-MM-DD`

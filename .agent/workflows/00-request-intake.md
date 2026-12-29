@@ -74,7 +74,7 @@ Shall I start?
 ## Step 4 — Run the Whole Flow
 After the yes, work through `.agent/workflows/01-end-to-end-workflow.md` without asking for permission at each step: plan (STANDARD) → handoff → code and tests on a task branch with commits → independent review → up to `REVIEW_PASSED`.
 
-This also holds for a one-line change: use the Fast Lane handoff, but do not edit the file and stop there. If a step cannot run (no test command, a command was denied), tell the user which one and why.
+This also holds for a one-line change: use the Fast Lane handoff, but do not edit the file and stop there. If a step cannot run (no test command, a missing tool, a command was denied), tell the user which one and why. Commit every status change on its own (`.agent/rules/07-agent-state-rules.md`).
 
 Record the agreement in the handoff: YAML `requirements_confirmed: YYYY-MM-DD`, and the summary with the user's answers in Section 1. `scripts/validate-handoff.ps1` rejects a handoff that leaves `PENDING` while this field is still `null`. For several tasks agreed in one summary, record the same agreement in each handoff.
 
@@ -82,6 +82,8 @@ Start the independent review in a subagent or a new session. If the tool has nei
 
 ## Step 5 — Stop and Ask Again When
 - the work needs a file, behavior, or dependency outside the confirmed summary;
+- a tool or package is missing and would have to be installed;
+- another task in progress holds a file this task must change;
 - the code or data turns out to differ from what was agreed;
 - the task becomes `BLOCKED_RESCOPE` (see "After 3 Failed Review Rounds");
 - before each of these: signing `APPROVED`, deploying, deleting data or files the task did not create, and every push or merge that the release mode below does not cover.

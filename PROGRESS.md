@@ -23,6 +23,13 @@
 | :--- | :--- | :--- |
 | — | *(None yet — create from `docs/architecture/ADR-TEMPLATE.md` for major architectural decisions)* | — |
 
+### Small Project-Wide Decisions
+> One line each. Use an ADR if it is costly to reverse or affects several modules.
+
+| Date | Decision | Why |
+| :--- | :--- | :--- |
+| — | *(None yet)* | — |
+
 ---
 
 ## 3. Next Actions

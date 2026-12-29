@@ -30,7 +30,7 @@ When invoked with any alias below, adopt that role and read its `SKILL.md` under
 ### Alias & Separation-of-Duties Rules
 - **Alias Rule**: Each role has exactly one alias. When permissions diverge inside a role, separate the authority explicitly:
   - **`@qa` (Maker–Checker)**: A developer/agent who wrote code or tests for a task MUST NOT act as `@qa` to sign `REVIEW_PASSED` on that same task. `@qa` is strictly read-only on source code. `validate-handoff.ps1` enforces `implementer != review_history[].reviewer`, also when the reviewer is written with a pre-standard alias of the same role *(declarative check only — does not cryptographically prove identity)*.
-  - **`@arch`**: `@arch` owns technical architecture, ADRs, whitelist design, Wave prioritization, AC acceptance, and final `APPROVED` sign-off.
+  - **`@arch`**: `@arch` owns scope, technical architecture, ADRs, whitelist design, Wave prioritization, AC acceptance, and final `APPROVED` sign-off.
   - **`@ops`**: Local/CI packaging (`@ops`) must not implicitly grant production deployment or infrastructure mutation without explicit human approval.
 
 ---
@@ -91,7 +91,7 @@ PENDING ──► IN_PROGRESS ──► READY_FOR_REVIEW ──► REVIEW_PASSED
 ### Mandatory Transition Guards (Enforced by `scripts/validate-handoff.ps1`)
 - **`PENDING → any other status`**: `requirements_confirmed` holds the date the user confirmed the summary from Step 0 *(self-declared; handoffs created before v2.8 without this field are still accepted)*.
 - **`IN_PROGRESS → READY_FOR_REVIEW`**: `verification.preflight == PASSED`, `verification.commit` is `HEAD` or an ancestor of `HEAD` with all subsequent changes (committed or uncommitted) restricted strictly to the active handoff file or `PROGRESS.md` (any code edit after preflight invalidates old verification), structured evidence recorded in Section 4, and all diff changes stay strictly within active handoff `whitelist` (for `FAST` lane: max 3 changed files excluding handoff & `PROGRESS.md`, and no high-risk paths).
-- **`READY_FOR_REVIEW → REVIEW_PASSED / CHANGES_REQUESTED / BLOCKED_RESCOPE`**: Only `@qa` appends a new entry to `review_history` (incrementing `review_round` to match `review_history.Count`, with `reviewer != implementer`) bound to the reviewed `commit`.
+- **`READY_FOR_REVIEW → REVIEW_PASSED / CHANGES_REQUESTED / BLOCKED_RESCOPE`**: Only `@qa` / `@sec` append a new entry to `review_history` (incrementing `review_round` to match `review_history.Count`, with `reviewer != implementer`) bound to the reviewed `commit`.
   - `REVIEW_PASSED` requires `0` blockers, `0` majors, all ACs checked `[x]`, and `review_history[-1].commit == verification.commit`.
 - **`REVIEW_PASSED → APPROVED`**: Only `@arch` may sign `APPROVED` after `review_verdict == REVIEW_PASSED`, `verification.preflight == PASSED`, and commit-bound integrity passes. Any file that must change with the task (including `README.md`) is whitelisted and edited **before** `READY_FOR_REVIEW`; afterwards only the handoff file, `PROGRESS.md` and the user's `01_Input/` may change.
 - **Merge gate (CI, `-RequireApproved`)**: only `APPROVED` handoffs authorize changes. A PR containing only planning/reporting files (`PROGRESS.md`, `docs/handoffs/`, `docs/architecture/`, `02_Process/`, `03_Output/`) needs no approved handoff; changing a handoff template does.

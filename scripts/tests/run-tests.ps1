@@ -150,6 +150,15 @@ try {
         Write-Handoff -Status REVIEW_PASSED -Commit $sha -Reviewer $legacy
         Assert-Run "review by the old alias $legacy of the same role fails" 1 'Maker-checker violation' $validator $localArgs
     }
+    $oldAliases = [ordered]@{
+        '@pm' = '@arch'; '@backend' = '@be'; '@coder' = '@be'; '@data' = '@db'; '@reviewer' = '@qa'
+        '@ui' = '@fe'; '@devops' = '@ops'; '@deploy' = '@ops'
+    }
+    foreach ($old in $oldAliases.Keys) {
+        Write-Handoff -Status REVIEW_PASSED -Commit $sha -Reviewer $oldAliases[$old]
+        Write-RepoFile $handoff ([System.IO.File]::ReadAllText((Join-Path $work $handoff)) -replace '(?m)^implementer: "[^"]*"', "implementer: `"$old`"")
+        Assert-Run "old alias $old as implementer cannot be reviewed by $($oldAliases[$old])" 1 'Maker-checker violation' $validator $localArgs
+    }
     Write-Handoff -Status REVIEW_PASSED -Commit $sha -Reviewer '@qa + @sec'
     Assert-Run 'independent review passes' 0 '' $validator $localArgs
 

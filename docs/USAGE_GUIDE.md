@@ -67,8 +67,8 @@ Prompt `@be`, `@db`, or `@fe` (or combine them):
 > `@be @db Implement docs/handoffs/<module>/TASK-001-*.md strictly within its YAML whitelist, including any README.md update it lists. Commit your code, run scripts/preflight.ps1 -Test and scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit, record verification.commit + verification.preflight: PASSED and Section 4 evidence, then commit the handoff and set status: READY_FOR_REVIEW.`
 
 ### Step C — Independent QA & Security Review (Max 3 Rounds)
-Open a **separate session/agent** (or switch IDE, e.g., Gemini reviewing Claude's code) and prompt `@qa`:
-> `@qa Independently review docs/handoffs/<module>/TASK-001-*.md per docs/roles/CODE_REVIEWER.md. Stay strictly read-only on source code, re-run preflight and validate-handoff -CheckGitDiff -CheckCommit, append review_history (reviewer != implementer), update review_round, review_verdict, and status in YAML frontmatter, and log findings in Section 5.`
+Open a **separate session/agent** (or switch IDE, e.g., Gemini reviewing Claude's code) and prompt `@qa` + `@sec`:
+> `@qa @sec Independently review docs/handoffs/<module>/TASK-001-*.md per docs/roles/CODE_REVIEWER.md. Stay strictly read-only on source code, re-run preflight and validate-handoff -CheckGitDiff -CheckCommit, append review_history (reviewer != implementer), update review_round, review_verdict, and status in YAML frontmatter, and log findings in Section 5.`
 
 - **If `CHANGES_REQUESTED` (Rounds 1–2)**: Send the findings back to `@be` / `@fe` to fix, re-run preflight, and re-submit for review.
 - **If Round 3 still has Blocker/Major**: Reviewer sets `status: BLOCKED_RESCOPE`. Stop coding and escalate to `@arch`:

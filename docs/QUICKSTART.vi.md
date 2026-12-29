@@ -106,7 +106,7 @@ Dùng `@fe` cho giao diện và `@db` cho database.
 
 Mở **phiên chat mới** hoặc dùng một AI khác, để bên viết code không tự chấm bài mình:
 
-> @qa Review độc lập TASK-001 theo docs/roles/CODE_REVIEWER.md.
+> @qa @sec Review độc lập TASK-001 theo docs/roles/CODE_REVIEWER.md.
 
 | Kết quả | Việc tiếp theo |
 | :--- | :--- |

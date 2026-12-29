@@ -39,6 +39,8 @@ $E2ECommand   = $config.e2eCommand
 # Runs lintCommand or e2eCommand in its own PowerShell process and sets $script:commandExitCode. An 'exit', a 'cd',
 # or a missing tool in the command can then not stop or change the checks after it.
 # The output is not piped or captured: a pipe would wait for background processes the command leaves behind.
+# SetShouldExit instead of 'exit': 'exit' drops tables of objects that are not printed yet.
+# No progress records: Windows PowerShell writes them as CLIXML when stderr is redirected.
 function Invoke-IsolatedCommand {
     param([string]$Command)
     # The same PowerShell as this one; from PATH when it is not in $PSHOME (e.g. installed as a .NET tool)
@@ -47,15 +49,22 @@ function Invoke-IsolatedCommand {
     $quoted = [System.Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($Command)
     $code = @"
 `$ErrorActionPreference = 'Stop'
+`$ProgressPreference = 'SilentlyContinue'
 `$global:LASTEXITCODE = 0
 foreach (`$once in 1) {
-    try { Invoke-Expression '$quoted' } catch { Write-Host "`$_" -ForegroundColor Red; exit 1 }
+    try { Invoke-Expression '$quoted' } catch { Write-Host "`$_" -ForegroundColor Red; `$global:LASTEXITCODE = 1 }
 }
-exit `$LASTEXITCODE
+`$host.SetShouldExit(`$global:LASTEXITCODE)
 "@
     $encoded = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($code))
-    & $shell -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand $encoded
-    $script:commandExitCode = $LASTEXITCODE
+    $script:commandExitCode = 1
+    try {
+        & $shell -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand $encoded
+        $script:commandExitCode = $LASTEXITCODE
+    } catch {
+        # e.g. the command is too long for the command line of the system
+        Write-Host "$($_.Exception.Message)" -ForegroundColor Red
+    }
 }
 
 try {

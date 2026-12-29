@@ -19,4 +19,4 @@
    - **Main flow**: the changed flow really runs against the running app and its real local or test dependencies; record the request or UI steps and the observed result (status code, screen, stored row, processed job).
    - **Logs**: no unhandled exception or unexpected error during that run; name the log that was checked.
    - **Safety**: use a local or test environment, never production, and keep secrets and PII out of the evidence.
-   - **Cannot run**: record `NOT VERIFIED: <what> — <why>`. The AC stays unchecked and Runtime & UI/UX Behavior is graded C at best (`docs/roles/CODE_REVIEWER.md`, Section 3), so the task cannot pass review.
+   - **Cannot run**: record `NOT VERIFIED: <what> — <why>`. The implementer tells the user what is missing **before** setting `READY_FOR_REVIEW`, so no review round is wasted. The AC of the affected flow stays unchecked and Runtime & UI/UX Behavior is graded C at best (`docs/roles/CODE_REVIEWER.md`, Section 3), so the task cannot pass review until the flow is verified or the user agrees to change that AC (Rule 07, Section 2).

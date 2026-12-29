@@ -108,14 +108,14 @@ Define the business goal, API/DB/UI contracts, security constraints, and edge-ca
 - NOT VERIFIED (what & why): `None`
 
 ### Evaluator Rubric
-*(`docs/roles/CODE_REVIEWER.md`, Section 3; `REVIEW_PASSED` needs every grade at B or higher)*
+*(`docs/roles/CODE_REVIEWER.md`, Section 3; one row per dimension and round, keep earlier rounds; `REVIEW_PASSED` needs no grade below B, a justified `N/A` is fine)*
 
-| Dimension | Grade (A/B/C/D or N/A) | Reason |
-| :--- | :-: | :--- |
-| Functional Correctness | — | — |
-| Architecture & Boundaries | — | — |
-| Test & E2E Coverage | — | — |
-| Runtime & UI/UX Behavior | — | — |
+| Round | Dimension | Grade (A/B/C/D or N/A) | Reason |
+| :-: | :--- | :-: | :--- |
+| 1 | Functional Correctness | — | — |
+| 1 | Architecture & Boundaries | — | — |
+| 1 | Test & E2E Coverage | — | — |
+| 1 | Runtime & UI/UX Behavior | — | — |
 
 ### Findings
 | # | Round | Severity | File:Line | Issue | Recommendation |

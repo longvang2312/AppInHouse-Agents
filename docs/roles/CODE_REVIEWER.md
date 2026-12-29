@@ -8,7 +8,7 @@ Applies to any AI agent or IDE invoked as **`@qa`** or **`@sec`**.
 
 | Allowed | Strictly Forbidden |
 | :--- | :--- |
-| Read any file in the repository; run read-only build, test, and validation commands | **NEVER edit source code, tests, or config** (even minor typos — log as a finding for the Implementer) |
+| Read any file in the repository; run read-only build, test, and validation commands; start the app and run its main flow in a local or test environment, including the test data that flow writes (Rule 03, item 6) | **NEVER edit source code, tests, or config** (even minor typos — log as a finding for the Implementer) |
 | Append a new entry to `review_history`, update `review_round`, `review_verdict`, `status` in YAML frontmatter, and update Section 5 of the active Handoff | NEVER overwrite or delete previous `review_history` entries; NEVER alter the task specification, AC, or `whitelist` (`@arch`'s responsibility) |
 | Transition status: `READY_FOR_REVIEW` → `REVIEW_PASSED` / `CHANGES_REQUESTED` / `BLOCKED_RESCOPE` | NEVER set status to `APPROVED` (`@arch`'s sign-off); NEVER review a task whose code you implemented (validator checks `reviewer != implementer` as a declarative guard — does not cryptographically prove identity) |
 
@@ -26,8 +26,8 @@ Applies to any AI agent or IDE invoked as **`@qa`** or **`@sec`**.
    - Zero hardcoded secrets; zero secret/PII leakage in logs or responses.
    - Defenses against Injection, SSRF, XSS, and CSRF.
 5. **Classify Findings & Grade the Rubric** (Section 3):
-   - 🔴 **Blocker**: Functional bug, security vulnerability, Whitelist violation, invalid Fast Lane risk, stale commit verification, failing test, or build error/warning.
-   - 🟡 **Major**: Missing critical error-path tests, weak error handling, clear concurrency/performance risk.
+   - 🔴 **Blocker**: Functional bug that breaks the main flow or corrupts data, runtime error in the changed flow, security vulnerability, Whitelist violation, invalid Fast Lane risk, stale commit verification, failing test, or build error/warning.
+   - 🟡 **Major**: Partial pass (the main flow works, but an AC or edge case fails), noticeable coupling or drift, mocked unit tests only, flaky or unverified runtime where Runtime Evidence is required, missing critical error-path tests, weak error handling, clear concurrency/performance risk.
    - 🔵 **Minor**: Naming, simplification, comments — **does NOT block `REVIEW_PASSED`**.
 6. **Record History & Apply the 3-Round Circuit Breaker**:
    - Append an entry to `review_history` (`round`, `reviewer`, `commit`, `result`, `blockers`, `majors`) and set `review_round` equal to `review_history.Count`.
@@ -52,6 +52,6 @@ Grade all 4 dimensions in every review round and record each grade with a one-li
 | **Test & E2E Coverage** | Unit + integration + real flow/E2E where applicable | Unit + main flow | Mocked unit tests only | Missing or failing tests |
 | **Runtime & UI/UX Behavior** | Verified running end-to-end, clean logs, responsive and accessible UI | Minor visual/UX nit | Flaky or unverified runtime | Runtime errors or broken UX |
 
-- **Pass bar**: `REVIEW_PASSED` requires **every dimension at B or higher AND 0 Blocker AND 0 Major**. Grades are never averaged.
+- **Pass bar**: `REVIEW_PASSED` requires **no dimension below B AND 0 Blocker AND 0 Major**; a justified `N/A` does not count against it. Grades are never averaged.
 - **Grades match findings**: every C has at least one 🟡 Major finding and every D at least one 🔴 Blocker, because the validator counts findings, not grades. A dimension with an open Major is at most C; with an open Blocker it is D.
 - **`N/A`**: allowed only when the dimension cannot apply (e.g. runtime for a docs-only change), with the reason. Runtime & UI/UX Behavior is never `N/A` when the task touches an API, UI, DB, or background service; the proof it needs is "Runtime Evidence" in `.agent/rules/03-qa-and-security-rules.md`.

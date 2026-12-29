@@ -7,7 +7,7 @@ flowchart TD
     P --> H["3. docs/handoffs/TASK-xxx.md\n@arch creates Handoff (PENDING)\nSections 1-3: Spec + Whitelist + AC"]
     H --> C["4. Implementation (IN_PROGRESS)\n@be / @db / @fe\nCode + README (if whitelisted) + Preflight + Full Tests → Section 4"]
     C --> R{"5. Independent Review (READY_FOR_REVIEW)\n@qa + @sec (read-only)\nPer docs/roles/CODE_REVIEWER.md"}
-    R -- "0 Blocker, 0 Major" --> PASS["REVIEW_PASSED"]
+    R -- "0 Blocker, 0 Major, no grade below B" --> PASS["REVIEW_PASSED"]
     R -- "Blocker/Major (Rounds 1..2)" --> FIX["CHANGES_REQUESTED"]
     FIX --> C
     R -- "Round 3 still fails" --> BLOCK["BLOCKED_RESCOPE\nStop → reconsider requirement & approach with the user"]

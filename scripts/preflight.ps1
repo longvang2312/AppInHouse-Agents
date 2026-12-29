@@ -36,34 +36,44 @@ $BuildCommand = $config.buildCommand
 $TestCommand  = $config.testCommand
 $E2ECommand   = $config.e2eCommand
 
+# Code of the child process that runs one configured command, passed in $env:HARNESS_COMMAND.
+# It may only add a failure, never turn one into a success: a tool can also report it with $host.SetShouldExit(n).
+# - SetShouldExit instead of 'exit': 'exit' drops tables of objects that are not printed yet.
+# - 'finally' and 'foreach': 'break' in the command must not skip the last check.
+# No double quotes in this text: Windows PowerShell removes them when it starts a program.
+$isolatedRunner = @'
+$ErrorActionPreference = 'Stop'
+$global:LASTEXITCODE = 0
+$HARNESS_COMMAND = $env:HARNESS_COMMAND
+$env:HARNESS_COMMAND = $null
+try {
+    foreach ($once in 1) {
+        try { Invoke-Expression $HARNESS_COMMAND } catch { Write-Host ([string]$_) -ForegroundColor Red; $global:LASTEXITCODE = 1 }
+    }
+} finally {
+    if ($global:LASTEXITCODE -ne 0) { $host.SetShouldExit($global:LASTEXITCODE) }
+}
+'@
+
 # Runs lintCommand or e2eCommand in its own PowerShell process and sets $script:commandExitCode. An 'exit', a 'cd',
 # or a missing tool in the command can then not stop or change the checks after it.
 # The output is not piped or captured: a pipe would wait for background processes the command leaves behind.
-# SetShouldExit instead of 'exit': 'exit' drops tables of objects that are not printed yet.
-# No progress records: Windows PowerShell writes them as CLIXML when stderr is redirected.
+# -Command with plain text, not -EncodedCommand: that makes Windows PowerShell write CLIXML to a redirected stderr.
 function Invoke-IsolatedCommand {
     param([string]$Command)
     # The same PowerShell as this one; from PATH when it is not in $PSHOME (e.g. installed as a .NET tool)
     $name = if ($PSVersionTable.PSEdition -eq 'Core') { 'pwsh' } else { 'powershell' }
     $shell = @("$name.exe", $name | ForEach-Object { Join-Path $PSHOME $_ } | Where-Object { Test-Path $_ -PathType Leaf }) + $name | Select-Object -First 1
-    $quoted = [System.Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($Command)
-    $code = @"
-`$ErrorActionPreference = 'Stop'
-`$ProgressPreference = 'SilentlyContinue'
-`$global:LASTEXITCODE = 0
-foreach (`$once in 1) {
-    try { Invoke-Expression '$quoted' } catch { Write-Host "`$_" -ForegroundColor Red; `$global:LASTEXITCODE = 1 }
-}
-`$host.SetShouldExit(`$global:LASTEXITCODE)
-"@
-    $encoded = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($code))
     $script:commandExitCode = 1
     try {
-        & $shell -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand $encoded
+        $env:HARNESS_COMMAND = $Command
+        & $shell -NoProfile -NonInteractive -Command $isolatedRunner
         $script:commandExitCode = $LASTEXITCODE
     } catch {
-        # e.g. the command is too long for the command line of the system
+        # e.g. the command is longer than the system allows
         Write-Host "$($_.Exception.Message)" -ForegroundColor Red
+    } finally {
+        $env:HARNESS_COMMAND = $null
     }
 }
 

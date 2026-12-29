@@ -770,7 +770,7 @@ try {
     Assert-Run 'a failing lint fails preflight, build and test still run, e2e is skipped' 1 '(?s)^(?!.*\[E2E\]).*Lint failed.*Build clean.*All tests passed.*End-to-end tests were not run.*Preflight FAILED' 'preflight.ps1' @('-Test', '-E2E')
     Write-RepoFile 'harness.config.json' ($layers -f 'no-such-linter-xyz', $ok, $ok)
     Assert-Run 'a missing lint tool fails preflight and the build still runs' 1 '(?s)no-such-linter-xyz.*Lint failed.*Build clean.*Preflight FAILED' 'preflight.ps1'
-    foreach ($case in @(@('exit 0', 'Lint clean'), @('git --version; exit $LASTEXITCODE', 'Lint clean'), @('exit 5', 'Lint failed \(exit code 5\)'), @('break', 'Lint clean'), @("throw ''", 'Lint failed'), @('git no-such-command; break', 'Lint failed'))) {
+    foreach ($case in @(@('exit 0', 'Lint clean'), @('git --version; exit $LASTEXITCODE', 'Lint clean'), @('exit 5', 'Lint failed \(exit code 5\)'), @('break', 'Lint clean'), @("throw ''", 'Lint failed'), @('git no-such-command; break', 'Lint failed'), @('git no-such-command; break outer', 'Lint failed'), @('$host.SetShouldExit(2)', 'Lint failed \(exit code 2\)'))) {
         Write-RepoFile 'harness.config.json' ($layers -f $case[0], $bad, $ok)
         Assert-Run "build and test still run after lintCommand '$($case[0])'" 1 "(?s)$($case[1]).*Build failed.*All tests passed.*Preflight FAILED" 'preflight.ps1' @('-Test')
     }
@@ -778,6 +778,14 @@ try {
         Write-RepoFile 'harness.config.json' ($layers -f "[pscustomobject]@{ File = 'found-here' }; $($case[0])", $ok, $ok)
         Assert-Run "objects from lintCommand are printed before '$($case[0])', without CLIXML" $(if ($case[1] -eq 'Lint clean') { 0 } else { 1 }) "(?s)^(?!.*CLIXML)(?=.*\n\[(PASS|FAIL)\] Lint).*\nfound-here.*$($case[1])" 'preflight.ps1'
     }
+    foreach ($case in @(@("Write-Warning 'careful'", 'Lint clean'), @("throw 'stop'", 'Lint failed'), @('no-such-linter-xyz', 'Lint failed'), @("Write-Progress 'busy'", 'Lint clean'))) {
+        Write-RepoFile 'harness.config.json' ($layers -f $case[0], $ok, $ok)
+        Assert-Run "no CLIXML in the output of lintCommand '$($case[0])'" $(if ($case[1] -eq 'Lint clean') { 0 } else { 1 }) "(?s)^(?!.*(CLIXML|</Objs>)).*\n\[(PASS|FAIL)\] $($case[1])" 'preflight.ps1'
+    }
+    Write-RepoFile 'harness.config.json' ($layers -f ('git --version #' + ('x' * 140000)), $ok, $ok)
+    Assert-Run 'a lintCommand that is too long fails and the build still runs' 1 '(?s)Lint failed.*Build clean.*Preflight FAILED' 'preflight.ps1'
+    Write-RepoFile 'harness.config.json' ($layers -f $ok, $ok, '$host.SetShouldExit(2)')
+    Assert-Run 'a failure reported with SetShouldExit in e2eCommand fails preflight' 1 '(?s)End-to-end tests failed \(exit code 2\).*Preflight FAILED' 'preflight.ps1' @('-E2E')
     Write-RepoFile 'harness.config.json' ($layers -f "Write-Output 'it''s shown'", $ok, 'exit 3')
     Assert-Run 'quotes and output of lintCommand are kept, and an exit in e2eCommand fails preflight' 1 "(?s)\[LINT\][^\n]*\n\s*it's shown.*End-to-end tests failed \(exit code 3\).*Preflight FAILED" 'preflight.ps1' @('-E2E')
     Write-RepoFile 'harness.config.json' ($layers -f 'cd docs; git --version', 'git ls-files --error-unmatch AGENTS.md', $ok)

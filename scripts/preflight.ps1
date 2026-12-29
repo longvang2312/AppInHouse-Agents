@@ -40,7 +40,8 @@ $E2ECommand   = $config.e2eCommand
 # It may only add a failure, never turn one into a success: a tool can also report it with $host.SetShouldExit(n).
 # - SetShouldExit instead of 'exit': 'exit' drops tables of objects that are not printed yet.
 # - 'finally' and 'foreach': 'break' in the command must not skip the last check.
-# - A multiple of 256 becomes 1: Linux keeps only the low 8 bits of an exit code, so 256 would arrive as 0.
+# - A script or tool that ends with a multiple of 256 gives 1: Linux keeps only the low 8 bits, so 256 would arrive as 0.
+#   Known limit: 'exit 256' or $host.SetShouldExit(256) in the command itself still arrives as 0 on Linux.
 # No double quotes in this text: Windows PowerShell removes them when it starts a program.
 $isolatedRunner = @'
 $ErrorActionPreference = 'Stop'

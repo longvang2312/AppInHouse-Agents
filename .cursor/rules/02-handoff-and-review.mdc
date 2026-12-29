@@ -8,6 +8,6 @@ alwaysApply: false
 
 When working on any file in `docs/handoffs/`:
 - Follow `AGENTS.md` and `docs/roles/CODE_REVIEWER.md`.
-- Keep status values strictly within: `PENDING`, `IN_PROGRESS`, `READY_FOR_REVIEW`, `CHANGES_REQUESTED`, `BLOCKED_RESCOPE`, `REVIEW_PASSED`, `APPROVED`.
-- Reviewers (`@qa` / `@sec`) NEVER edit source code — only record findings in Section 5.
-- Max 3 review rounds: if Round 3 still has Blocker/Major findings, set status to `BLOCKED_RESCOPE` and escalate to `@arch`.
+- Keep status values strictly within: `PENDING`, `IN_PROGRESS`, `READY_FOR_REVIEW`, `CHANGES_REQUESTED`, `BLOCKED_RESCOPE`, `REVIEW_PASSED`, `APPROVED`, `FAILED`, `CANCELLED`.
+- Reviewers (`@qa` / `@sec`) NEVER edit source code — only write Section 5 and the YAML review fields (`review_history`, `review_round`, `review_verdict`, `status`).
+- Max 3 review rounds: if Round 3 still has Blocker/Major findings, set `BLOCKED_RESCOPE` and stop. Reconsider the requirement and approach with the user, continue in a new handoff, and close the old one as `FAILED` or `CANCELLED` ("After 3 Failed Review Rounds" in `.agent/workflows/00-request-intake.md`).

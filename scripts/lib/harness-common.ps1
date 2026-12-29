@@ -4,13 +4,26 @@
     Compatible with Windows PowerShell 5.1 and PowerShell 7+ (pwsh).
 #>
 
+# True while the project has not filled in its name. With -BaseRefs, the base branch must agree, so a branch
+# cannot switch the gates off by putting the placeholder back. A base without the file is a first installation.
 function Test-TemplateMode {
-    param([string]$Root)
+    param([string]$Root, [string[]]$BaseRefs = @())
     $overviewPath = Join-Path $Root '.agent\knowledge\01-project-overview.md'
     if (-not (Test-Path $overviewPath)) { return $false }
     $raw = Get-Content -Path $overviewPath -Raw -Encoding UTF8
-    return ($raw -match '<Project Name>')
+    if ($raw -notmatch '<Project Name>') { return $false }
+    foreach ($ref in $BaseRefs) {
+        if ([string]::IsNullOrWhiteSpace($ref)) { continue }
+        $base = @(Invoke-GitQuiet -C $Root show "${ref}:.agent/knowledge/01-project-overview.md") -join "`n"
+        if ($LASTEXITCODE -eq 0 -and $base -notmatch '<Project Name>') { return $false }
+    }
+    return $true
 }
+
+# Handoff statuses that end a task without approval
+$HarnessClosedStatuses = @('FAILED', 'CANCELLED')
+# Statuses without a verified commit: such a handoff may be added or edited next to a verified task
+$HarnessUnverifiedStatuses = @('PENDING', 'IN_PROGRESS', 'CHANGES_REQUESTED', 'BLOCKED_RESCOPE') + $HarnessClosedStatuses
 
 # Planning and reporting artifacts: a diff containing only these needs no task handoff.
 # Handoff templates are part of the harness, not planning artifacts.
@@ -49,7 +62,68 @@ function Get-HarnessConfig {
 # Runs git without stderr. With $ErrorActionPreference = 'Stop', Windows PowerShell 5.1 turns redirected
 # native stderr into a terminating error; the function-local 'Continue' prevents that.
 # Callers read $LASTEXITCODE. Do not pass a bare '--' argument: PowerShell consumes it.
+# File names come back as readable UTF-8 (git's quoting off, console decoding set for this call only).
 function Invoke-GitQuiet {
     $ErrorActionPreference = 'Continue'
-    & git @args 2>$null
+    $previous = $null
+    try {
+        if ([Console]::OutputEncoding.CodePage -ne 65001) {
+            $previous = [Console]::OutputEncoding
+            [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+        }
+    } catch { $previous = $null }
+    try { & git -c core.quotepath=off @args 2>$null }
+    finally { if ($previous) { try { [Console]::OutputEncoding = $previous } catch { } } }
+}
+
+function Resolve-CompareRef {
+    param([string]$Root, [string]$RefName)
+    if ([string]::IsNullOrWhiteSpace($RefName)) { return '' }
+    $null = Invoke-GitQuiet -C $Root rev-parse --verify "$RefName^{commit}"
+    if ($LASTEXITCODE -ne 0) {
+        return $null
+    }
+    $mb = (Invoke-GitQuiet -C $Root merge-base $RefName HEAD)
+    if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($mb)) {
+        return $mb.Trim()
+    }
+    return $RefName
+}
+
+# Resolves a branch name via both 'origin/<name>' and '<name>', keeping the merge-base closest to HEAD
+# (either copy may be stale). Returns $null when neither exists.
+function Resolve-BranchCompareRef {
+    param([string]$Root, [string]$Branch)
+    $best = $null
+    foreach ($candidate in @("origin/$Branch", $Branch)) {
+        $mb = Resolve-CompareRef -Root $Root -RefName $candidate
+        if ($null -eq $mb) { continue }
+        if ($null -eq $best) { $best = $mb; continue }
+        $null = Invoke-GitQuiet -C $Root merge-base --is-ancestor $best $mb
+        if ($LASTEXITCODE -eq 0) { $best = $mb }
+    }
+    return $best
+}
+
+# Files changed since the verified commit (committed or not) that need a new verification.
+# Not stale: -Allowed, PROGRESS.md, 01_Input/, and files that only came in by merging the base branch
+# (same content as the base, and not part of what the task itself had changed at the verified commit).
+function Get-StalePaths {
+    param([string]$Root, [string]$Commit, [string]$CompareRef, [string[]]$Allowed = @())
+    $untracked = @(Invoke-GitQuiet -C $Root ls-files --others --exclude-standard)
+    $changed = @(Invoke-GitQuiet -C $Root diff --name-only --no-renames $Commit) + $untracked
+    $ownOrDifferent = $null
+    if ($CompareRef) {
+        $fork = Invoke-GitQuiet -C $Root merge-base $CompareRef $Commit
+        if ($LASTEXITCODE -eq 0 -and $fork) {
+            $ownOrDifferent = @(Invoke-GitQuiet -C $Root diff --name-only --no-renames $CompareRef) + $untracked +
+                @(Invoke-GitQuiet -C $Root diff --name-only --no-renames $fork $Commit)
+        }
+    }
+    foreach ($entry in @($changed | Where-Object { $_ } | Sort-Object -Unique)) {
+        $p = $entry.Trim('"').Replace('\', '/')
+        if ($p -ieq 'PROGRESS.md' -or $p -imatch '^01_Input/' -or $Allowed -contains $p) { continue }
+        if ($null -ne $ownOrDifferent -and $ownOrDifferent -notcontains $entry) { continue }
+        $p
+    }
 }

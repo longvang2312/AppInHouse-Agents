@@ -33,7 +33,8 @@ try {
     Write-Host "=== Coding Agent Preflight ===" -ForegroundColor Cyan
     $failed = $false
     $skippedSteps = New-Object System.Collections.Generic.List[string]
-    $isTemplateMode = Test-TemplateMode -Root $repoRoot
+    $templateRefs = if ([string]::IsNullOrWhiteSpace($BaseRef)) { @("origin/$($config.mainBranch)", $config.mainBranch) } else { @($BaseRef) }
+    $isTemplateMode = Test-TemplateMode -Root $repoRoot -BaseRefs $templateRefs
     # 1. Git working tree
     if (Test-Path (Join-Path $repoRoot '.git')) {
         $branch  = (& git branch --show-current 2>&1)

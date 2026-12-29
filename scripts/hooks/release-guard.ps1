@@ -67,15 +67,20 @@ try {
     $flag = '--?[\w-]+(?:=(?:' + $word + ')?)?'
     $ghMerge = [regex]::Match($command, "\bgh(?:\.exe)?(?:\s+$flag(?:\s+(?!pr\s)$word)?)*\s+pr(?:\s+$flag(?:\s+(?!merge\b)$word)?)*\s+merge\b(?<args>[^;&|\r\n]*)", $options)
     $apiPullMerge = $command -match '/pulls/[^/\s"'']+/merge\b|\bmergePullRequest\b|\benablePullRequestAutoMerge\b'
-    $apiRefWrite = $command -match '/merges\b|\bmergeBranch\b|\b(create|update|delete)Refs?\b' -or
+    $apiRefWrite = $command -match '/merges\b|\bmergeBranch\b|\bcreateCommitOnBranch\b|\b(create|update|delete)Refs?\b' -or
         ($command -match '/git/refs\b' -and $command -match '\s(-X|--method|--request|-[fFd]|--field|--raw-field|--data\S*|--input|-Method|-Body)\b')
+    $apiFileWrite = $command -match '/contents/|/dispatches\b' -and $command -notmatch '\s(-X|--method|--request|-Method)[\s=]*["'']?GET\b' -and
+        $command -match '\s(-X|--method|--request|-[fFd]|--field|--raw-field|--data\S*|--input|-Method|-Body)\b'
+    $startsRun = $command -match '\bgh(\.exe)?\s[^;&|\r\n]*\b(workflow\s+run|release\s+(create|delete|edit|upload))\b'
     $gitEvents = [regex]::Matches($command, @"
 (?x) (?<paren>\(\s*)? (?<![\w./-]) (?:cd|pushd|Set-Location|sl)\s+(?:(?:-Path|-LiteralPath|/d|--)\s+)? (?<cd>$word)
 | (?<popd>\b(?:popd|Pop-Location)\b)
 | \bgit(?:\.exe)?["']? (?<global>(?:\s+-[Cc]\s+$word | \s+$flag)*) \s+["']?(?<verb>push|merge|switch|checkout)["']?(?![\w-]) (?<args>[^;&|\r\n)]*)
 "@, $options)
     $releases = @($gitEvents | Where-Object { $_.Groups['verb'].Value -in @('push', 'merge') })
-    if (-not $ghMerge.Success -and -not $apiPullMerge -and -not $apiRefWrite -and $releases.Count -eq 0) { exit 0 }
+    if (-not $ghMerge.Success -and -not $apiPullMerge -and -not $apiRefWrite -and -not $apiFileWrite -and -not $startsRun -and $releases.Count -eq 0) { exit 0 }
+    if ($apiFileWrite) { Request-Confirmation 'This call changes files or starts a workflow on the remote directly.' }
+    if ($startsRun) { Request-Confirmation 'This starts a workflow or changes a release on the remote, which may deploy.' }
 
     . (Join-Path $repoRoot 'scripts/lib/harness-common.ps1')
     $config = Get-HarnessConfig -Root $repoRoot

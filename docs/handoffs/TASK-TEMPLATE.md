@@ -10,6 +10,9 @@ review_round: 0
 review_verdict: PENDING
 approval_required: true
 requirements_confirmed: null # YYYY-MM-DD the user said yes to the summary; required to leave PENDING
+supersedes: null # task_id of the FAILED/CANCELLED task this one replaces
+superseded_by: null # FAILED only: task_id of the new handoff
+closed_reason: null # FAILED/CANCELLED only: why, in one line
 created: YYYY-MM-DD
 verification:
   commit: null
@@ -37,10 +40,10 @@ whitelist:
 - **Reference**: `02_Process/plans/PLAN-<wave>.md` *(or direct user prompt)*
 
 > **Machine-Readable Metadata**: Validated by `scripts/validate-handoff.ps1` and scanned by `scripts/handoff-status.ps1`.
-> - Valid `status`: `PENDING`, `IN_PROGRESS`, `READY_FOR_REVIEW`, `CHANGES_REQUESTED`, `BLOCKED_RESCOPE`, `REVIEW_PASSED`, `APPROVED`.
+> - Valid `status`: `PENDING`, `IN_PROGRESS`, `READY_FOR_REVIEW`, `CHANGES_REQUESTED`, `BLOCKED_RESCOPE`, `REVIEW_PASSED`, `APPROVED`, `FAILED` (not passed after 3 rounds, replaced by a new handoff), `CANCELLED` (dropped).
 > - Valid `lane`: `STANDARD`, `FAST` (DB/Auth/Security/Prod CI MUST be `STANDARD`; Fast Lane max 3 changed files excluding handoff & `PROGRESS.md`).
 > - `implementer`: Self-declared implementer alias (must not match any `review_history[].reviewer`; declarative check only, does not prove identity).
-> - Valid `verification.preflight`: `NOT_RUN`, `PASSED`, `FAILED`. `verification.commit` MUST be `HEAD` or an ancestor of `HEAD` with all subsequent changes (committed or uncommitted) restricted strictly to this handoff file or `PROGRESS.md`.
+> - Valid `verification.preflight`: `NOT_RUN`, `PASSED`, `FAILED`. `verification.commit` MUST be `HEAD` or an ancestor of `HEAD` with all subsequent changes (committed or uncommitted) restricted strictly to this handoff file, `PROGRESS.md`, unverified handoffs of other tasks, or files merged unchanged from the base branch.
 > - `review_round` MUST equal the number of entries in `review_history`.
 
 ---

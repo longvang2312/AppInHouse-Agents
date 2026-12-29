@@ -12,6 +12,6 @@ description: Security Reviewer role (@sec). Use when auditing AuthN, AuthZ, data
 5. **Injection & Web Defenses**: Input validation, parameterized SQL, SSRF outbound host checks, HTML encoding (XSS), and CSRF protection on state-changing UI endpoints?
 
 ## Rules
-- Partner with `@qa` to log findings in **Section 5** per `docs/roles/CODE_REVIEWER.md`.
+- Partner with `@qa` to log findings in **Section 5** per `docs/roles/CODE_REVIEWER.md`; both reviews of one round share one `review_history` entry (`reviewer: "@qa + @sec"`).
 - Every confirmed security vulnerability is a **🔴 Blocker**.
 - NEVER edit source code while acting as `@sec`.

@@ -10,6 +10,9 @@ review_round: 0
 review_verdict: PENDING
 approval_required: true
 requirements_confirmed: null # YYYY-MM-DD the user said yes to the summary; required to leave PENDING
+supersedes: null # task_id of the FAILED/CANCELLED task this one replaces
+superseded_by: null # FAILED only: task_id of the new handoff
+closed_reason: null # FAILED/CANCELLED only: why, in one line
 created: YYYY-MM-DD
 verification:
   commit: null

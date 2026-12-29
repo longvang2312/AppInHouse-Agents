@@ -16,7 +16,8 @@ try {
     $payload = [Console]::In.ReadToEnd() | ConvertFrom-Json
     . (Join-Path $repoRoot 'scripts/lib/harness-common.ps1')
     . (Join-Path $repoRoot 'scripts/lib/turn-state.ps1')
-    if (Test-TemplateMode -Root $repoRoot) { exit 0 }
+    $config = Get-HarnessConfig -Root $repoRoot
+    if (Test-TemplateMode -Root $repoRoot -BaseRefs @("origin/$($config.mainBranch)", $config.mainBranch)) { exit 0 }
 
     $statePath = Get-TurnStatePath -Root $repoRoot -SessionId ([string]$payload.session_id)
     if (-not $statePath -or -not (Test-Path $statePath)) { exit 0 }
@@ -34,7 +35,6 @@ try {
     if ($code.Count -eq 0) { exit 0 }
 
     $problems = New-Object System.Collections.Generic.List[string]
-    $config = Get-HarnessConfig -Root $repoRoot
     $branch = "$(Invoke-GitQuiet -C $repoRoot rev-parse --abbrev-ref HEAD)".Trim()
     if ($branch -eq $config.mainBranch -and @($code | Where-Object { $uncommitted -contains $_ }).Count -gt 0) {
         $problems.Add("You are editing on '$branch'. Create a task branch (git switch -c <type>/<name>); uncommitted changes move with you.")
@@ -67,6 +67,8 @@ try {
     }
 
     $unfinished = @($statuses.GetEnumerator() | Where-Object { $_.Value -in @('PENDING', 'IN_PROGRESS', 'READY_FOR_REVIEW', 'CHANGES_REQUESTED') } | ForEach-Object { "$($_.Key) is still $($_.Value)" })
+    # After 3 failed rounds the agent must stop and talk to the user, not continue
+    if (@($statuses.Values | Where-Object { $_ -eq 'BLOCKED_RESCOPE' -or $_ -in $HarnessClosedStatuses }).Count -gt 0) { $unfinished = @() }
     $nudge = ($problems.Count -eq 0 -and $unfinished.Count -gt 0 -and -not $state.nudged)
     if ($problems.Count -eq 0 -and -not $nudge) { exit 0 }
 

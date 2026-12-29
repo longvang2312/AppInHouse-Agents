@@ -85,17 +85,23 @@ PENDING ──► IN_PROGRESS ──► READY_FOR_REVIEW ──► REVIEW_PASSED
                              CHANGES_REQUESTED
                                          │ (Round 3 still fails)
                                          ▼
-                                  BLOCKED_RESCOPE ──► Stop; return to @arch to re-scope/split task
+                                  BLOCKED_RESCOPE ──► Stop; reconsider requirement & approach with the user
+                                         │
+                                         ├──► FAILED    (replaced by a new handoff, rounds start at 0)
+                                         └──► CANCELLED (dropped; possible from any open status)
 ```
 
 ### Mandatory Transition Guards (Enforced by `scripts/validate-handoff.ps1`)
-- **`PENDING → any other status`**: `requirements_confirmed` holds the date the user confirmed the summary from Step 0 *(self-declared; handoffs created before v2.8 without this field are still accepted)*.
-- **`IN_PROGRESS → READY_FOR_REVIEW`**: `verification.preflight == PASSED`, `verification.commit` is `HEAD` or an ancestor of `HEAD` with all subsequent changes (committed or uncommitted) restricted strictly to the active handoff file or `PROGRESS.md` (any code edit after preflight invalidates old verification), structured evidence recorded in Section 4, and all diff changes stay strictly within active handoff `whitelist` (for `FAST` lane: max 3 changed files excluding handoff & `PROGRESS.md`, and no high-risk paths).
-- **`READY_FOR_REVIEW → REVIEW_PASSED / CHANGES_REQUESTED / BLOCKED_RESCOPE`**: Only `@qa` / `@sec` append a new entry to `review_history` (incrementing `review_round` to match `review_history.Count`, with `reviewer != implementer`) bound to the reviewed `commit`.
+- **`PENDING → any other status`**: `requirements_confirmed` holds the date the user confirmed the summary from Step 0 *(self-declared; handoffs already in the base branch without this field are still accepted)*.
+- **`IN_PROGRESS → READY_FOR_REVIEW`**: `verification.preflight == PASSED`, `verification.commit` is `HEAD` or an ancestor of `HEAD` with all subsequent changes (committed or uncommitted) restricted strictly to the active handoff file, `PROGRESS.md`, unverified handoffs of other tasks, or files merged unchanged from the base branch (any other edit after preflight invalidates old verification; merge the base branch into the task branch, do not rebase), structured evidence recorded in Section 4, and all diff changes stay strictly within active handoff `whitelist` (for `FAST` lane: max 3 changed files excluding handoff & `PROGRESS.md`, and no high-risk paths).
+- **`READY_FOR_REVIEW → REVIEW_PASSED / CHANGES_REQUESTED / BLOCKED_RESCOPE`**: Only `@qa` / `@sec` append a new entry to `review_history` (incrementing `review_round` to match `review_history.Count`, with `reviewer != implementer`) bound to the reviewed `commit`. The last review must include `@sec` when `risk_level` is `HIGH`/`CRITICAL` or the task changed a high-risk path (DB/Auth/Security/CI/harness), written as `reviewer: "@qa + @sec"`.
   - `REVIEW_PASSED` requires `0` blockers, `0` majors, all ACs checked `[x]`, and `review_history[-1].commit == verification.commit`.
-- **`REVIEW_PASSED → APPROVED`**: Only `@arch` may sign `APPROVED` after `review_verdict == REVIEW_PASSED`, `verification.preflight == PASSED`, and commit-bound integrity passes. Any file that must change with the task (including `README.md`) is whitelisted and edited **before** `READY_FOR_REVIEW`; afterwards only the handoff file, `PROGRESS.md` and the user's `01_Input/` may change.
+- **`REVIEW_PASSED → APPROVED`**: Only `@arch` may sign `APPROVED` after `review_verdict == REVIEW_PASSED`, `verification.preflight == PASSED`, and commit-bound integrity passes. Any file that must change with the task (including `README.md`) is whitelisted and edited **before** `READY_FOR_REVIEW`; afterwards only the files listed for `READY_FOR_REVIEW` and the user's `01_Input/` may change.
 - **Merge gate (CI, `-RequireApproved`)**: only `APPROVED` handoffs authorize changes. A PR containing only planning/reporting files (`PROGRESS.md`, `docs/handoffs/`, `docs/architecture/`, `02_Process/`, `03_Output/`) needs no approved handoff; changing a handoff template does.
-- **`CHANGES_REQUESTED → BLOCKED_RESCOPE`**: Mandatory when `review_round >= 3` and the latest review is not `REVIEW_PASSED`.
+- **`CHANGES_REQUESTED → BLOCKED_RESCOPE`**: Mandatory when `review_round >= 3` and the latest review is not `REVIEW_PASSED`. There is no 4th round.
+- **`BLOCKED_RESCOPE → FAILED`**: Needs `closed_reason` and `superseded_by` (the `task_id` of the new handoff, which names this task in `supersedes`). The new handoff needs its own `requirements_confirmed`, and cannot leave `PENDING` before the old task is closed.
+- **`any open status → CANCELLED`**: The user drops the task; needs `closed_reason`. `FAILED` and `CANCELLED` are final and never authorize changes. Procedure: "After 3 Failed Review Rounds" in [`00-request-intake.md`](.agent/workflows/00-request-intake.md).
+- **Whitelist**: every pattern starts with a folder or file name; `**`, `*` and `**/*.cs` are rejected.
 
 ---
 
@@ -110,7 +116,7 @@ This repository defines the **Development Harness** (for coding agents modifying
 
 ## 7. Hard Constraints & Ownership
 
-1. **Session Start**: Read `PROGRESS.md` and run `scripts/handoff-status.ps1`. For a new request, start with Step 0 in Section 4.
+1. **Session Start**: Read `PROGRESS.md` and run `scripts/handoff-status.ps1`. For a new request, start with Step 0 in Section 4. While working on the harness template repository itself, create no handoff, plan, ADR, or report files ("The Template Repository Itself" in `00-request-intake.md`).
 2. **Data Ownership (Anti-Drift)**:
    - `docs/handoffs/<module>/TASK-*.md` (YAML frontmatter) is the **only** authoritative source of task status.
    - `PROGRESS.md` is a 1-page session summary synced from Handoffs & Git.

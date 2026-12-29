@@ -7,4 +7,4 @@ Act as `@qa` + `@sec` (`.agent/skills/04-qa-engineer/SKILL.md` + `.agent/skills/
 4. Record findings in Section 5 and increment `review_round` (append to `review_history`):
    - 0 Blocker & 0 Major → `REVIEW_PASSED`
    - Rounds 1–2 with Blocker/Major → `CHANGES_REQUESTED`
-   - Round 3 still failing → `BLOCKED_RESCOPE`
+   - Round 3 still failing → `BLOCKED_RESCOPE`, then stop and report to the user (no 4th round)

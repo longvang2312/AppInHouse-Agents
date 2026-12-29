@@ -17,6 +17,10 @@ try {
     $releaseMode = 'ask'
     try { $releaseMode = (Get-HarnessConfig -Root $repoRoot).releaseMode } catch { }
     [Console]::Out.WriteLine("Push and merge in this project: releaseMode is '$releaseMode' (see 'Release Mode' in the same file).")
+    # The installer never gets copied into projects, so this is the template repository itself
+    if ((Test-Path (Join-Path $repoRoot 'scripts/install-harness.ps1')) -and (Test-TemplateMode -Root $repoRoot)) {
+        [Console]::Out.WriteLine("This is the harness TEMPLATE repository: create no handoff, plan, ADR or report files here. Still summarize, wait for the yes, use a branch, test, and get an independent review; report the results in the chat (see 'The Template Repository Itself' in the same file).")
+    }
     . (Join-Path $repoRoot 'scripts/lib/turn-state.ps1')
     $statePath = Get-TurnStatePath -Root $repoRoot -SessionId ([string]$payload.session_id)
     $tree = Get-WorkTreeId -Root $repoRoot

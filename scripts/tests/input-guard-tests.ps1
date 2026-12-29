@@ -21,11 +21,13 @@ $blocked = @(
     'echo x > 01_Input/a.md', 'echo x >01_Input/a.md', 'echo x>>01_Input/a.md', 'echo x > "D:/My Projects/app/01_Input/a.md"', 'cd 01_Input; echo x > a.md'
     'cat x | tee 01_Input/a.md', 'touch 01_Input/a.md', 'truncate -s0 01_Input/a.md', 'mkdir -p 01_Input/sub', 'sed -i s/a/b/ 01_Input/a.md', 'dd if=x of=01_Input/a.md'
     'cp x.md 01_Input/', 'cp x.md 01_Input/ 2>/dev/null', 'cp -t 01_Input x.md', 'mv 01_Input/a.md docs/', 'mv x.md 01_Input/'
-    'git checkout HEAD~1 -- 01_Input/a.md', 'git restore 01_Input/a.md', 'git rm 01_Input/a.md', 'git -C . clean -fd 01_Input'
+    'git checkout HEAD~1 -- 01_Input/a.md', 'git restore 01_Input/a.md', 'git rm 01_Input/a.md', 'git -C . clean -fd 01_Input', 'git clean -fd -e src 01_Input', 'git clean -fd -e 01_Input; rm 01_Input/a.md'
     'curl -o 01_Input/a.md https://example.com', 'unzip x.zip -d 01_Input'
     "python -c `"open('01_Input/a.md','w').write('x')`"", "python -c `"from pathlib import Path; Path('01_Input/a.md').write_text('x')`"", "node -e `"fs.writeFileSync('01_Input/a.md','x')`"", "bash -c `"rm 01_Input/a.md`""
     'Remove-Item 01_Input\a.md', 'Set-Content -Path 01_Input\a.md -Value x', "'x' | Out-File 01_Input\a.md", 'Copy-Item x.md 01_Input\', 'Copy-Item -Path x.md -Destination 01_Input\a.md', 'Copy-Item x.md 01_Input -Force'
     'Get-ChildItem 01_Input | Remove-Item', "[IO.File]::WriteAllText('01_Input/a.md', 'x')", 'if (1) { Remove-Item 01_Input\a.md }'
+    'find 01_Input -name "*.md" -delete', 'find 01_Input -type f -exec rm {} \;', 'find 01_Input -type f -exec rm -f {} +'
+    'Get-ChildItem 01_Input | ForEach-Object { $_.Delete() }', '(Get-Item 01_Input\a.md).Delete()', 'Get-ChildItem 01_Input | % { Remove-Item $_.FullName }'
 )
 $allowed = @(
     'cat 01_Input/a.md', 'ls -la 01_Input', 'grep -rn "x" 01_Input/', 'cat x 2>/dev/null; cat 01_Input/a.md', 'cat 01_Input/a.md 2>/dev/null', 'cat 01_Input/a.md 2>&1 | head'
@@ -33,23 +35,50 @@ $allowed = @(
     'rm old.txt; cat 01_Input/a.md', 'git add 01_Input', 'git diff 01_Input/', 'git log -- 01_Input > /tmp/log.txt', "git commit -F - <<'E'`nfix: remove 01_Input/ limits`n- rm and mv in 01_Input/ are blocked`nE`necho done > /tmp/o"
     "python -c `"print(open('01_Input/a.md').read())`"", "python -c `"open('out.md','w').write(open('01_Input/a.md').read())`""
     'Get-Content 01_Input\a.md', 'Copy-Item 01_Input\a.md docs\', 'Copy-Item -Destination docs -Path 01_Input\a.md', 'Get-Content 01_Input\a.md | Set-Content docs\a.md', 'sort 01_Input/a.csv'
-    'rm -rf build'
+    'rm -rf build', 'find 01_Input -name "*.md"', 'find 01_Input -type f -exec cat {} \;', 'find build -delete; ls 01_Input'
+    'Get-ChildItem 01_Input | ForEach-Object { $_.Name }', 'git clean -fd -e 01_Input'
 )
 foreach ($c in $blocked) { Assert "should block: $c" (Test-CommandWritesInput $c) }
 foreach ($c in $allowed) { Assert "should allow: $c" (-not (Test-CommandWritesInput $c)) }
 
+$discards = @(
+    'git clean -fdx', 'git clean -f', 'git -C app clean -fd', 'cd app && git clean -fd .', 'git clean --force -d', 'git stash', 'git stash -u', 'git stash push -m x', 'git reset --hard', 'git reset --hard HEAD~1'
+    'git checkout .', 'git checkout -- .', 'git checkout -f main', 'git restore .', 'git restore --staged --worktree .'
+)
+$keeps = @(
+    'git clean -n', 'git clean -fdn', 'git clean -fdx src', 'git clean -fd -e 01_Input', 'git stash list', 'git stash pop', 'git stash push -- src/a.txt', 'git reset HEAD~1', 'git checkout main', 'git checkout -b feat/x', 'git checkout -- src/a.txt'
+    'git restore --staged .', 'git restore src/a.txt', 'git commit -m "git clean -fdx"', 'echo git clean -f'
+)
+foreach ($c in $discards) { Assert "should count as discarding: $c" (Test-CommandDiscardsChanges $c) }
+foreach ($c in $keeps) { Assert "should not count as discarding: $c" (-not (Test-CommandDiscardsChanges $c)) }
+
 # The hook itself, as Claude Code calls it
 $psExe = (Get-Process -Id $PID).Path
-function Invoke-Hook { param([string]$Tool, [hashtable]$ToolInput)
+function Invoke-Hook { param([string]$Tool, [hashtable]$ToolInput, [string]$Hooks = (Join-Path $scripts 'hooks'))
     $ErrorActionPreference = 'Continue'
     $null = (@{ tool_name = $Tool; tool_input = $ToolInput } | ConvertTo-Json -Compress) |
-        & $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $scripts 'hooks/protect-input-guard.ps1') 2>&1
+        & $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Hooks 'protect-input-guard.ps1') 2>&1
     return $LASTEXITCODE
 }
 Assert 'hook blocks Write into the folder' ((Invoke-Hook 'Write' @{ file_path = 'D:\app\01_Input\a.md'; content = 'x' }) -eq 2)
 Assert 'hook ignores file content' ((Invoke-Hook 'Write' @{ file_path = 'docs/a.md'; content = 'rm 01_Input/a.md' }) -eq 0)
 Assert 'hook blocks a shell write' ((Invoke-Hook 'Bash' @{ command = 'rm 01_Input/a.md' }) -eq 2)
 Assert 'hook allows a shell read' ((Invoke-Hook 'Bash' @{ command = 'cat 01_Input/a.md' }) -eq 0)
+
+# Commands that discard everything are blocked only while 01_Input/ has uncommitted documents
+$app = Join-Path ([System.IO.Path]::GetTempPath()) ("input-guard-" + [guid]::NewGuid().ToString('N'))
+try {
+    $null = New-Item -ItemType Directory -Force -Path (Join-Path $app 'scripts'), (Join-Path $app '01_Input')
+    Copy-Item (Join-Path $scripts 'hooks'), (Join-Path $scripts 'lib') -Destination (Join-Path $app 'scripts') -Recurse
+    $null = & git -C $app init -q
+    $appHooks = Join-Path $app 'scripts/hooks'
+    Assert 'hook allows git clean while 01_Input/ has nothing new' ((Invoke-Hook 'Bash' @{ command = 'git clean -fdx' } $appHooks) -eq 0)
+    [System.IO.File]::WriteAllText((Join-Path $app '01_Input/new.md'), 'x')
+    Assert 'hook blocks git clean while 01_Input/ has a new document' ((Invoke-Hook 'Bash' @{ command = 'git clean -fdx' } $appHooks) -eq 2)
+    Assert 'hook still allows git clean without 01_Input/' ((Invoke-Hook 'Bash' @{ command = 'git clean -fdx -e 01_Input' } $appHooks) -eq 0)
+} finally {
+    if (Test-Path $app) { Remove-Item -Path $app -Recurse -Force }
+}
 
 Write-Host "$($script:passed) passed, $($script:failures) failed."
 if ($script:failures -gt 0) { exit 1 }

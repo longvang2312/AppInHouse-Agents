@@ -137,6 +137,15 @@ File bạn đã sửa vẫn được giữ. Sau đó làm lại Bước 4 và B�
 
 Cập nhật không đổi chế độ `ask`/`auto` đang dùng. Muốn đổi, sửa dòng `releaseMode` trong `harness.config.json`, hoặc thêm `-Mode` vào lệnh trên.
 
+**Cập nhật từ bản 2.9.0 trở về trước:** quy tắc kiểm tra chặt hơn, nên handoff đang làm dở có thể bị báo lỗi:
+
+- Whitelist kiểu `**` hoặc `**/*.cs`: ghi rõ thư mục, ví dụ `src/orders/**`.
+- Task có rủi ro cao (database, đăng nhập, bảo mật, CI, file của harness) phải có `@sec` review: `reviewer: "@qa + @sec"`. PR cập nhật harness cũng thuộc loại này.
+- Người review chỉ có thể là `@qa` hoặc `@sec`.
+- Handoff mới thiếu dòng `requirements_confirmed`: thêm ngày bạn đã đồng ý.
+
+Handoff đã xong và đã merge thì không bị ảnh hưởng.
+
 **Cập nhật từ bản 2.8.0 trở về trước:** dự án chưa có dòng `releaseMode` được coi là `ask`. Nếu bạn đã sửa `.claude/settings.json`, khi gộp hãy bỏ 4 dòng `git push` / `git merge` trong `permissions.ask` và thêm hook `release-guard.ps1`; nếu giữ 4 dòng đó, Claude Code vẫn hỏi cả khi ở chế độ `auto`.
 
 **Cập nhật từ bản 2.6.1 trở về trước:** `.gitignore` của dự án còn ba dòng `.agents/skills/`, `.claude/skills/`, `.cursor/skills/`. Nếu muốn commit skill riêng trong các thư mục này, hãy chạy `init.ps1` rồi xóa ba dòng đó.

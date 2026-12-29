@@ -112,9 +112,20 @@ Mở **phiên chat mới** hoặc dùng một AI khác, để bên viết code k
 | :--- | :--- |
 | `REVIEW_PASSED` | Sang Bước 5 |
 | `CHANGES_REQUESTED` | Quay lại Bước 3: `@be Sửa các lỗi review của TASK-001.` Sau đó review lại |
-| `BLOCKED_RESCOPE` | Đã qua 3 vòng mà chưa đạt. Dừng code: `@arch TASK-001 bị BLOCKED_RESCOPE, hãy xem lại yêu cầu hoặc chia nhỏ task.` |
+| `BLOCKED_RESCOPE` | Đã qua 3 vòng mà chưa đạt. Dừng hẳn, không review vòng 4. Xem mục ngay bên dưới |
 
-Sau khi review đạt, đừng sửa code hay `README.md` nữa. Nếu sửa thì phải test và review lại.
+**Khi 3 vòng review vẫn chưa đạt**, thường là yêu cầu hoặc cách làm có vấn đề, sửa thêm cũng khó đạt. Gõ:
+
+> @arch TASK-001 bị BLOCKED_RESCOPE. Giải thích vì sao từng vòng không đạt, cùng tôi xem lại yêu cầu và cách làm, rồi đưa ra các lựa chọn.
+
+Sau khi bạn chọn hướng và đồng ý bản tóm tắt mới:
+
+- Làm lại theo hướng khác: AI tạo handoff mới (ví dụ `TASK-002`), đếm vòng review lại từ đầu, và đóng `TASK-001` với trạng thái `FAILED`.
+- Không làm nữa: AI đóng `TASK-001` với trạng thái `CANCELLED`.
+
+Handoff đã đóng được giữ lại để tra cứu, không dùng để sửa code nữa.
+
+Sau khi review đạt, đừng sửa code hay `README.md` nữa. Nếu sửa thì phải test và review lại. Riêng việc merge nhánh chính vào nhánh task (không dùng rebase) thì không cần review lại, trừ khi phải sửa xung đột trong file của task.
 
 ### Bước 5: Duyệt và merge
 

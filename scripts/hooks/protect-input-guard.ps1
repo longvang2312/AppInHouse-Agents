@@ -19,7 +19,18 @@ if ($payload.tool_name -in @('Edit', 'Write', 'NotebookEdit')) {
         if ($payload.tool_input.$field -and (Test-InputPath ([string]$payload.tool_input.$field))) { $blocked = $true }
     }
 } elseif ($payload.tool_name -in @('Bash', 'PowerShell')) {
-    $blocked = Test-CommandWritesInput ([string]$payload.tool_input.command)
+    $command = [string]$payload.tool_input.command
+    $blocked = Test-CommandWritesInput $command
+    $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+    $cwd = "$($payload.cwd)".Replace('\', '/').TrimEnd('/')
+    $here = -not $cwd -or "$cwd/".StartsWith($root.Replace('\', '/') + '/', [System.StringComparison]::OrdinalIgnoreCase)
+    if (-not $blocked -and $here -and (Test-CommandDiscardsChanges $command)) {
+        . (Join-Path $root 'scripts/lib/harness-common.ps1')
+        if (@(Invoke-GitQuiet -C $root status --porcelain -uall '--' 01_Input).Count -gt 0) {
+            [Console]::Error.WriteLine('[BLOCKED] 01_Input/ holds documents the user has not committed yet, and this command would remove or hide them. Limit it to other paths (e.g. git clean -fd -e 01_Input), or ask the user to commit them first.')
+            exit 2
+        }
+    }
 }
 
 if ($blocked) {

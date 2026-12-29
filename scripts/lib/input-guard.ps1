@@ -31,7 +31,12 @@ function Test-CommandWritesInput {
     if ($Command -imatch 'open\([^)]*01_Input[^)]*,\s*(mode\s*=\s*)?["''][rbt]*[wax+]' -or
         $Command -imatch '01_Input[^;\r\n]*\.(write_text|write_bytes|unlink|touch|mkdir|rename|replace)\(' -or
         $Command -imatch '\b(writeFile|appendFile|unlink|rmSync|rmtree|makedirs|WriteAll\w+|AppendAll\w+|os\.remove|os\.rename|File\]::(Delete|Create|Move))\w*\([^)]*01_Input' -or
-        $Command -imatch '(copy\w*|copyFile\w*|move|File\]::Copy)\([^)]*,[^)]*01_Input') { return $true }
+        $Command -imatch '(copy\w*|copyFile\w*|move|File\]::Copy)\([^)]*,[^)]*01_Input' -or
+        $Command -imatch '01_Input[^;\r\n]*\.(Delete|MoveTo)\(' -or
+        $Command -imatch '01_Input[^;\r\n]*\|\s*(ForEach-Object|foreach|%)\s*\{[^}]*\b(Remove-Item|rm|del|ri|erase|Move-Item|mv|Rename-Item|ren|Clear-Content)\s') { return $true }
+
+    # 'git clean -e 01_Input' leaves the folder alone
+    $Command = $Command -replace '(\bgit(?:\.exe)?\s[^;&|\r\n]*\bclean\b[^;&|\r\n]*?)\s(?:-e|--exclude)[\s=]+["'']?/?01_Input/?["'']?(?=\s|$)', '$1'
 
     $insideInput = $false
     $pipelines = $Command -split '\r?\n|;|&&|\|\||(?<![>&\d])&(?![>&\d])|[{}]|\$\(|(?<!\w)\(|\s-(?:c|Command)\s+["'']'
@@ -48,6 +53,7 @@ function Test-CommandWritesInput {
             if ($stage -imatch "$prefix(?:xargs\s+(?:-\S+\s+)*)?(?:$mutate)(?:\s|$)" -and ($hit -or $mentions)) { return $true }
             if (-not $hit) { continue }
             if ($stage -imatch "$prefix(?:$write)\s") { return $true }
+            if ($stage -imatch "${prefix}find\s.*\s-(?:delete\b|(?:exec|execdir|ok|okdir)\s+(?:$mutate)\s)") { return $true }
             if ($stage -imatch "$prefix(?:sed|perl)\s(?:.*\s)?-\w*i") { return $true }
             if ($stage -imatch "$prefix(?:dd)\s.*\bof=$path") { return $true }
             if ($stage -imatch "${prefix}git\s+(?:-C\s+\S+\s+)?(?:checkout|restore|rm|mv|clean|apply)\s") { return $true }
@@ -62,6 +68,28 @@ function Test-CommandWritesInput {
         if ($pipeline -imatch "$prefix(?:cd|pushd|chdir|sl|Set-Location|Push-Location)\s") {
             $insideInput = $pipeline -imatch "01_Input"
         }
+    }
+    return $false
+}
+
+# Git commands that throw away uncommitted work in the whole repository, so also documents the user has just added.
+# The caller checks whether 01_Input/ has any.
+function Test-CommandDiscardsChanges {
+    param([string]$Command)
+    foreach ($part in ($Command -split '\r?\n|;|&&|\|\||\||[()]')) {
+        if ($part -cnotmatch '^\s*(?:(?:sudo|command|&)\s+)*git(?:\.exe)?(?:\s+-[Cc]\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+(?<verb>clean|stash|reset|checkout|restore)\b(?<rest>.*)$') { continue }
+        $verb = $Matches['verb']
+        $rest = $Matches['rest']
+        $wholeTree = $rest -match '\s\./?(\s|$)'
+        if ($verb -eq 'clean') {
+            if ($rest -cnotmatch '\s(-\w*f\w*|--force)\b' -or $rest -cmatch '\s(-\w*n\w*|--dry-run)\b' -or $rest -match '(-e|--exclude)[\s=]*["'']?/?01_Input') { continue }
+            $paths = @(($rest -replace '\s(-e|--exclude)[\s=]+\S+', ' ') -split '\s+' | Where-Object { $_ -and $_ -notmatch '^-|^\d?>' })
+            if ($paths.Count -eq 0 -or $wholeTree) { return $true }
+        }
+        elseif ($verb -eq 'stash') { if ($rest -notmatch '^\s+(list|show|pop|apply|drop|clear|branch|create|store)\b|\s--\s+\S') { return $true } }
+        elseif ($verb -eq 'reset') { if ($rest -match '\s--hard\b') { return $true } }
+        elseif ($verb -eq 'checkout') { if ($wholeTree -or $rest -cmatch '\s(-f|--force)\b') { return $true } }
+        elseif ($wholeTree -and ($rest -cnotmatch '\s(--staged|-S)\b' -or $rest -cmatch '\s(--worktree|-W)\b')) { return $true }
     }
     return $false
 }

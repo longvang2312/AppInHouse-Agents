@@ -32,7 +32,7 @@ This guide explains how to bootstrap a new project with **AppInHouse-Agents**, r
    ```powershell
    powershell -ExecutionPolicy Bypass -File scripts\init.ps1
    ```
-   *(Note: While `.agent/knowledge/01-project-overview.md` still contains `<Project Name>`, the repo runs in **Template Mode**, where unconfigured `buildCommand`/`testCommand` and PRs without handoffs emit warnings. Once you replace `<Project Name>`, those checks strictly **FAIL**.)*
+   *(Note: While `.agent/knowledge/01-project-overview.md` still contains `<Project Name>`, the repo runs in **Template Mode**, where unconfigured `buildCommand`/`testCommand` and PRs without handoffs emit warnings. Once you replace `<Project Name>`, those checks strictly **FAIL**. The main branch decides: putting the placeholder back on a task branch has no effect.)*
 
 ---
 
@@ -71,11 +71,11 @@ Open a **separate session/agent** (or switch IDE, e.g., Gemini reviewing Claude'
 > `@qa @sec Independently review docs/handoffs/<module>/TASK-001-*.md per docs/roles/CODE_REVIEWER.md. Stay strictly read-only on source code, re-run preflight and validate-handoff -CheckGitDiff -CheckCommit, append review_history (reviewer != implementer), update review_round, review_verdict, and status in YAML frontmatter, and log findings in Section 5.`
 
 - **If `CHANGES_REQUESTED` (Rounds 1–2)**: Send the findings back to `@be` / `@fe` to fix, re-run preflight, and re-submit for review.
-- **If Round 3 still has Blocker/Major**: Reviewer sets `status: BLOCKED_RESCOPE`. Stop coding and escalate to `@arch`:
-  > `@arch TASK-001 hit BLOCKED_RESCOPE after 3 review rounds. Review Section 5 findings, revise the spec/AC or split TASK-001 into smaller tasks.`
+- **If Round 3 still has Blocker/Major**: Reviewer sets `status: BLOCKED_RESCOPE`. Stop coding; there is no 4th round. Reconsider the task with `@arch`:
+  > `@arch TASK-001 hit BLOCKED_RESCOPE after 3 review rounds. Explain why each round failed, check the requirement and the approach with me, and propose options. After my yes, create a new handoff (supersedes: TASK-001) and close TASK-001 as FAILED, or as CANCELLED if I drop it.`
 
 ### Step D — Document, Approve & Release
-Once `status: REVIEW_PASSED` (only the handoff and `PROGRESS.md` may change from here; `README.md` belongs in Step B):
+Once `status: REVIEW_PASSED` (only the handoff and `PROGRESS.md` may change from here, apart from merging the main branch into the task branch; `README.md` belongs in Step B):
 > `@doc Update PROGRESS.md truthfully against the codebase.`  
 > `@arch Verify all ACs and sign APPROVED in Section 6 (update YAML status: APPROVED).`  
 > `@ops Run scripts/preflight.ps1 -Test -RequireCleanWorkingTree and scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit, verify zero leaked secrets, push the feature branch, and open a PR. Follow releaseMode for push and merge.`
@@ -135,7 +135,7 @@ Skills the project already has in `.agents/skills/`, `.claude/skills/`, `.cursor
 | :--- | :--- | :--- |
 | `scripts/init.ps1` | One-command bootstrap: syncs adapters, verifies adapters, and runs preflight | `-ExtraSkillDirs` |
 | `scripts/handoff-status.ps1` | Dashboard of all tasks, lanes, AC progress, stale verification, and `review_round/3` alerts | `-Module <name>`, `-Json` |
-| `scripts/validate-handoff.ps1` | Enforces YAML schema, `implementer != reviewer`, Fast Lane (≤3 files & risk), State Machine, Circuit Breaker, ancestor commit-binding, and PR-scoped Whitelist. Skips handoffs without YAML that were already in the base branch | `-Path <file>`, `-BaseRef <ref>`, `-CheckGitDiff`, `-CheckCommit`, `-RequireApproved` (CI) |
+| `scripts/validate-handoff.ps1` | Enforces YAML schema, `implementer != reviewer`, `@sec` review of high-risk changes, no overly broad whitelist, links between a `FAILED` task and its successor, Fast Lane (≤3 files & risk), State Machine, Circuit Breaker, ancestor commit-binding, and PR-scoped Whitelist. Skips handoffs without YAML that were already in the base branch | `-Path <file>`, `-BaseRef <ref>`, `-CheckGitDiff`, `-CheckCommit`, `-RequireApproved` (CI) |
 | `scripts/preflight.ps1` | Checks Git status, Handoff validity, Build, and Tests | `-Test`, `-RequireCleanWorkingTree`, `-BaseRef <ref>` |
 | `scripts/sync-adapters.ps1` | Validates `SKILL.md` frontmatter and syncs `.agent/skills/` (+ external dirs to local mirrors only); leaves the project's own skills alone | `-Sync`, `-Check`, `-ExtraSkillDirs`, `-Targets` |
 | `scripts/tests/run-tests.ps1` | Regression tests for the gates above, run in a temporary Git repo (also in CI) | — |
@@ -149,7 +149,7 @@ Before considering a project's Harness setup production-ready, verify:
 - [ ] All active IDEs load `AGENTS.md` and role skills cleanly (`scripts/init.ps1` passes).
 - [ ] `scripts/sync-adapters.ps1 -Check` passes, external skills stay out of `.github/skills/`, and drift is detected.
 - [ ] `scripts/validate-handoff.ps1 -BaseRef origin/main -CheckGitDiff -CheckCommit -RequireApproved` runs in CI (`ci-pr.yml`) on exact PR head SHA.
-- [ ] `verification.commit` is ancestor-verified (committing handoff / `PROGRESS.md` after preflight passes; editing code after preflight fails).
+- [ ] `verification.commit` is ancestor-verified (committing handoff / `PROGRESS.md` or merging the main branch after preflight passes; editing code after preflight fails).
 - [ ] `scripts/tests/run-tests.ps1` passes, and branch protection on the main branch requires the `ci-pr.yml` check.
 - [ ] `implementer != review_history[].reviewer` is enforced (declarative Maker–Checker guard).
 - [ ] `lane: FAST` fails when diff has > 3 non-handoff/non-PROGRESS files or touches DB/Auth/Security/CI paths.
@@ -184,7 +184,7 @@ The target must be a Git repository without uncommitted changes. The script neve
 
 `.harness-lock` records the installed version and the original hash of each file. Commit it; do not edit it.
 
-**After an update**: review `git diff`, resolve every `.harness-new` file, run `scripts/init.ps1`, then commit. Once the project is out of Template Mode, the update needs a Standard Lane handoff like any other change, with this whitelist:
+**After an update**: review `git diff`, resolve every `.harness-new` file, run `scripts/init.ps1`, then commit. Once the project is out of Template Mode, the update needs a Standard Lane handoff like any other change, reviewed by `@qa + @sec` because it changes the harness itself, with this whitelist:
 
 ```yaml
 whitelist:

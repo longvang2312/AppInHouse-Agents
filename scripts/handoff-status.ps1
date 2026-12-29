@@ -41,6 +41,14 @@ $files = @(Get-ChildItem -Path $searchRoot -Recurse -Filter '*.md' |
     Sort-Object FullName)
 
 $rows = New-Object System.Collections.Generic.List[object]
+$compareRef = ''
+$unverified = @()
+if ($headSha) {
+    $compareRef = Resolve-BranchCompareRef -Root $repoRoot -Branch (Get-HarnessConfig -Root $repoRoot).mainBranch
+    $unverified = @(Get-ChildItem -Path $handoffsRoot -Recurse -Filter '*.md' | Where-Object {
+        $_.Name -notmatch 'TEMPLATE\.md$' -and [System.IO.File]::ReadAllText($_.FullName) -match '(?m)^status:\s*["'']?([A-Z_]+)' -and $Matches[1] -in $HarnessUnverifiedStatuses
+    } | ForEach-Object { $_.FullName.Substring($repoRoot.Length + 1).Replace('\', '/') })
+}
 
 foreach ($f in $files) {
     $raw = Get-Content -Path $f.FullName -Raw -Encoding UTF8
@@ -84,7 +92,7 @@ foreach ($f in $files) {
     $alerts = New-Object System.Collections.Generic.List[string]
     if ($status -eq 'BLOCKED_RESCOPE') {
         $alerts.Add('RESCOPE_REQUIRED')
-    } elseif ($maxReview -ge 3 -and $status -notin @('REVIEW_PASSED', 'APPROVED')) {
+    } elseif ($maxReview -ge 3 -and $status -notin (@('REVIEW_PASSED', 'APPROVED') + $HarnessClosedStatuses)) {
         $alerts.Add('MAX_3_REVIEWS_REACHED')
     }
     if ($status -in @('READY_FOR_REVIEW', 'REVIEW_PASSED') -and (-not [string]::IsNullOrWhiteSpace($headSha))) {
@@ -96,15 +104,7 @@ foreach ($f in $files) {
             if ($LASTEXITCODE -ne 0) {
                 $isStale = $true
             } else {
-                $postDiff = @(Invoke-GitQuiet -C $repoRoot diff --name-only --no-renames $verCommit) + @(Invoke-GitQuiet -C $repoRoot ls-files --others --exclude-standard)
-                foreach ($pf in $postDiff) {
-                    $normPf = $pf.Trim().Trim('"').Replace('\', '/')
-                    if ([string]::IsNullOrWhiteSpace($normPf)) { continue }
-                    if ($normPf -ine $relPath -and $normPf -ine 'PROGRESS.md' -and $normPf -inotmatch '^01_Input/') {
-                        $isStale = $true
-                        break
-                    }
-                }
+                $isStale = @(Get-StalePaths -Root $repoRoot -Commit $verCommit -CompareRef $compareRef -Allowed (@($relPath) + $unverified)).Count -gt 0
             }
         }
         if ($isStale) {
@@ -146,7 +146,8 @@ if ($noYaml -gt 0) {
 
 $approved = @($rows | Where-Object { $_.Status -eq 'APPROVED' }).Count
 $blocked  = @($rows | Where-Object { $_.Status -eq 'BLOCKED_RESCOPE' -or $_.Alert -ne '' }).Count
-$open     = $rows.Count - $approved
+$closed   = @($rows | Where-Object { $_.Status -in $HarnessClosedStatuses }).Count
+$open     = $rows.Count - $approved - $closed
 
-Write-Host "Total: $($rows.Count) | APPROVED: $approved | Open: $open | Alerts: $blocked`n"
+Write-Host "Total: $($rows.Count) | APPROVED: $approved | Open: $open | FAILED/CANCELLED: $closed | Alerts: $blocked`n"
 $rows | Format-Table -AutoSize Module, TaskId, Lane, Status, Preflight, Commit, AC, Reviews, Alert, File

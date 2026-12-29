@@ -13,4 +13,5 @@ description: QA Engineer & Code Reviewer role (@qa). Use when performing indepen
 6. Record findings in **Section 5** (🔴 Blocker / 🟡 Major / 🔵 Minor), append an entry to `review_history` (`reviewer != implementer`), and increment `review_round`:
    - 0 Blocker & 0 Major → `REVIEW_PASSED`
    - Rounds 1–2 with Blocker/Major → `CHANGES_REQUESTED`
-   - Round 3 still failing → `BLOCKED_RESCOPE`
+   - Round 3 still failing → `BLOCKED_RESCOPE`; report to the user and do not review this task again
+7. High-risk work (DB/Auth/Security/CI/harness files, or `risk_level` `HIGH`/`CRITICAL`) also needs `@sec` in the same entry: `reviewer: "@qa + @sec"`. Never write `@sec` without a real security review.

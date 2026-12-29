@@ -83,10 +83,28 @@ Start the independent review in a subagent or a new session. If the tool has nei
 ## Step 5 — Stop and Ask Again When
 - the work needs a file, behavior, or dependency outside the confirmed summary;
 - the code or data turns out to differ from what was agreed;
-- the task becomes `BLOCKED_RESCOPE`;
+- the task becomes `BLOCKED_RESCOPE` (see "After 3 Failed Review Rounds");
 - before each of these: signing `APPROVED`, deploying, deleting data or files the task did not create, and every push or merge that the release mode below does not cover.
 
 Name the exact action and its effect. A yes covers only the action asked about.
+
+## After 3 Failed Review Rounds
+
+`@qa`/`@sec` did not pass the task in 3 rounds: the requirement or the approach is probably wrong, so another fix round will not help.
+
+1. **Stop.** Set `BLOCKED_RESCOPE`. No more code, no 4th review, no resetting `review_round`, no weakening of ACs or tests.
+2. **Reconsider with the user.** Say in plain words what failed in each round and the common cause. Check separately: is the requirement right and complete, and is the approach right? Give choices with one marked as recommended: new approach, smaller tasks, changed requirement, or drop it.
+3. **Get a new yes.** Send a new Step 3 summary and wait. The earlier confirmation does not cover the new task.
+4. **Open a new handoff** with a new `task_id`, `supersedes: <old task_id>`, a new `requirements_confirmed`, and rounds starting at 0. Section 1 states what is different this time. Work on a new branch from the main branch; take over only the old handoff file and the code that is worth keeping.
+5. **Close the old handoff** with a one-line `closed_reason`:
+   - `FAILED` when a new task replaces it, with `superseded_by: <new task_id>` (several: separated by commas);
+   - `CANCELLED` when the user drops it.
+
+A closed handoff stays in the repository as history and never authorizes changes.
+
+## The Template Repository Itself
+
+Applies only to the harness template repository: it contains `scripts/install-harness.ps1`, and `.agent/knowledge/01-project-overview.md` still has `<Project Name>`. Everything in it is copied into projects, so create no handoff, plan, ADR, or report files there. The rest stays: summary and yes, a branch, tests, commits, and an independent review by a subagent. Report the results in the chat and the commit message.
 
 ## Release Mode — Push and Merge
 

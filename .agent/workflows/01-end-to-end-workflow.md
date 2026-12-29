@@ -10,8 +10,9 @@ flowchart TD
     R -- "0 Blocker, 0 Major" --> PASS["REVIEW_PASSED"]
     R -- "Blocker/Major (Rounds 1..2)" --> FIX["CHANGES_REQUESTED"]
     FIX --> C
-    R -- "Round 3 still fails" --> BLOCK["BLOCKED_RESCOPE\nStop → @arch revises spec / splits task"]
-    BLOCK --> H
+    R -- "Round 3 still fails" --> BLOCK["BLOCKED_RESCOPE\nStop → reconsider requirement & approach with the user"]
+    BLOCK -- "New approach: old task FAILED,\nnew handoff, rounds from 0" --> Q
+    BLOCK -- "Dropped" --> CANCEL["CANCELLED"]
     PASS --> DOC["6. @doc updates PROGRESS.md\n@arch signs APPROVED (Section 6)\n@ops runs Preflight -CleanExit & opens PR"]
     DOC --> OUT["7. 03_Output/\nPublish human-facing deliverables (guides/, reports/)"]
 ```

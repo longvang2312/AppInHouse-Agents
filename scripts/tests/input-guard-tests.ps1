@@ -30,6 +30,9 @@ $blocked = @(
     'Get-ChildItem 01_Input | ForEach-Object { $_.Delete() }', '(Get-Item 01_Input\a.md).Delete()', 'Get-ChildItem 01_Input | % { Remove-Item $_.FullName }'
     "find 01_Input -name '*.md' -exec sed -i 's/a/b/' {} +", 'find 01_Input -type f -exec /bin/rm {} +', "find 01_Input -type f -exec sh -c 'rm `$1' _ {} \;", "grep -rl foo 01_Input | xargs sed -i 's/a/b/'", 'find 01_Input -type f | xargs -I{} rm {}'
     "[IO.Directory]::Delete('01_Input/x', `$true)", "[IO.File]::Replace('a', '01_Input/x', `$null)", 'Get-ChildItem 01_Input | ForEach-Object { Set-Content $_ x }', 'Get-ChildItem 01_Input | ForEach-Object Delete'
+    'Get-ChildItem 01_Input -Recurse | ForEach-Object { if ($_.Length -eq 0) { Remove-Item $_.FullName } }', "Get-ChildItem 01_Input | ForEach-Object {`n  Write-Host `$_`n  Remove-Item `$_.FullName`n}"
+    'Get-ChildItem 01_Input | ForEach-Object { $_ | Remove-Item }', 'Get-ChildItem 01_Input | ForEach-Object { $f = $_.FullName; Remove-Item $f }', 'foreach ($f in Get-ChildItem 01_Input) { Remove-Item $f.FullName }'
+    'for f in 01_Input/*.md; do rm "$f"; done', 'Get-ChildItem 01_Input | Where-Object { $_.Length -eq 0 } | Remove-Item', "find 01_Input -type f | xargs -d '\n' rm", 'find 01_Input -type f | xargs -n 1 rm', "find docs -name '*.pdf' -exec cp {} 01_Input/ \;"
 )
 $allowed = @(
     'cat 01_Input/a.md', 'ls -la 01_Input', 'grep -rn "x" 01_Input/', 'cat x 2>/dev/null; cat 01_Input/a.md', 'cat 01_Input/a.md 2>/dev/null', 'cat 01_Input/a.md 2>&1 | head'
@@ -41,6 +44,7 @@ $allowed = @(
     'Get-ChildItem 01_Input | ForEach-Object { $_.Name }', 'git clean -fd -e 01_Input'
     "find . -path ./01_Input -prune -o -name '*.pyc' -delete", "find . -not -path './01_Input/*' -name '*.tmp' -delete", "find . ! -path './01_Input/*' -type f -exec rm {} +"
     'Get-ChildItem 01_Input | ForEach-Object { Write-Host "will rm nothing" }', 'Get-ChildItem 01_Input | ForEach-Object { Set-Content "out/$($_.Name)" x }'
+    'Get-ChildItem 01_Input | ForEach-Object { $_.Name }; Remove-Item build', 'for f in 01_Input/*.md; do cp "$f" out/; done; rm -rf build', 'foreach ($f in Get-ChildItem 01_Input) { Copy-Item $f.FullName out }', "find 01_Input -name '*.pdf' -exec cp {} docs/ \;", 'Get-ChildItem 01_Input | Where-Object { $_.Length -gt 0 } | Select-Object Name'
 )
 foreach ($c in $blocked) { Assert "should block: $c" (Test-CommandWritesInput $c) }
 foreach ($c in $allowed) { Assert "should allow: $c" (-not (Test-CommandWritesInput $c)) }
@@ -48,6 +52,7 @@ foreach ($c in $allowed) { Assert "should allow: $c" (-not (Test-CommandWritesIn
 $discards = @(
     'git clean -fdx', 'git clean -f', 'git -C app clean -fd', 'cd app && git clean -fd .', 'git clean --force -d', 'git stash', 'git stash -u', 'git stash push -m x', 'git reset --hard', 'git reset --hard HEAD~1'
     'git switch -f main', 'git switch --discard-changes main', 'git restore :/', 'git restore "."', 'git checkout -- *', 'git clean -fdx :/', 'git clean -fdx *', 'git -C "D:/my repo" reset --hard', 'if true; then git reset --hard; fi', '{ git stash -u; }', 'bash -c "git clean -fdx"'
+    'git stash -um "wip"', 'git stash push -um "wip"', 'git -c "core.autocrlf=false" reset --hard', "# don't`ngit reset --hard`n# can't"
     'git status & git reset --hard', 'GIT_PAGER= git stash -u', 'git checkout .', 'git checkout -- .', 'git checkout -f main', 'git restore .', 'git restore --staged --worktree .'
 )
 $keeps = @(
@@ -81,6 +86,9 @@ try {
     [System.IO.File]::WriteAllText((Join-Path $app '01_Input/new.md'), 'x')
     Assert 'hook blocks git clean while 01_Input/ has a new document' ((Invoke-Hook 'Bash' @{ command = 'git clean -fdx' } $appHooks) -eq 2)
     Assert 'hook allows commands that keep new documents' ((Invoke-Hook 'Bash' @{ command = 'git reset --hard; git stash' } $appHooks) -eq 0)
+    foreach ($c in @('git add -A && git stash', 'git add . && git reset --hard', 'git stash -um "wip"')) {
+        Assert "hook blocks a new document being lost: $c" ((Invoke-Hook 'Bash' @{ command = $c } $appHooks) -eq 2)
+    }
     Assert 'hook still allows git clean without 01_Input/' ((Invoke-Hook 'Bash' @{ command = 'git clean -fdx -e 01_Input' } $appHooks) -eq 0)
     $null = & git -C $app add 01_Input/new.md
     Assert 'hook blocks a hard reset of a staged document' ((Invoke-Hook 'Bash' @{ command = 'git reset --hard' } $appHooks) -eq 2)

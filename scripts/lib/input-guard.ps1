@@ -29,7 +29,20 @@ function Test-CommandWritesInput {
 
     $Command = $Command.Replace('{}', '_') # placeholder of find -exec and xargs
     $item = '(?:-\w+\s+)*["''(\$]*\$(?:_|PSItem)(?![\w])' # the current item as the first argument
-    $inBlock = 'Remove-Item|rm|del|ri|erase|Move-Item|mv|Rename-Item|ren|Clear-Content|Set-Content|Add-Content|Out-File'
+    $delete = 'Remove-Item|rm|del|ri|erase|Move-Item|mv|Rename-Item|ren|Clear-Content'
+    $start = '(?:^|[{;|)\r\n])\s*' # where a command can start inside a block
+    # A filter between listing and deleting does not matter
+    $Command = $Command -replace '\|\s*(?:Where-Object|where|\?)\s*\{[^{}]*\}', ''
+
+    # Loops over the files: ForEach-Object { }, foreach (...) { }, for f in ...; do ...; done
+    $body = '\{(?<body>(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*)'
+    foreach ($loop in [regex]::Matches($Command, "(?i)01_Input[^;\r\n]*\|\s*(?:ForEach-Object|foreach|%)\s*$body|\bforeach\s*\([^{]*01_Input[^{]*$body")) {
+        $block = $loop.Groups['body'].Value
+        if ($block -imatch "$start(?:$delete)(?=\s|$)" -or $block -imatch "$start(?:Set-Content|Add-Content|Out-File)\s+$item") { return $true }
+    }
+    foreach ($loop in [regex]::Matches($Command, '(?i)\bfor\s+(?<var>\w+)\s+in\s[^;\r\n]*01_Input[^;\r\n]*[;\r\n]\s*do\b(?<body>[\s\S]*?)\bdone\b')) {
+        if ($loop.Groups['body'].Value -imatch "(?:^|[;&|\r\n])\s*(?:$mutate)\s[^;\r\n]*\`$\{?$($loop.Groups['var'].Value)\b") { return $true }
+    }
 
     # Inline code (python -c, node -e, .NET calls): look for a write call together with the path
     if ($Command -imatch 'open\([^)]*01_Input[^)]*,\s*(mode\s*=\s*)?["''][rbt]*[wax+]' -or
@@ -38,7 +51,6 @@ function Test-CommandWritesInput {
         $Command -imatch '(copy\w*|copyFile\w*|move|File\]::Copy)\([^)]*,[^)]*01_Input' -or
         $Command -imatch '01_Input[^;\r\n]*\.(Delete|MoveTo)\(' -or
         $Command -imatch '01_Input[^;\r\n]*\|\s*(ForEach-Object|foreach|%)\s+(-MemberName\s+)?(Delete|MoveTo)\b' -or
-        $Command -imatch "01_Input[^;\r\n]*\|\s*(ForEach-Object|foreach|%)\s*\{(?:[^}]*;)?\s*(?:$inBlock)\s+$item" -or
         $Command -imatch "\bfind\s[^;|\r\n]*01_Input[^;|\r\n]*\s-(?:exec|execdir)\s+(?:\S*/)?(?:ba)?sh\s+-c\s+[`"'][^`"']*\b(?:$mutate)\s") { return $true }
 
     # 'git clean -e 01_Input' and 'find -not -path 01_Input' leave the folder alone
@@ -57,11 +69,12 @@ function Test-CommandWritesInput {
         foreach ($stage in ($pipeline -split '\|')) {
             $hit = $insideInput -or $stage -imatch '01_Input'
             # Deleting or moving what an earlier stage listed: 'ls 01_Input | xargs rm'
-            if ($stage -imatch "$prefix(?:xargs\s+(?:-\S+\s+(?:_\s+)?)*(?:\S*/)?)?(?:$mutate)(?:\s|$)" -and ($hit -or $mentions)) { return $true }
+            if ($stage -imatch "$prefix(?:xargs\s+(?:-\S+\s+(?:(?:_|\d+|'[^']*'|`"[^`"]*`")\s+)?)*(?:\S*/)?)?(?:$mutate)(?:\s|$)" -and ($hit -or $mentions)) { return $true }
             if ($mentions -and $stage -imatch "${prefix}xargs\s.*\b(?:sed|perl)\s(?:.*\s)?-\w*i") { return $true }
             if (-not $hit) { continue }
             if ($stage -imatch "$prefix(?:$write)\s") { return $true }
             if ($stage -imatch "${prefix}find\s.*\s-(?:delete\b|(?:exec|execdir|ok|okdir)\s+(?:\S*/)?(?:(?:$mutate)\s|(?:sed|perl)\s(?:.*\s)?-\w*i))") { return $true }
+            if ($stage -imatch "${prefix}find\s.*\s-(?:exec|execdir|ok|okdir)\s+(?:\S*/)?(?:$copy)\s(?:.*\s)?(?:-t[\s=]*$path|$path\s*\\?\s*$)") { return $true }
             if ($stage -imatch "$prefix(?:sed|perl)\s(?:.*\s)?-\w*i") { return $true }
             if ($stage -imatch "$prefix(?:dd)\s.*\bof=$path") { return $true }
             if ($stage -imatch "${prefix}git\s+(?:-C\s+\S+\s+)?(?:checkout|restore|rm|mv|clean|apply)\s") { return $true }
@@ -86,14 +99,14 @@ function Test-CommandWritesInput {
 function Get-CommandDiscards {
     param([string]$Command)
     # Look inside bash -c "...", then keep other quoted texts such as commit messages out of the way
-    $Command = $Command -creplace '\s-(?:c|[Cc]ommand)\s+(["''])(.*?)\1', ' ; $2 ; '
-    $Command = $Command -replace '(["''])([^\s"'']*)\1', '$2' -replace '"[^"]*"|''[^'']*''', 'QUOTED'
+    $Command = $Command -creplace '(?s)\b(?:bash|sh|zsh|pwsh|powershell)(?:\.exe)?\s(?:[^;|&\r\n"'']*\s)?-(?:\w*c|[Cc]ommand)\s+(["''])(.*?)\1', ' ; $2 ; '
+    $Command = $Command -replace '(["''])([^\s"'']*)\1', '$2' -replace '"[^"\r\n]*"|''[^''\r\n]*''', 'QUOTED'
     $lost = ''
     foreach ($part in ($Command -split '\r?\n|;|&&|\|\||\||(?<![>&\d])&(?![>&\d])|[(){}]')) {
         if ($part -cnotmatch '^\s*(?:(?:sudo|command|env|exec|time|then|do|else|if|!)\s+|\w+=\S*\s+)*git(?:\.exe)?(?:\s+-[Cc]\s+\S+|\s+--[\w-]+(?:=\S+)?)*\s+(?<verb>clean|stash|reset|checkout|switch|restore)(?<rest>\s.*)?$') { continue }
         $verb = $Matches['verb']
         $rest = "$($Matches['rest'])" -replace '\d?>.*$', ''
-        $paths = @(($rest -creplace '\s(-e|--exclude|-m|--message)[\s=]+\S+', ' ') -split '\s+' | Where-Object { $_ -and $_ -notmatch '^-' })
+        $paths = @(($rest -creplace '\s(-e|--exclude|-\w*m|--message)[\s=]+\S+', ' ') -split '\s+' | Where-Object { $_ -and $_ -notmatch '^-' })
         $wholeTree = @($paths | Where-Object { $_ -match '^(\.|\./|:/|(\./|:/)?\*)$' }).Count -gt 0
         $kind = ''
         if ($verb -eq 'clean') {
@@ -112,5 +125,7 @@ function Get-CommandDiscards {
         $order = @('', 'tracked', 'untracked', 'ignored')
         if ($order.IndexOf($kind) -gt $order.IndexOf($lost)) { $lost = $kind }
     }
+    # 'git add -A && git stash': the new files are tracked by the time they are lost
+    if ($lost -eq 'tracked' -and $Command -cmatch '\bgit\b[^;&|\r\n]*\s(add|stage)\s') { $lost = 'untracked' }
     return $lost
 }

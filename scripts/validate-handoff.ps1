@@ -253,7 +253,7 @@ function Test-CommitBinding {
 
     $disallowed = @(Get-StalePaths -Root $Root -Commit $RecordedSha -CompareRef $CompareRef -Allowed (@($HandoffRelPath) + $OtherHandoffs))
     if ($disallowed.Count -gt 0) {
-        return "Stale verification: file(s) modified after verification.commit '$RecordedSha': $($disallowed -join ', '). Only '$HandoffRelPath', 'PROGRESS.md', unverified handoffs of other tasks, and files merged unchanged from the base branch may change after preflight."
+        return "Stale verification: file(s) modified after verification.commit '$RecordedSha': $($disallowed -join ', '). Only '$HandoffRelPath', 'PROGRESS.md', unverified handoffs of other tasks, and files merged unchanged from the base branch may change after preflight. For a task based on another branch than the main branch, pass -BaseRef."
     }
 
     return $null
@@ -731,7 +731,9 @@ if ($hasGit -and ($CheckGitDiff -or $CheckCommit) -and $globalErrors.Count -eq 0
 
             # Fast Lane diff checks (file count <= 3 excluding handoffs & PROGRESS.md; actual changed files not in high-risk areas)
             foreach ($ah in $activeHandoffs) {
-                if ($null -eq $ah.Meta -or $ah.Meta['lane'] -ne 'FAST' -or $ah.Meta['status'] -in (@('PENDING') + $HarnessClosedStatuses)) { continue }
+                if ($null -eq $ah.Meta -or $ah.Meta['lane'] -ne 'FAST' -or $ah.Meta['status'] -in $HarnessClosedStatuses) { continue }
+                # A task that is only prepared next to a started one is not charged with the files of that task
+                if ($ah.Meta['status'] -eq 'PENDING' -and @($authorizing | Where-Object { $_.Meta['status'] -ne 'PENDING' }).Count -gt 0) { continue }
 
                 $fastCodeFiles = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
                 foreach ($ce in $nonInputChanges) {

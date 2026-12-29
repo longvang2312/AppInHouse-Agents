@@ -69,21 +69,32 @@ try {
     $apiPullMerge = $command -match '/pulls/[^/\s"'']+/merge\b|\bmergePullRequest\b|\benablePullRequestAutoMerge\b'
     $apiRefWrite = $command -match '/merges\b|\bmergeBranch\b|\bcreateCommitOnBranch\b|\b(create|update|delete)Refs?\b' -or
         ($command -match '/git/refs\b' -and $command -match '\s(-X|--method|--request|-[fFd]|--field|--raw-field|--data\S*|--input|-Method|-Body)\b')
-    # Direct calls to the GitHub API and gh, one command at a time
+    # Direct calls to the GitHub API and gh, one command at a time. Values that contain separators must not cut a
+    # command in two: ${VAR}, {owner}, @{...}, quoted text, and $(...), whose content is checked on its own.
     $apiFileWrite = $false
     $startsRun = $false
-    foreach ($segment in ($command -replace '\s-(?:c|Command)\s+["'']', ' ; ' -split '\r?\n|;|&&|\|\||\||(?<![\w=?])&|[(){}]')) {
-        if ($segment -notmatch '^\s*(?:(?:sudo|command|env|exec|time|then|do|else|if|!)\s+|\$?\w+\s*=\s*["'']?\s*|[&"'']\s*)*(?<tool>gh|curl|wget|irm|iwr|Invoke-RestMethod|Invoke-WebRequest)(?:\.exe)?["'']?\s(?<rest>.*)$') { continue }
-        $tool = $Matches['tool']
-        $rest = ' ' + $Matches['rest']
+    $text = $command -replace '\$?\{\w+\}', 'X' -replace '@\{[^{}]*\}', 'X'
+    for ($depth = 0; $depth -lt 5 -and $text -match '\$\([^()]*\)'; $depth++) {
+        $inner = @([regex]::Matches($text, '\$\(([^()]*)\)') | ForEach-Object { $_.Groups[1].Value })
+        $text = (@($text -replace '\$\([^()]*\)', 'X') + $inner) -join "`n"
+    }
+    $text = [regex]::Replace($text, '"[^"]*"|''[^'']*''', { param($m) $m.Value -replace '[;&|(){}\r\n]', '_' })
+    $tools = '(?<![\w.-])(?<tool>gh|curl|wget|irm|iwr|Invoke-RestMethod|Invoke-WebRequest)(?:\.exe)?["'']?\s'
+    foreach ($segment in ($text -split '\r?\n|;|&&|\|\||\||\s&(?=\s|$)|[(){}]')) {
+        $call = [regex]::Match($segment, $tools, $options)
+        if (-not $call.Success) { continue }
+        $tool = $call.Groups['tool'].Value
+        $rest = ' ' + $segment.Substring($call.Index + $call.Length)
+        if ($tool -ne 'gh' -and $rest -match '//(localhost|127\.0\.0\.1)\b') { continue }
         $sends = if ($tool -eq 'gh') { '\s(-X|--method\b|-[fF]|--field\b|--raw-field\b|--input\b)' }
-            elseif ($tool -in @('curl', 'wget')) { '\s(-\w*X|-[dFT]|--(request|data|json|form|upload-file|method|post|body)[\w-]*)' }
+            elseif ($tool -eq 'curl') { '\s(-\w*X|-[dFT]|--(request|data|json|form|upload-file)[\w-]*)' }
+            elseif ($tool -eq 'wget') { '\s--(method|post|body)[\w-]*' }
             else { '\s-([Mm]ethod|[Bb]ody|[Ii]n[Ff]ile)\b' }
         $reads = $rest -match '\s(-\w*X|--method|--request|-Method)[\s=]*["'']?GET\b'
         if ($rest -match '/contents/|/dispatches\b|/git/refs\b|/releases\b|/rerun' -and $rest -cmatch $sends -and -not $reads) { $apiFileWrite = $true }
         if ($tool -eq 'gh') {
             $words = @(($rest -replace '\s(-R|--repo|--hostname)[\s=]+\S+', ' ') -split '\s+' | ForEach-Object { $_.Trim('"', "'") } | Where-Object { $_ -and $_ -notmatch '^-' })
-            if ($words.Count -gt 1 -and "$($words[0]) $($words[1])" -match '^(workflow run|run rerun|release (create|new|delete|delete-asset|edit|upload))$') { $startsRun = $true }
+            if ($words.Count -gt 1 -and "$($words[0]) $($words[1])" -match '^(workflow (run|enable|disable)|run rerun|release (create|new|delete|delete-asset|edit|upload))$') { $startsRun = $true }
         }
     }
     $gitEvents = [regex]::Matches($command, @"

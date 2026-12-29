@@ -322,6 +322,10 @@ try {
     Write-Handoff -Id TASK-002 -Template 'MINI-TASK-TEMPLATE.md' -ExtraWhitelist 'src/core/**' -Status PENDING -Confirmed ''; $null = Save-Commit 'approve + next fast'
     Assert-Run 'a prepared Fast Lane task is not charged with the files of the approved one' 0 '' $validator $ciArgs
 
+    Edit-RepoFile 'docs/handoffs/core/TASK-002-demo.md' '(?m)^requirements_confirmed: null' 'requirements_confirmed: 2026-01-01'
+    Remove-Item (Join-Path $work $handoff)
+    Assert-Run 'a PENDING Fast Lane task alone still has its limits' 1 'Fast Lane violation: diff contains 5' $validator $localArgs
+
     # --- Reviewers and high-risk work ---
     Write-Handoff -Status APPROVED -Commit $sha -Reviewer '@doc'
     Assert-Run 'only @qa and @sec can review' 1 "reviewer must be '@qa'" $validator $localArgs
@@ -527,10 +531,13 @@ try {
     foreach ($command in @('git push', 'git push -u origin feat/case', 'git add a && git -C "my dir" push origin feat/case', 'git merge feat/x', 'git --no-pager merge x', 'git -c user.name="A B" merge x', 'Git "push"', "git \`n push", '(git push)', 'gh pr merge 5 --merge', 'gh -R o/r pr merge 5', 'gh pr -R o/r merge 5', 'gh api repos/o/r/merges -f base=main -f head=x', 'curl -X PUT https://api.github.com/repos/o/r/pulls/5/merge',
             'gh api -X PUT repos/o/r/contents/a.txt -f message=x -f content=eA==', 'gh api repos/o/r/actions/workflows/deploy.yml/dispatches -f ref=main', 'gh workflow run deploy.yml', 'gh -R o/r workflow run deploy.yml', 'gh release create v1',
             'gh api -XPUT repos/o/r/contents/a.txt -fmessage=x', 'gh api -XDELETE repos/o/r/git/refs/heads/x', 'gh api -X GET repos/o/r/contents/a && gh api -X PUT repos/o/r/contents/a --input b.json', 'S=$(gh api -X GET repos/o/r/contents/f --jq .sha); gh api -X PUT repos/o/r/contents/f -f sha=$S',
-            'gh workflow -R o/r run deploy.yml', 'gh run rerun 123', 'gh release new v1', 'gh api repos/o/r/releases -f tag_name=v1', 'bash -c "gh workflow run deploy.yml"', 'curl -sX PUT https://api.github.com/repos/o/r/contents/a -d @b.json')) {
+            'gh workflow -R o/r run deploy.yml', 'gh run rerun 123', 'gh release new v1', 'gh api repos/o/r/releases -f tag_name=v1', 'bash -c "gh workflow run deploy.yml"', 'curl -sX PUT https://api.github.com/repos/o/r/contents/a -d @b.json',
+            'gh api -X PUT "repos/{owner}/{repo}/contents/f" -f message=x', 'gh api --method POST repos/{owner}/{repo}/actions/workflows/d.yml/dispatches -f ref=main', 'gh api -X PUT "repos/${OWNER}/${REPO}/contents/f" -f message=x', 'gh api -X PUT "repos/$(cat o)/r/contents/f" -f message=x',
+            'GH_TOKEN=$T gh workflow run deploy.yml', 'GH_TOKEN=abc gh api -X PUT repos/o/r/contents/f -f message=x', 'timeout 60 gh workflow run deploy.yml', 'echo x | xargs gh workflow run', '/usr/bin/gh workflow run deploy.yml', 'gh api repos/o/r/contents/f --jq ".a | .b" -X DELETE',
+            'irm https://api.github.com/repos/o/r/contents/f -Headers @{Authorization="Bearer x"} -Method Put -Body $b', 'curl -X POST -d ''{"ref":"main"}'' https://api.github.com/repos/o/r/actions/workflows/d.yml/dispatches', 'curl -H "Accept: a; b" -X PUT https://api.github.com/repos/o/r/contents/a -d @b')) {
         Assert-Guard 'releaseMode missing' $command $true
     }
-    foreach ($command in @('git status', 'git stash push', 'git merge-base a b', 'git merge --abort', 'git log --grep push', 'git commit -m "explain git push and git merge"', 'gh pr view 5', 'gh api repos/o/r/contents/a.txt', 'gh api -X GET repos/o/r/contents/a.txt -f ref=main', 'gh workflow list', 'gh run list', 'gh release view v1', 'git add src/contents/page.md && rm -f old.txt', 'git diff --stat && test -d src/contents/en', 'cut -d, -f1 data/contents/right.csv', 'gh pr list --search "workflow run"', 'curl -fsSL https://api.github.com/repos/o/r/contents/a', 'gh pr create -t "x" -b "then git push"', 'grep releaseMode harness.config.json 2>/dev/null', 'npm run build')) {
+    foreach ($command in @('git status', 'git stash push', 'git merge-base a b', 'git merge --abort', 'git log --grep push', 'git commit -m "explain git push and git merge"', 'gh pr view 5', 'gh api repos/o/r/contents/a.txt', 'gh api -X GET repos/o/r/contents/a.txt -f ref=main', 'gh workflow list', 'gh run list', 'gh release view v1', 'git add src/contents/page.md && rm -f old.txt', 'git diff --stat && test -d src/contents/en', 'cut -d, -f1 data/contents/right.csv', 'gh pr list --search "workflow run"', 'curl -fsSL https://api.github.com/repos/o/r/contents/a', 'gh api repos/{owner}/{repo}/contents/a | head; rm -f x', 'wget -T 10 https://github.com/o/r/releases/download/v1/x.tgz', 'curl -d "a=1" http://localhost:3000/contents/light', 'gh pr create -t "x" -b "then git push"', 'grep releaseMode harness.config.json 2>/dev/null', 'npm run build')) {
         Assert-Guard 'ask' $command $false
     }
     Write-RepoFile 'harness.config.json' '{ "mainBranch": "main", "releaseMode": "auto" }'

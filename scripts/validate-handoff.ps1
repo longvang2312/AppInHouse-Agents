@@ -690,25 +690,44 @@ function Get-HeldElsewhere {
     }
     $hits = @(& $find $HarnessHoldingStatuses $open | Where-Object { $_ -match '\.md$' -and $_ -notmatch 'TEMPLATE\.md$' })
     if ($hits.Count -eq 0) { return $held }
-    # A task that is finished on any branch is finished; other branches may still have an older copy
+    # A task that is finished on any branch is finished; other branches may still have an older copy.
+    # Unless this copy had been finished too and was reopened.
+    $ended = "^status: *.?($((@('APPROVED') + $HarnessClosedStatuses) -join '|'))"
     $done = @(& $find (@('APPROVED') + $HarnessClosedStatuses) $refs | ForEach-Object { ($_ -split ':', 2)[1] })
     foreach ($hit in $hits) {
         $ref, $path = $hit -split ':', 2
-        if ($done -contains $path -or $held.ContainsKey($path)) { continue }
+        if ($held.ContainsKey($path)) { continue }
+        if ($done -contains $path -and -not (Invoke-GitQuiet -C $repoRoot log -1 --format=%H -G $ended $ref '--' $path)) { continue }
         $held[$path] = $ref
     }
     return $held
 }
 
-# When a task started to hold its files: the first commit with such a status. Not committed yet = last.
-function Get-HoldTime {
-    param([string]$Ref, [string]$RelPath)
-    foreach ($line in @(Invoke-GitQuiet -C $repoRoot log --reverse --topo-order '--format=%H %at' $Ref '--' $RelPath)) {
-        $sha, $time = "$line" -split ' ', 2
-        $text = @(Invoke-GitQuiet -C $repoRoot show "${sha}:$RelPath") -join "`n"
-        if ($LASTEXITCODE -eq 0 -and $text -match '(?m)^status:\s*["'']?([A-Z_]+)' -and $Matches[1] -in $HarnessHoldingStatuses) { return [long]$time }
+# When a task started to hold its files: @{ Time; Commit } of the commit that began the current period of work.
+# Giving the files back (PENDING) or reopening an approved task starts a new period. Not committed yet = last.
+function Get-HoldStart {
+    param([string]$Ref, [string]$RelPath, [string]$TaskId)
+    $entries = New-Object System.Collections.Generic.List[object]
+    $sha = ''; $time = ''
+    # Newest first; follows renames
+    foreach ($line in @(Invoke-GitQuiet -C $repoRoot log --follow --topo-order --name-only '--format=@%H %at' $Ref '--' $RelPath)) {
+        if ($line -match '^@([0-9a-f]+) (\d+)$') { $sha = $Matches[1]; $time = $Matches[2] }
+        elseif ($line) { $entries.Insert(0, @{ Commit = $sha; Time = [long]$time; Path = $line.Trim('"') }) }
     }
-    return [long]::MaxValue
+    $start = $null; $last = ''
+    foreach ($entry in $entries) {
+        $text = @(Invoke-GitQuiet -C $repoRoot show "$($entry.Commit):$($entry.Path)") -join "`n"
+        if ($LASTEXITCODE -ne 0) { continue }
+        $old = Parse-HandoffFrontmatter -Content $text
+        if ($null -eq $old -or $old['task_id'] -ine $TaskId) { continue } # e.g. the file this one was copied from
+        $status = $old['status']
+        if ($status -in $HarnessHoldingStatuses) { if ($null -eq $start -or $last -eq 'APPROVED') { $start = $entry } }
+        elseif ($status -eq 'APPROVED') { if ($null -eq $start) { $start = $entry } } # squashed
+        else { $start = $null }
+        $last = $status
+    }
+    if ($null -eq $start) { return @{ Commit = 'HEAD'; Time = [long]::MaxValue } }
+    return $start
 }
 
 # 2. Diff-scoped checks: Commit-Binding, Whitelist & Fast Lane diff checks
@@ -796,9 +815,11 @@ if ($hasGit -and ($CheckGitDiff -or $CheckCommit) -and $globalErrors.Count -eq 0
             }
 
             # Two tasks in progress may not change the same file. The one that started first keeps it.
-            $working = @($activeHandoffs | Where-Object { $null -ne $_.Meta -and $_.Meta['status'] -in $HarnessHoldingStatuses })
+            # Approved work in this diff is checked too: otherwise signing it, or CI, would let the conflict through.
+            $working = @($activeHandoffs | Where-Object { $null -ne $_.Meta -and $_.Meta['status'] -in ($HarnessHoldingStatuses + 'APPROVED') })
             if ($working.Count -gt 0) {
-                $holders = @($allHandoffs | Where-Object { $null -ne $_.Meta -and $_.Meta['status'] -in $HarnessHoldingStatuses } |
+                # A handoff that is REVIEW_PASSED in the base branch was merged without the final signature
+                $holders = @($allHandoffs | Where-Object { $null -ne $_.Meta -and $_.Meta['status'] -in $HarnessHoldingStatuses -and ($_.Meta['status'] -ne 'REVIEW_PASSED' -or $activeHandoffPaths.Contains($_.RelPath)) } |
                     ForEach-Object { [pscustomobject]@{ RelPath = $_.RelPath; Ref = 'HEAD'; Meta = $_.Meta } })
                 $here = @($allHandoffs | Where-Object { $null -ne $_.Meta -and $_.Meta['status'] -ne 'PENDING' } | ForEach-Object { $_.RelPath })
                 foreach ($item in (Get-HeldElsewhere).GetEnumerator()) {
@@ -809,13 +830,20 @@ if ($hasGit -and ($CheckGitDiff -or $CheckCommit) -and $globalErrors.Count -eq 0
                 $paths = @($nonInputChanges | ForEach-Object { $_.Path; $_.OldPath } | Where-Object { $_ -and $_ -ine 'PROGRESS.md' -and -not $activeHandoffPaths.Contains($_) } | Select-Object -Unique)
                 foreach ($ah in $working) {
                     $own = @($paths | Where-Object { $p = $_; @($ah.Meta['whitelist'] | Where-Object { Test-GlobMatch -FilePath $p -Pattern $_ }).Count -gt 0 })
+                    $mine = $null
                     foreach ($holder in $holders) {
-                        if ($own.Count -eq 0 -or $holder.RelPath -eq $ah.RelPath -or $holder.Meta['task_id'] -ieq $ah.Meta['supersedes']) { continue }
+                        if ($own.Count -eq 0 -or $holder.RelPath -eq $ah.RelPath -or $holder.Meta['task_id'] -ieq $ah.Meta['task_id'] -or $holder.Meta['task_id'] -ieq $ah.Meta['supersedes']) { continue }
                         $shared = @($own | Where-Object { $p = $_; @($holder.Meta['whitelist'] | Where-Object { Test-GlobMatch -FilePath $p -Pattern $_ }).Count -gt 0 })
                         if ($shared.Count -eq 0) { continue }
-                        $mine = Get-HoldTime -Ref 'HEAD' -RelPath $ah.RelPath
-                        $theirs = Get-HoldTime -Ref $holder.Ref -RelPath $holder.RelPath
-                        if ($mine -lt $theirs -or ($mine -eq $theirs -and [string]::CompareOrdinal($ah.RelPath, $holder.RelPath) -lt 0)) { continue }
+                        if ($null -eq $mine) { $mine = Get-HoldStart -Ref 'HEAD' -RelPath $ah.RelPath -TaskId $ah.Meta['task_id'] }
+                        $theirs = Get-HoldStart -Ref $holder.Ref -RelPath $holder.RelPath -TaskId $holder.Meta['task_id']
+                        if ($mine.Time -lt $theirs.Time -or ($mine.Time -eq $theirs.Time -and [string]::CompareOrdinal($ah.RelPath, $holder.RelPath) -lt 0)) { continue }
+                        if ($holder.Ref -eq 'HEAD') {
+                            # Same branch: only what changed since this task started can be its own work
+                            $since = @(Invoke-GitQuiet -C $repoRoot diff --name-only --no-renames $mine.Commit) + @(Invoke-GitQuiet -C $repoRoot ls-files --others --exclude-standard)
+                            $shared = @($shared | Where-Object { $since -contains $_ })
+                            if ($shared.Count -eq 0) { continue }
+                        }
                         $where = if ($holder.Ref -eq 'HEAD') { 'this branch' } else { "branch '$($holder.Ref -replace '^refs/(heads|remotes)/', '')'" }
                         $ah.Errors.Add("File conflict: $($shared -join ', ') belongs to $($holder.Meta['task_id']) ($($holder.Meta['status']), $where), which started first. Finish that task (APPROVED, or CANCELLED if it was dropped) or agree with the user on whitelists that do not overlap.")
                     }

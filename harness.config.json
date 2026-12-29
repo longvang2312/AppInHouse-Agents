@@ -1,7 +1,9 @@
 {
   "mainBranch": "main",
   "releaseMode": "ask",
+  "lintCommand": "",
   "buildCommand": "",
   "testCommand": "",
+  "e2eCommand": "",
   "extraHighRiskPatterns": []
 }

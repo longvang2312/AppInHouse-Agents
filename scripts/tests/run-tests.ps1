@@ -755,6 +755,33 @@ try {
     Start-Case
     Assert-Run 'preflight passes with configured commands' 0 'Preflight PASSED\.' 'preflight.ps1' @('-Test', '-RequireCleanWorkingTree', '-BaseRef', 'main')
 
+    # --- Preflight layers: lint -> build & test -> end-to-end ---
+    $layers = '{{ "lintCommand": "{0}", "buildCommand": "{1}", "testCommand": "git --version", "e2eCommand": "{2}" }}'
+    $ok = 'git --version'; $bad = 'git no-such-command'
+    Assert-Run 'a config without lintCommand runs no lint' 0 '(?s)^(?!.*\[LINT\]).*Preflight PASSED\.' 'preflight.ps1' @('-Test')
+    Assert-Run 'preflight -E2E fails when the config has no e2eCommand' 1 'e2eCommand is not configured' 'preflight.ps1' @('-E2E')
+    Write-RepoFile 'harness.config.json' ($layers -f $ok, $ok, $ok)
+    Assert-Run 'preflight runs lint, build, test and e2e in this order' 0 '(?s)\[LINT\].*Lint clean.*\[BUILD\].*\[TEST\].*\[E2E\].*End-to-end tests passed.*Preflight PASSED\.' 'preflight.ps1' @('-Test', '-E2E')
+    Assert-Run 'e2eCommand does not run without -E2E' 0 '(?s)^(?!.*\[E2E\]).*Preflight PASSED\.' 'preflight.ps1' @('-Test')
+    Write-RepoFile 'harness.config.json' ($layers -f '', $ok, '')
+    Assert-Run 'an empty lintCommand is skipped' 0 '(?s)^(?!.*\[LINT\]).*Preflight PASSED\.' 'preflight.ps1' @('-Test')
+    Assert-Run 'preflight -E2E fails when e2eCommand is empty' 1 'e2eCommand is not configured' 'preflight.ps1' @('-E2E')
+    Write-RepoFile 'harness.config.json' ($layers -f $bad, $ok, $ok)
+    Assert-Run 'a failing lint fails preflight, build and test still run, e2e is skipped' 1 '(?s)^(?!.*\[E2E\]).*Lint failed.*Build clean.*All tests passed.*End-to-end tests were not run.*Preflight FAILED' 'preflight.ps1' @('-Test', '-E2E')
+    Write-RepoFile 'harness.config.json' ($layers -f 'no-such-linter-xyz', $ok, $ok)
+    Assert-Run 'a missing lint tool fails preflight and the build still runs' 1 '(?s)Lint failed.*no-such-linter-xyz.*Build clean.*Preflight FAILED' 'preflight.ps1'
+    Write-RepoFile 'harness.config.json' ($layers -f 'cd docs; git --version', 'git ls-files --error-unmatch AGENTS.md', $ok)
+    Assert-Run 'a cd in lintCommand does not move the build' 0 'Preflight PASSED\.' 'preflight.ps1'
+    Write-RepoFile 'harness.config.json' ($layers -f $ok, $bad, $ok)
+    Assert-Run 'e2e is skipped when the build failed' 1 '(?s)^(?!.*\[E2E\]).*Build failed.*End-to-end tests were not run' 'preflight.ps1' @('-E2E')
+    Write-RepoFile 'harness.config.json' ($layers -f $ok, $ok, $bad)
+    Assert-Run 'preflight fails when e2eCommand fails' 1 '(?s)End-to-end tests failed.*Preflight FAILED' 'preflight.ps1' @('-Test', '-E2E')
+    # The base ref decides about Template Mode, so the placeholder must be in the commit it points to
+    Write-RepoFile $overview "# <Project Name>`n"
+    Write-RepoFile 'harness.config.json' '{ "buildCommand": "" }'
+    $null = Save-Commit 'template mode'
+    Assert-Run 'an empty e2eCommand only warns in Template Mode' 0 '(?s)\[WARN\] e2eCommand is not configured.*PASSED WITH WARNINGS \(skipped: Build, E2E\)' 'preflight.ps1' @('-E2E', '-BaseRef', 'HEAD')
+
     # --- CI workflow: a later script in the same step would overwrite the exit code of an earlier one ---
     $ci = [System.IO.File]::ReadAllText((Join-Path $work '.github/workflows/ci-pr.yml'))
     $shared = @(($ci -split '(?m)^\s+- name:') | Where-Object { [regex]::Matches($_, '(?m)^\s*(run:\s*)?\./scripts/\S+\.ps1').Count -gt 1 })

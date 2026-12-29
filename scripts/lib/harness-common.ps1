@@ -58,7 +58,7 @@ $HarnessPlanningRegex = '^(PROGRESS\.md$|docs/handoffs/(?!.*TEMPLATE\.md$)|docs/
 # Reads harness.config.json. A missing file yields defaults; invalid JSON or an invalid pattern throws.
 function Get-HarnessConfig {
     param([string]$Root)
-    $config = @{ mainBranch = 'main'; buildCommand = ''; testCommand = ''; extraHighRiskPatterns = @(); releaseMode = 'ask' }
+    $config = @{ mainBranch = 'main'; lintCommand = ''; buildCommand = ''; testCommand = ''; e2eCommand = ''; extraHighRiskPatterns = @(); releaseMode = 'ask' }
     $configPath = Join-Path $Root 'harness.config.json'
     if (-not (Test-Path $configPath)) { return $config }
 
@@ -67,7 +67,7 @@ function Get-HarnessConfig {
     } catch {
         throw "harness.config.json is not valid JSON: $_"
     }
-    foreach ($key in @('mainBranch', 'buildCommand', 'testCommand')) {
+    foreach ($key in @('mainBranch', 'lintCommand', 'buildCommand', 'testCommand', 'e2eCommand')) {
         if ($json.PSObject.Properties[$key] -and -not [string]::IsNullOrWhiteSpace($json.$key)) {
             $config[$key] = ([string]$json.$key).Trim()
         }

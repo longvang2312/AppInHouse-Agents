@@ -19,15 +19,26 @@ This guide explains how to bootstrap a new project with **AppInHouse-Agents**, r
    {
      "mainBranch": "main",
      "releaseMode": "ask",
+     "lintCommand": "dotnet format --verify-no-changes",
      "buildCommand": "dotnet build --no-incremental",
      "testCommand": "dotnet test --no-build",
+     "e2eCommand": "npx playwright test",
      "extraHighRiskPatterns": ["^src/billing/"]
    }
    ```
    - `mainBranch`: default base for diff checks. If it is not `main`, also change `branches:` in `.github/workflows/ci-pr.yml` and `base_ref` in the handoff templates.
    - `releaseMode`: `ask` (default) = agents ask before every push and merge; `auto` = after you approve a task, agents push, open the PR, and merge it once CI passes. The installer sets it (`-Mode ask|auto`); changing it later is this one line. Rules: "Release Mode" in [`00-request-intake.md`](../.agent/workflows/00-request-intake.md).
+   - `lintCommand`, `buildCommand`, `testCommand`, `e2eCommand`: what `scripts/preflight.ps1` runs, in this order. A command fails when its exit code is not 0. The tools they call must already be installed.
+
+     | Layer | Command | Runs | If empty |
+     | :--- | :--- | :--- | :--- |
+     | 1. Static/Lint | `lintCommand` | Always | Skipped |
+     | 2. Build & Test | `buildCommand`, `testCommand` | Build always, tests with `-Test` | **FAIL** (Template Mode: warning) |
+     | 3. End-to-End | `e2eCommand` | Only with `-E2E` | **FAIL** with `-E2E` (Template Mode: warning) |
+
+     When lint fails, build and tests still run, so you see all problems at once. End-to-end tests are skipped when any earlier check failed. `lintCommand` and `e2eCommand` are optional: a config without them works as before. CI runs `preflight.ps1 -Test`, so it includes lint but not end-to-end tests; to run those in CI, add `-E2E` to that line in `ci-pr.yml` and install what they need.
    - `extraHighRiskPatterns`: regexes for paths that must use the Standard Lane, added to the built-in list (which cannot be reduced here).
-   - In `ci-pr.yml`, fill in the `PROJECT TOOLCHAIN` step with whatever the build and test commands need.
+   - In `ci-pr.yml`, fill in the `PROJECT TOOLCHAIN` step with whatever the configured commands need.
 4. **Bootstrap, sync & verify baseline health**:
    ```powershell
    powershell -ExecutionPolicy Bypass -File scripts\init.ps1
@@ -141,7 +152,7 @@ Skills the project already has in `.agents/skills/`, `.claude/skills/`, `.cursor
 | `scripts/init.ps1` | One-command bootstrap: syncs adapters, verifies adapters, and runs preflight | `-ExtraSkillDirs` |
 | `scripts/handoff-status.ps1` | Dashboard of all tasks, lanes, AC progress, stale verification, and `review_round/3` alerts | `-Module <name>`, `-Json` |
 | `scripts/validate-handoff.ps1` | Enforces YAML schema, `implementer != reviewer`, `@sec` review of high-risk changes, no overly broad whitelist, links between a `FAILED` task and its successor, Fast Lane (≤3 files & risk), State Machine without skipped steps, no file changed by two tasks in progress, Circuit Breaker, ancestor commit-binding, and PR-scoped Whitelist. Skips handoffs without YAML that were already in the base branch | `-Path <file>`, `-BaseRef <ref>`, `-CheckGitDiff`, `-CheckCommit`, `-RequireApproved` (CI) |
-| `scripts/preflight.ps1` | Checks Git status, Handoff validity, Build, and Tests | `-Test`, `-RequireCleanWorkingTree`, `-BaseRef <ref>` |
+| `scripts/preflight.ps1` | Checks Git status, Handoff validity, Lint, Build, Tests, and End-to-End tests | `-Test`, `-E2E`, `-RequireCleanWorkingTree`, `-BaseRef <ref>` |
 | `scripts/sync-adapters.ps1` | Validates `SKILL.md` frontmatter and syncs `.agent/skills/` (+ external dirs to local mirrors only); leaves the project's own skills alone | `-Sync`, `-Check`, `-ExtraSkillDirs`, `-Targets` |
 | `scripts/tests/run-tests.ps1` | Regression tests for the gates above, run in a temporary Git repo (also in CI) | — |
 | `scripts/verify-adapters.ps1` | Smoke-tests adapter entrypoints, Claude hooks JSON, rules, prompts, and skill sync | `-CiOnly`, `-ExtraSkillDirs` |

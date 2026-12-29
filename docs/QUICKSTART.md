@@ -4,7 +4,7 @@ For people who work every day in a project where this harness is **already insta
 
 You give the requirements and make the decisions. The agents plan, write code, and review. Each piece of work is a **task**, recorded in a **handoff** file in `docs/handoffs/`: the goal, the files that may be changed (whitelist), the acceptance criteria, and the review results.
 
-You can type to the AI in any language, and it answers in yours. The prompts below are examples: translate or reword them as you like. The files that agents write are always in English.
+You can type to the AI in any language, and it answers in yours. The prompts below are examples: translate or reword them as you like. The files that agents write are in English, except text that your application shows to its users, or a file for which you ask for another language.
 
 ## Start a Session
 
@@ -178,13 +178,13 @@ Instead of giving orders step by step, you can give a goal: the AI plans, writes
 /goal Complete TASK-001 as required in 01_Input/login.md, following the process in AGENTS.md:
 1. Act as @arch: write the plan in 02_Process/plans/ and create handoff TASK-001. The whitelist must include this plan file.
 2. Act as @be/@fe/@db: write code and tests strictly within the whitelist, commit, set READY_FOR_REVIEW.
-3. Give a new subagent the roles @qa and @sec to review independently per docs/roles/CODE_REVIEWER.md. The subagent must read AGENTS.md, the SKILL.md of both roles and every file in their Read First sections, and must not change code. Do not review your own work. If there are findings, fix them and give the next review to another new subagent, at most 3 rounds.
+3. Give a new subagent the roles @qa and @sec to review independently per docs/roles/CODE_REVIEWER.md. The subagent must read AGENTS.md, the SKILL.md of both roles and every file in their Read First sections, and must not change code. Do not review your own work. If the result is CHANGES_REQUESTED, fix the findings and give the next review to another new subagent, at most 3 rounds.
 Done when: the handoff has status REVIEW_PASSED, and you printed exit 0 of "preflight.ps1 -Test" and "validate-handoff.ps1 -CheckGitDiff -CheckCommit".
 Stop at once and tell me if: the status is BLOCKED_RESCOPE, a requirement is unclear and needs my decision, or 30 turns have passed.
 Do not: write to 01_Input/, sign APPROVED, push, merge, lower the criteria, or skip tests to pass.
 ```
 
-4. When the goal is done, check the reviewer's commits as in Step 4, then do Step 5: try the feature, approve, open the PR. If you are not happy yet, say so before the approval, so the AI can fix it and get a new review.
+4. When the goal is done, check the reviewer's commits as in Step 4. If there were several rounds, check each one: from every commit that set `READY_FOR_REVIEW` up to and including the commit with the result of that round, only the handoff file may change. Then do Step 5: try the feature, approve, open the PR. If you are not happy yet, say so before the approval, so the AI can fix it and get a new review.
 
 One goal does one task on one branch. A goal runs many turns in a row, so it uses more tokens than working step by step.
 

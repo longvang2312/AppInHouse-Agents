@@ -140,7 +140,7 @@ An update does not change the `ask`/`auto` mode in use. To change it, edit the `
 **Updating from 2.12.0 or earlier:** all harness documents are now in English.
 
 - `docs/QUICKSTART.vi.md` is replaced by `docs/QUICKSTART.md`. The old file is removed unless you changed it; update your own links to it.
-- Agents now write every file in English, including handoffs, plans, and reports. Files that already exist in another language can stay as they are.
+- Agents now write files in English, including handoffs, plans, and reports. Text that your application shows to its users is not affected, and files that already exist in another language keep it. The full rule is the Language Policy in `AGENTS.md`.
 
 **Updating from 2.11.0 or earlier:** the list of files each role must read is now in one place, the **Read First** section of `.agent/skills/<role>/SKILL.md`.
 

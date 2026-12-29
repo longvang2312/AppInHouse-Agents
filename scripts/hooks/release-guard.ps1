@@ -5,8 +5,8 @@
     - ask  : every push and merge.
     - auto : everything except a plain push of a task branch and a normal pull request merge. A push it cannot read
              for certain (variables, wildcards, unknown options or folders) also asks.
-    Changing releaseMode itself always needs a confirmation. Best effort: it reads the command text and cannot see
-    inside scripts or Git aliases. Any internal error asks.
+    Changing releaseMode itself always needs a confirmation. Best effort, by design: it recognizes the command forms
+    listed in scripts/tests/run-tests.ps1 and cannot see inside scripts or Git aliases. Any internal error asks.
     Compatible with Windows PowerShell 5.1 and PowerShell 7+ (pwsh).
 #>
 $ErrorActionPreference = 'Stop'
@@ -73,21 +73,24 @@ try {
     # command in two: ${VAR}, {owner}, @{...}, quoted text, and $(...), whose content is checked on its own.
     $apiFileWrite = $false
     $startsRun = $false
-    $text = $command -replace '\$?\{\w+\}', 'X' -replace '@\{[^{}]*\}', 'X'
+    . (Join-Path $repoRoot 'scripts/lib/input-guard.ps1') # Expand-ShellCommand
+    $text = $command -replace '(?m)(^|\s)#\s[^\r\n]*', '$1' # comments may contain apostrophes
+    $text = (Expand-ShellCommand $text) -replace '\$?\{\w+\}', 'X' -replace '@\{[^{}]*\}', 'X'
     for ($depth = 0; $depth -lt 5 -and $text -match '\$\([^()]*\)'; $depth++) {
         $inner = @([regex]::Matches($text, '\$\(([^()]*)\)') | ForEach-Object { $_.Groups[1].Value })
         $text = (@($text -replace '\$\([^()]*\)', 'X') + $inner) -join "`n"
     }
-    $text = [regex]::Replace($text, '"[^"]*"|''[^'']*''', { param($m) $m.Value -replace '[;&|(){}\r\n]', '_' })
+    # Quoted text with spaces is a message or a search term, not a command
+    $text = [regex]::Replace($text, '"[^"]*"|''[^'']*''', { param($m) $m.Value -replace '[;&|(){}\r\n]', '_' -replace '\b(gh|curl|wget|irm|iwr|Invoke-RestMethod|Invoke-WebRequest)\s', '$1_' })
     $tools = '(?<![\w.-])(?<tool>gh|curl|wget|irm|iwr|Invoke-RestMethod|Invoke-WebRequest)(?:\.exe)?["'']?\s'
     foreach ($segment in ($text -split '\r?\n|;|&&|\|\||\||\s&(?=\s|$)|[(){}]')) {
         $call = [regex]::Match($segment, $tools, $options)
         if (-not $call.Success) { continue }
         $tool = $call.Groups['tool'].Value
         $rest = ' ' + $segment.Substring($call.Index + $call.Length)
-        if ($tool -ne 'gh' -and $rest -match '//(localhost|127\.0\.0\.1)\b') { continue }
+        if ($tool -ne 'gh' -and $rest -match '//(localhost|127\.0\.0\.1)\b' -and $rest -notmatch 'github') { continue }
         $sends = if ($tool -eq 'gh') { '\s(-X|--method\b|-[fF]|--field\b|--raw-field\b|--input\b)' }
-            elseif ($tool -eq 'curl') { '\s(-\w*X|-[dFT]|--(request|data|json|form|upload-file)[\w-]*)' }
+            elseif ($tool -eq 'curl') { '\s(-\w*[XdFT]|--(request|data|json|form|upload-file)[\w-]*)' }
             elseif ($tool -eq 'wget') { '\s--(method|post|body)[\w-]*' }
             else { '\s-([Mm]ethod|[Bb]ody|[Ii]n[Ff]ile)\b' }
         $reads = $rest -match '\s(-\w*X|--method|--request|-Method)[\s=]*["'']?GET\b'

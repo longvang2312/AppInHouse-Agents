@@ -2,13 +2,21 @@
 .SYNOPSIS
     Decides whether an agent's tool call would write to 01_Input/ (dot-source this file; do not run it directly).
     01_Input/ belongs to the user: agents may read it and copy from it, never write to it.
-    Best effort: a script that builds the path at run time cannot be recognized from the command text.
+    Best effort, by design: it recognizes the command forms listed in scripts/tests/input-guard-tests.ps1. Inside a
+    loop over the documents it blocks only commands that change the document itself, because reading each document
+    and writing results elsewhere is normal work. Other forms and scripts that build the path are known limits.
     Compatible with Windows PowerShell 5.1 and PowerShell 7+ (pwsh).
 #>
 
 function Test-InputPath {
     param([string]$TargetPath)
     return ($TargetPath.Replace('\', '/') -imatch '(^|/)01_Input(/|$)')
+}
+
+# Puts the commands inside bash -c "...", powershell -Command "..." and cmd /c "..." next to the others
+function Expand-ShellCommand {
+    param([string]$Command)
+    return ($Command -replace '\b(?:(?:bash|sh|zsh|pwsh|powershell)(?:\.exe)?["'']?\s(?:[^;|&\r\n"'']*\s)?-(?:\w*c|Command)|cmd(?:\.exe)?\s+/c)\s+(["''])((?:\\\1|(?!\1)[\s\S])*)\1', ' ; $2 ; ')
 }
 
 function Test-CommandWritesInput {
@@ -28,20 +36,26 @@ function Test-CommandWritesInput {
     $prefix = '^\s*(?:(?:sudo|command|env|exec|time|then|do|else|&)\s+|\w+=\S*\s+)*'
 
     $Command = $Command.Replace('{}', '_') # placeholder of find -exec and xargs
-    $item = '(?:-\w+\s+)*["''(\$]*\$(?:_|PSItem)(?![\w])' # the current item as the first argument
-    $delete = 'Remove-Item|rm|del|ri|erase|Move-Item|mv|Rename-Item|ren|Clear-Content'
-    $start = '(?:^|[{;|)\r\n])\s*' # where a command can start inside a block
-    # A filter between listing and deleting does not matter
-    $Command = $Command -replace '\|\s*(?:Where-Object|where|\?)\s*\{[^{}]*\}', ''
+    $delete = 'Remove-Item|rm|del|ri|erase'
+    $change = 'Remove-Item|rm|del|ri|erase|Move-Item|mv|Rename-Item|ren|Clear-Content|Set-Content|Add-Content|Out-File'
+    # A filter between listing and deleting does not matter, unless it is what selects the folder
+    $Command = [regex]::Replace($Command, '(?i)\|\s*(?:Where-Object|where|\?)\s*\{[^{}]*\}', {
+        param($m) if ($m.Value -match '01_Input' -and $m.Value -notmatch '\s-(not|ne\b|cn|in)|!') { '| 01_Input ' } else { '' }
+    })
 
     # Loops over the files: ForEach-Object { }, foreach (...) { }, for f in ...; do ...; done
+    # Only a command whose first path is the current document counts, also through a variable set from it
     $body = '\{(?<body>(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*)'
-    foreach ($loop in [regex]::Matches($Command, "(?i)01_Input[^;\r\n]*\|\s*(?:ForEach-Object|foreach|%)\s*$body|\bforeach\s*\([^{]*01_Input[^{]*$body")) {
+    foreach ($loop in [regex]::Matches($Command, "(?i)01_Input[^;\r\n]*\|\s*(?:ForEach-Object|foreach|%)\s*$body|\bforeach\s*\(\s*\`$(?<var>\w+)\s[^{]{0,300}?01_Input[^{]{0,300}$body")) {
         $block = $loop.Groups['body'].Value
-        if ($block -imatch "$start(?:$delete)(?=\s|$)" -or $block -imatch "$start(?:Set-Content|Add-Content|Out-File)\s+$item") { return $true }
+        $names = @('_', 'PSItem') + @($loop.Groups['var'].Value | Where-Object { $_ })
+        $names += @([regex]::Matches($block, "(?i)\`$(\w+)\s*=\s*\`$(?:$($names -join '|'))(?:\.FullName)?\s*(?:[;\r\n]|$)") | ForEach-Object { $_.Groups[1].Value })
+        $document = "[`"'(\`$]*\`$(?:$($names -join '|'))(?:\.(?:FullName|PSPath))?[`"')]*(?=[\s;|}]|$)"
+        if ($block -imatch "(?:^|[{;|)\r\n])\s*(?:$change)\s+(?:-\w+\s+)*$document" -or
+            $block -imatch "$document\s*\|\s*(?:$delete)\b") { return $true }
     }
     foreach ($loop in [regex]::Matches($Command, '(?i)\bfor\s+(?<var>\w+)\s+in\s[^;\r\n]*01_Input[^;\r\n]*[;\r\n]\s*do\b(?<body>[\s\S]*?)\bdone\b')) {
-        if ($loop.Groups['body'].Value -imatch "(?:^|[;&|\r\n])\s*(?:$mutate)\s[^;\r\n]*\`$\{?$($loop.Groups['var'].Value)\b") { return $true }
+        if ($loop.Groups['body'].Value -imatch "(?:^|[;&|\r\n])\s*(?:$mutate)\s+(?:-\S+\s+)*[`"']?\`$\{?$($loop.Groups['var'].Value)\}?[`"']?(?=[\s;]|$)") { return $true }
     }
 
     # Inline code (python -c, node -e, .NET calls): look for a write call together with the path
@@ -57,6 +71,7 @@ function Test-CommandWritesInput {
     $Command = $Command -replace '(?:-not|!)\s+-i?(?:path|wholename)\s+\S*01_Input\S*|-i?(?:path|wholename|name)\s+\S*01_Input\S*\s+-prune\b', ''
     $Command = $Command -replace '(\bgit(?:\.exe)?\s[^;&|\r\n]*\bclean\b[^;&|\r\n]*?)\s(?:-e|--exclude)[\s=]+["'']?/?01_Input/?["'']?(?=\s|$)', '$1'
 
+    $Command = Expand-ShellCommand $Command
     $insideInput = $false
     $pipelines = $Command -split '\r?\n|;|&&|\|\||(?<![>&\d])&(?![>&\d])|[{}]|\$\(|(?<!\w)\(|\s-(?:c|Command)\s+["'']'
     foreach ($pipeline in $pipelines) {
@@ -99,7 +114,7 @@ function Test-CommandWritesInput {
 function Get-CommandDiscards {
     param([string]$Command)
     # Look inside bash -c "...", then keep other quoted texts such as commit messages out of the way
-    $Command = $Command -creplace '(?s)\b(?:bash|sh|zsh|pwsh|powershell)(?:\.exe)?\s(?:[^;|&\r\n"'']*\s)?-(?:\w*c|[Cc]ommand)\s+(["''])(.*?)\1', ' ; $2 ; '
+    $Command = Expand-ShellCommand $Command
     $Command = $Command -replace '(["''])([^\s"'']*)\1', '$2' -replace '"[^"\r\n]*"|''[^''\r\n]*''', 'QUOTED'
     $lost = ''
     foreach ($part in ($Command -split '\r?\n|;|&&|\|\||\||(?<![>&\d])&(?![>&\d])|[(){}]')) {
@@ -126,6 +141,6 @@ function Get-CommandDiscards {
         if ($order.IndexOf($kind) -gt $order.IndexOf($lost)) { $lost = $kind }
     }
     # 'git add -A && git stash': the new files are tracked by the time they are lost
-    if ($lost -eq 'tracked' -and $Command -cmatch '\bgit\b[^;&|\r\n]*\s(add|stage)\s') { $lost = 'untracked' }
+    if ($lost -eq 'tracked' -and $Command -cmatch '(?:^|[;&|\r\n])\s*git(?:\s+-C\s+\S+)?\s+(?:add|stage)\s(?:[^;&|\r\n]*\s)?(?:-A|--all|\.|\./|:/|\*|[^\s;&|]*01_Input[^\s;&|]*)(?=[\s;&|]|$)[\s\S]*\bgit\s[^;&|\r\n]*\b(?:stash|reset|checkout|switch|restore)\b') { $lost = 'untracked' }
     return $lost
 }

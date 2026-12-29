@@ -519,6 +519,8 @@ try {
     $null = Invoke-GitQuiet branch -f main configured-main
 
     # --- Release guard: which push and merge commands need the user's confirmation ---
+    # These lists are the agreed scope of the guard. A form that is not listed is a known limit, not a bug; to support
+    # another form, add it here first, together with a harmless command that looks like it.
     function Assert-Guard {
         param([string]$Name, [string]$Command, [bool]$Asks, [hashtable]$Payload)
         if (-not $Payload) { $Payload = @{ tool_name = 'Bash'; tool_input = @{ command = $Command } } }
@@ -534,10 +536,12 @@ try {
             'gh workflow -R o/r run deploy.yml', 'gh run rerun 123', 'gh release new v1', 'gh api repos/o/r/releases -f tag_name=v1', 'bash -c "gh workflow run deploy.yml"', 'curl -sX PUT https://api.github.com/repos/o/r/contents/a -d @b.json',
             'gh api -X PUT "repos/{owner}/{repo}/contents/f" -f message=x', 'gh api --method POST repos/{owner}/{repo}/actions/workflows/d.yml/dispatches -f ref=main', 'gh api -X PUT "repos/${OWNER}/${REPO}/contents/f" -f message=x', 'gh api -X PUT "repos/$(cat o)/r/contents/f" -f message=x',
             'GH_TOKEN=$T gh workflow run deploy.yml', 'GH_TOKEN=abc gh api -X PUT repos/o/r/contents/f -f message=x', 'timeout 60 gh workflow run deploy.yml', 'echo x | xargs gh workflow run', '/usr/bin/gh workflow run deploy.yml', 'gh api repos/o/r/contents/f --jq ".a | .b" -X DELETE',
-            'irm https://api.github.com/repos/o/r/contents/f -Headers @{Authorization="Bearer x"} -Method Put -Body $b', 'curl -X POST -d ''{"ref":"main"}'' https://api.github.com/repos/o/r/actions/workflows/d.yml/dispatches', 'curl -H "Accept: a; b" -X PUT https://api.github.com/repos/o/r/contents/a -d @b')) {
+            'irm https://api.github.com/repos/o/r/contents/f -Headers @{Authorization="Bearer x"} -Method Put -Body $b', 'curl -X POST -d ''{"ref":"main"}'' https://api.github.com/repos/o/r/actions/workflows/d.yml/dispatches', 'curl -H "Accept: a; b" -X PUT https://api.github.com/repos/o/r/contents/a -d @b',
+            'bash -c "gh pr view 5 && gh workflow run deploy.yml"', 'powershell -Command "gh auth status; gh release create v1"', "# don't wait`ngh pr view 5`ngh workflow run deploy.yml # can't undo",
+            'curl -x http://localhost:3128 -X PUT https://api.github.com/repos/o/r/contents/a -d @b', 'curl -sd @b https://api.github.com/repos/o/r/actions/workflows/d.yml/dispatches', "curl -X POST -d '{`n`"ref`":`"main`"`n}' https://api.github.com/repos/o/r/actions/workflows/d.yml/dispatches")) {
         Assert-Guard 'releaseMode missing' $command $true
     }
-    foreach ($command in @('git status', 'git stash push', 'git merge-base a b', 'git merge --abort', 'git log --grep push', 'git commit -m "explain git push and git merge"', 'gh pr view 5', 'gh api repos/o/r/contents/a.txt', 'gh api -X GET repos/o/r/contents/a.txt -f ref=main', 'gh workflow list', 'gh run list', 'gh release view v1', 'git add src/contents/page.md && rm -f old.txt', 'git diff --stat && test -d src/contents/en', 'cut -d, -f1 data/contents/right.csv', 'gh pr list --search "workflow run"', 'curl -fsSL https://api.github.com/repos/o/r/contents/a', 'gh api repos/{owner}/{repo}/contents/a | head; rm -f x', 'wget -T 10 https://github.com/o/r/releases/download/v1/x.tgz', 'curl -d "a=1" http://localhost:3000/contents/light', 'gh pr create -t "x" -b "then git push"', 'grep releaseMode harness.config.json 2>/dev/null', 'npm run build')) {
+    foreach ($command in @('git status', 'git stash push', 'git merge-base a b', 'git merge --abort', 'git log --grep push', 'git commit -m "explain git push and git merge"', 'gh pr view 5', 'gh api repos/o/r/contents/a.txt', 'gh api -X GET repos/o/r/contents/a.txt -f ref=main', 'gh workflow list', 'gh run list', 'gh release view v1', 'git add src/contents/page.md && rm -f old.txt', 'git diff --stat && test -d src/contents/en', 'cut -d, -f1 data/contents/right.csv', 'gh pr list --search "workflow run"', 'curl -fsSL https://api.github.com/repos/o/r/contents/a', 'gh api repos/{owner}/{repo}/contents/a | head; rm -f x', 'wget -T 10 https://github.com/o/r/releases/download/v1/x.tgz', 'curl -d "a=1" http://localhost:3000/contents/light', 'grep -rn "gh workflow run" docs/', 'git log --grep "gh release create"', 'echo "Next: gh workflow run deploy.yml" >> notes.md', 'bash -c "gh pr view 5; gh run list"', 'gh pr create -t "x" -b "then git push"', 'grep releaseMode harness.config.json 2>/dev/null', 'npm run build')) {
         Assert-Guard 'ask' $command $false
     }
     Write-RepoFile 'harness.config.json' '{ "mainBranch": "main", "releaseMode": "auto" }'

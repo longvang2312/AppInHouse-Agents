@@ -1,6 +1,9 @@
 <#
 .SYNOPSIS
     Tests for the 01_Input/ agent guard. The sample commands are only analyzed as text, never executed.
+    The lists below are the agreed scope of the guard: commands it must block and commands it must let through.
+    A command can be written in endless ways; a form that is not listed is a known limit, not a bug. To support
+    another form, add it to a list first, together with a harmless command that looks like it.
     Compatible with Windows PowerShell 5.1 and PowerShell 7+ (pwsh).
 
 .EXAMPLE
@@ -32,7 +35,10 @@ $blocked = @(
     "[IO.Directory]::Delete('01_Input/x', `$true)", "[IO.File]::Replace('a', '01_Input/x', `$null)", 'Get-ChildItem 01_Input | ForEach-Object { Set-Content $_ x }', 'Get-ChildItem 01_Input | ForEach-Object Delete'
     'Get-ChildItem 01_Input -Recurse | ForEach-Object { if ($_.Length -eq 0) { Remove-Item $_.FullName } }', "Get-ChildItem 01_Input | ForEach-Object {`n  Write-Host `$_`n  Remove-Item `$_.FullName`n}"
     'Get-ChildItem 01_Input | ForEach-Object { $_ | Remove-Item }', 'Get-ChildItem 01_Input | ForEach-Object { $f = $_.FullName; Remove-Item $f }', 'foreach ($f in Get-ChildItem 01_Input) { Remove-Item $f.FullName }'
-    'for f in 01_Input/*.md; do rm "$f"; done', 'Get-ChildItem 01_Input | Where-Object { $_.Length -eq 0 } | Remove-Item', "find 01_Input -type f | xargs -d '\n' rm", 'find 01_Input -type f | xargs -n 1 rm', "find docs -name '*.pdf' -exec cp {} 01_Input/ \;"
+    'for f in 01_Input/*.md; do rm "$f"; done', 'for f in 01_Input/*.md; do mv "$f" docs/; done', 'for f in 01_Input/*; do rm -f -- "${f}"; done'
+    'Get-ChildItem 01_Input | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force }', 'Get-ChildItem 01_Input | ForEach-Object { Move-Item "$($_.FullName)" docs }', 'powershell -Command "Get-ChildItem 01_Input | Remove-Item"'
+    "Get-ChildItem -Recurse | Where-Object { `$_.FullName -match '01_Input' } | ForEach-Object { Remove-Item `$_.FullName }", "Get-ChildItem -Recurse | Where-Object { `$_.FullName -like '*01_Input*' } | Remove-Item"
+     'Get-ChildItem 01_Input | Where-Object { $_.Length -eq 0 } | Remove-Item', "find 01_Input -type f | xargs -d '\n' rm", 'find 01_Input -type f | xargs -n 1 rm', "find docs -name '*.pdf' -exec cp {} 01_Input/ \;"
 )
 $allowed = @(
     'cat 01_Input/a.md', 'ls -la 01_Input', 'grep -rn "x" 01_Input/', 'cat x 2>/dev/null; cat 01_Input/a.md', 'cat 01_Input/a.md 2>/dev/null', 'cat 01_Input/a.md 2>&1 | head'
@@ -44,7 +50,13 @@ $allowed = @(
     'Get-ChildItem 01_Input | ForEach-Object { $_.Name }', 'git clean -fd -e 01_Input'
     "find . -path ./01_Input -prune -o -name '*.pyc' -delete", "find . -not -path './01_Input/*' -name '*.tmp' -delete", "find . ! -path './01_Input/*' -type f -exec rm {} +"
     'Get-ChildItem 01_Input | ForEach-Object { Write-Host "will rm nothing" }', 'Get-ChildItem 01_Input | ForEach-Object { Set-Content "out/$($_.Name)" x }'
-    'Get-ChildItem 01_Input | ForEach-Object { $_.Name }; Remove-Item build', 'for f in 01_Input/*.md; do cp "$f" out/; done; rm -rf build', 'foreach ($f in Get-ChildItem 01_Input) { Copy-Item $f.FullName out }', "find 01_Input -name '*.pdf' -exec cp {} docs/ \;", 'Get-ChildItem 01_Input | Where-Object { $_.Length -gt 0 } | Select-Object Name'
+    'Get-ChildItem 01_Input | ForEach-Object { $_.Name }; Remove-Item build'
+    # Reading each document and writing the result elsewhere
+    'for f in 01_Input/*.pdf; do mkdir -p "02_Process/$(basename "$f" .pdf)"; done', 'for f in 01_Input/*.md; do mkdir -p out/$f; done', 'for f in 01_Input/*.md; do pandoc "$f" -o out.docx; touch "out/$(basename $f).done"; done'
+    'for f in 01_Input/*.md; do rm -f "out/$(basename $f)"; cp "$f" out/; done', 'Get-ChildItem 01_Input | ForEach-Object { Copy-Item $_.FullName out; Remove-Item tmp.txt }', 'Get-ChildItem 01_Input | ForEach-Object { Remove-Item "out/$($_.Name)"; Copy-Item $_.FullName out }'
+    'foreach ($f in Get-ChildItem 01_Input) { New-Item "out/$($f.BaseName)" -ItemType Directory }', 'Get-ChildItem 01_Input | ForEach-Object { $n = $_.BaseName; Remove-Item "out/$n.tmp" }', 'cat 01_Input/a.md | % { rm tmp.txt }'
+    "Get-ChildItem -Recurse | Where-Object { `$_.FullName -notlike '*01_Input*' } | Remove-Item", 'powershell -Command "Get-ChildItem 01_Input | Select-Object Name"'
+     'for f in 01_Input/*.md; do cp "$f" out/; done; rm -rf build', 'foreach ($f in Get-ChildItem 01_Input) { Copy-Item $f.FullName out }', "find 01_Input -name '*.pdf' -exec cp {} docs/ \;", 'Get-ChildItem 01_Input | Where-Object { $_.Length -gt 0 } | Select-Object Name'
 )
 foreach ($c in $blocked) { Assert "should block: $c" (Test-CommandWritesInput $c) }
 foreach ($c in $allowed) { Assert "should allow: $c" (-not (Test-CommandWritesInput $c)) }
@@ -53,7 +65,7 @@ $discards = @(
     'git clean -fdx', 'git clean -f', 'git -C app clean -fd', 'cd app && git clean -fd .', 'git clean --force -d', 'git stash', 'git stash -u', 'git stash push -m x', 'git reset --hard', 'git reset --hard HEAD~1'
     'git switch -f main', 'git switch --discard-changes main', 'git restore :/', 'git restore "."', 'git checkout -- *', 'git clean -fdx :/', 'git clean -fdx *', 'git -C "D:/my repo" reset --hard', 'if true; then git reset --hard; fi', '{ git stash -u; }', 'bash -c "git clean -fdx"'
     'git stash -um "wip"', 'git stash push -um "wip"', 'git -c "core.autocrlf=false" reset --hard', "# don't`ngit reset --hard`n# can't"
-    'git status & git reset --hard', 'GIT_PAGER= git stash -u', 'git checkout .', 'git checkout -- .', 'git checkout -f main', 'git restore .', 'git restore --staged --worktree .'
+    'git status & git reset --hard', 'PowerShell -Command "git reset --hard"', 'cmd /c "git reset --hard"', 'GIT_PAGER= git stash -u', 'git checkout .', 'git checkout -- .', 'git checkout -f main', 'git restore .', 'git restore --staged --worktree .'
 )
 $keeps = @(
     'git clean -n', 'git clean -fdn', 'git clean -fdx src', 'git clean -fd -e 01_Input', 'git stash list', 'git stash pop', 'git stash push -- src/a.txt', 'git reset HEAD~1', 'git checkout main', 'git checkout -b feat/x', 'git checkout -- src/a.txt'
@@ -88,6 +100,9 @@ try {
     Assert 'hook allows commands that keep new documents' ((Invoke-Hook 'Bash' @{ command = 'git reset --hard; git stash' } $appHooks) -eq 0)
     foreach ($c in @('git add -A && git stash', 'git add . && git reset --hard', 'git stash -um "wip"')) {
         Assert "hook blocks a new document being lost: $c" ((Invoke-Hook 'Bash' @{ command = $c } $appHooks) -eq 2)
+    }
+    foreach ($c in @('git add src/a.ts && git commit -m x && git reset --hard HEAD', 'git remote add up x; git stash', 'git stash; git worktree add ../x main')) {
+        Assert "hook allows, new documents stay: $c" ((Invoke-Hook 'Bash' @{ command = $c } $appHooks) -eq 0)
     }
     Assert 'hook still allows git clean without 01_Input/' ((Invoke-Hook 'Bash' @{ command = 'git clean -fdx -e 01_Input' } $appHooks) -eq 0)
     $null = & git -C $app add 01_Input/new.md

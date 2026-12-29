@@ -121,7 +121,7 @@ This repository defines the **Development Harness** (for coding agents modifying
    - `docs/handoffs/<module>/TASK-*.md` (YAML frontmatter) is the **only** authoritative source of task status.
    - `PROGRESS.md` is a 1-page session summary synced from Handoffs & Git.
    - `03_Output/reports/` summarizes completed Waves; it never overrides task status.
-3. **`01_Input/` belongs to the user**: users add, edit, rename, and delete files there freely, at any time, without a handoff. **Agents only read it and MUST NEVER write to it.** The Claude Code hook blocks agent writes on a best-effort basis; other IDEs rely on this rule, and CI does not check the folder because Git cannot tell a user's change from an agent's.
+3. **`01_Input/` belongs to the user**: users add, edit, rename, and delete files there freely, at any time, without a handoff. **Agents only read it and MUST NEVER write to it.** The Claude Code hook blocks the usual write and delete commands (listed in `scripts/tests/input-guard-tests.ps1`); a command written in another way may pass, so the rule applies even when the hook is silent; other IDEs rely on this rule, and CI does not check the folder because Git cannot tell a user's change from an agent's.
 4. **100% Codebase Truth** (`.agent/rules/05-documentation-code-truth-rules.md`): Never document unimplemented features as live.
 5. **Language Policy**: Keep source code, DB schemas, git commits, and agent system files in **English**. Communicate with the user in the user's preferred language (default: **Vietnamese** with standard English technical terms, or **English** when prompted in English).
 

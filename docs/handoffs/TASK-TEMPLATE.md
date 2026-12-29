@@ -85,6 +85,7 @@ Define the business goal, API/DB/UI contracts, security constraints, and edge-ca
   - **Commands & Exit Codes**:
     - `scripts/preflight.ps1 -Test` → Exit Code: `<0>`
     - `<full test command>` → Exit Code: `<0>` (`<X passed, 0 failed, 0 skipped>`)
+  - **Runtime Evidence** *(API, UI, DB, or background service touched; otherwise `N/A` + reason; Rule 03, item 6)*: `<startup command & ready signal>`; `<main flow & observed result>`; `<log checked, no unhandled exception/error>`
   - **NOT VERIFIED (what & why)**: `None` *(its AC stays unchecked)*
   - **Tools or packages installed (with the user's yes)**: `None`
 - **Notes / Lessons Learned (optional)**: ...
@@ -103,7 +104,18 @@ Define the business goal, API/DB/UI contracts, security constraints, and edge-ca
 - Context read: ...
 - Re-run `scripts/preflight.ps1 -Test`: `<exit code & summary>`
 - Whitelist & Commit Check (`scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit`): `<PASS / VIOLATION>`
+- Runtime Evidence, own run (Rule 03, item 6): `<startup command & ready signal>`; `<main flow & observed result>`; `<log checked, no unhandled exception/error>` or `N/A` + reason
 - NOT VERIFIED (what & why): `None`
+
+### Evaluator Rubric
+*(`docs/roles/CODE_REVIEWER.md`, Section 3; `REVIEW_PASSED` needs every grade at B or higher)*
+
+| Dimension | Grade (A/B/C/D or N/A) | Reason |
+| :--- | :-: | :--- |
+| Functional Correctness | — | — |
+| Architecture & Boundaries | — | — |
+| Test & E2E Coverage | — | — |
+| Runtime & UI/UX Behavior | — | — |
 
 ### Findings
 | # | Round | Severity | File:Line | Issue | Recommendation |

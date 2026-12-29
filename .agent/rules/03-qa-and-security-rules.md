@@ -14,3 +14,9 @@
    - **Second time**: the reviewer names the repetition as a finding in Section 5. The implementer, never the reviewer, writes the lint rule or test, and the entry in Rule 06 becomes one line that names the check. If it cannot be checked automatically, the entry stays and says why.
    - **Whitelist**: change Rule 06, the lint configuration, or the tests in the current task only if they are in its whitelist and it is not yet `READY_FOR_REVIEW`. Otherwise note it in the handoff (implementer in Section 4, reviewer in Section 5), and `@arch` creates a separate task for it. The missing check itself is then a Minor finding; the mistake keeps its own severity.
    - Its error message follows "Actionable Error Messages" (Rule 01, item 6).
+6. **Runtime Evidence**: When a task touches an API, UI, DB, or background service, mocked unit tests alone are not enough. The implementer (Section 4) and the reviewer, with a run of their own (Section 5), each record real runtime signals (Fast Lane handoff: Sections 3 and 4):
+   - **Startup**: the app or service starts; record the command and the ready signal (e.g. health check, listening port).
+   - **Main flow**: the changed flow really runs against the running app and its real local or test dependencies; record the request or UI steps and the observed result (status code, screen, stored row, processed job).
+   - **Logs**: no unhandled exception or unexpected error during that run; name the log that was checked.
+   - **Safety**: use a local or test environment, never production, and keep secrets and PII out of the evidence.
+   - **Cannot run**: record `NOT VERIFIED: <what> — <why>`. The AC stays unchecked and Runtime & UI/UX Behavior is graded C at best (`docs/roles/CODE_REVIEWER.md`, Section 3), so the task cannot pass review.

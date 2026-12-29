@@ -25,16 +25,33 @@ Applies to any AI agent or IDE invoked as **`@qa`** or **`@sec`**.
    - Multi-tenant / multi-project data isolation (if applicable).
    - Zero hardcoded secrets; zero secret/PII leakage in logs or responses.
    - Defenses against Injection, SSRF, XSS, and CSRF.
-5. **Classify Findings**:
+5. **Classify Findings & Grade the Rubric** (Section 3):
    - 🔴 **Blocker**: Functional bug, security vulnerability, Whitelist violation, invalid Fast Lane risk, stale commit verification, failing test, or build error/warning.
    - 🟡 **Major**: Missing critical error-path tests, weak error handling, clear concurrency/performance risk.
    - 🔵 **Minor**: Naming, simplification, comments — **does NOT block `REVIEW_PASSED`**.
 6. **Record History & Apply the 3-Round Circuit Breaker**:
    - Append an entry to `review_history` (`round`, `reviewer`, `commit`, `result`, `blockers`, `majors`) and set `review_round` equal to `review_history.Count`.
-   - **0 Blocker & 0 Major** → set `review_verdict: REVIEW_PASSED`, `status: REVIEW_PASSED`.
+   - **0 Blocker & 0 Major, and no rubric dimension below B** → set `review_verdict: REVIEW_PASSED`, `status: REVIEW_PASSED`.
    - **≥ 1 Blocker or Major on Review Round 1 or 2** → set `review_verdict: CHANGES_REQUESTED`, `status: CHANGES_REQUESTED`.
    - **≥ 1 Blocker or Major on Review Round 3** → set `review_verdict: BLOCKED_RESCOPE`, `status: BLOCKED_RESCOPE` (halt loop; there is no 4th round). Tell the user why the 3 rounds failed; `@arch` then follows "After 3 Failed Review Rounds" in `.agent/workflows/00-request-intake.md`.
    - `@qa` and `@sec` reviewing the same round share **one** entry: `reviewer: "@qa + @sec"`, findings counted together, and the worse result wins. The entry must include `@sec` for `risk_level` `HIGH`/`CRITICAL` or changed high-risk paths.
    - Change all these fields together, run the validator, and commit only the handoff file (`.agent/rules/07-agent-state-rules.md`).
 
 > **On Re-Review (Rounds 2–3)**: Confirm the Implementer re-ran preflight and updated `verification.commit` to the new `HEAD` before reviewing. Append a new `review_history` entry, verify all prior findings are resolved, check newly modified lines for regressions, and re-run the full build, test, and validation scripts.
+
+---
+
+## 3. Evaluator Rubric
+
+Grade all 4 dimensions in every review round and record each grade with a one-line reason in the review section of the handoff.
+
+| Dimension | A | B | C | D |
+| :--- | :--- | :--- | :--- | :--- |
+| **Functional Correctness** | All ACs and edge cases pass | Happy paths pass; minor gaps outside the ACs | Partial pass | Broken or build fails |
+| **Architecture & Boundaries** | Follows module boundaries and rules | Minor nit | Noticeable coupling or drift | Violates architecture or security rules |
+| **Test & E2E Coverage** | Unit + integration + real flow/E2E where applicable | Unit + main flow | Mocked unit tests only | Missing or failing tests |
+| **Runtime & UI/UX Behavior** | Verified running end-to-end, clean logs, responsive and accessible UI | Minor visual/UX nit | Flaky or unverified runtime | Runtime errors or broken UX |
+
+- **Pass bar**: `REVIEW_PASSED` requires **every dimension at B or higher AND 0 Blocker AND 0 Major**. Grades are never averaged.
+- **Grades match findings**: every C has at least one 🟡 Major finding and every D at least one 🔴 Blocker, because the validator counts findings, not grades. A dimension with an open Major is at most C; with an open Blocker it is D.
+- **`N/A`**: allowed only when the dimension cannot apply (e.g. runtime for a docs-only change), with the reason. Runtime & UI/UX Behavior is never `N/A` when the task touches an API, UI, DB, or background service; the proof it needs is "Runtime Evidence" in `.agent/rules/03-qa-and-security-rules.md`.

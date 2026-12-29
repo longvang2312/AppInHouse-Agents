@@ -38,6 +38,7 @@ whitelist:
 - **Context read** *(files really opened)*: ...
 - **Commit / Timestamp (UTC)**: `<sha> / YYYY-MM-DDTHH:MM:SSZ`
 - **Preflight & Test Exit Codes**: `preflight.ps1 -Test` → Exit Code `0` (`<summary>`)
+- **Runtime Evidence** *(API, UI, DB, or background service touched; otherwise `N/A` + reason; Rule 03, item 6)*: `<startup command & ready signal>`; `<main flow & observed result>`; `<log checked, no unhandled exception/error>`
 - **NOT VERIFIED (what & why)**: `None` *(its AC stays unchecked)*
 
 ## 4. Independent Review (`@qa` — 1 round typical, max 3)
@@ -45,6 +46,8 @@ whitelist:
 - **Reviewed Commit**: `<must match verification.commit>`
 - **Context read**: ...
 - **Independent Build/Test & Whitelist Check**: ...
+- **Runtime Evidence, own run**: ... or `N/A` + reason
+- **Evaluator Rubric** *(A/B/C/D or `N/A` + reason; `docs/roles/CODE_REVIEWER.md`, Section 3; pass needs B or higher)*: Functional `<>` · Architecture `<>` · Tests `<>` · Runtime & UI/UX `<>`
 - **Findings**: None / ...
 
 ## 5. Final Sign-Off (`@arch`)

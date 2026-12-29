@@ -8,15 +8,23 @@ This matrix documents how each supported IDE/coding agent loads the **Core Contr
 
 ## 1. Compatibility & Sync Strategy Matrix
 
-| Adapter / IDE | Instruction Entrypoints | Skill Mirror Path | Git Strategy | Workflow / Hook Mechanism | Smoke-Test Status |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Antigravity / Gemini** | `AGENTS.md` + `GEMINI.md` | `.agent/skills/` (native) + `.agents/skills/` (mirror) | `.agent/skills/` committed; `.agents/skills/` local-sync (gitignored) | `@alias` + workspace rules | `VERIFIED` *(workspace native)* |
-| **GitHub Copilot (Local & Cloud/CI)** | `.github/copilot-instructions.md` | `.github/skills/` | **COMMITTED to Git** *(CI enforces zero drift via `sync-adapters.ps1 -Check -Targets github`)* | `.github/prompts/*.prompt.md` + `.github/workflows/ci-pr.yml` | `STRUCTURAL_PASS` *(verify per client)* |
-| **Claude Code** | `CLAUDE.md` + `.claude/agents/*.md` | `.claude/skills/` | Local-sync (gitignored); generated via `scripts/init.ps1` | `.claude/settings.json` (`UserPromptSubmit` reminder to ask before editing, `PreToolUse` guards for `01_Input/` and for push/merge per `releaseMode`, `Stop` check that a turn which changed code has a valid handoff and independent review — local assistant guardrail only; CI is the authoritative gate) | `STRUCTURAL_PASS` *(verify local CLI)* |
-| **Cursor IDE** | `.cursor/rules/00-core-agents.mdc` | `.cursor/skills/` | Local-sync (gitignored); generated via `scripts/init.ps1` | `.cursor/commands/*.md` slash commands | `STRUCTURAL_PASS` *(verify IDE version)* |
-| **Windsurf IDE** | `.windsurfrules` | *(Reads `.agent/skills/` via reference)* | Committed (thin pointer) | Workspace rules | `STRUCTURAL_PASS` *(verify IDE version)* |
+| Adapter / IDE | Instruction Entrypoints | Skill Mirror Path | Git Strategy | Workflow / Hook Mechanism | Smoke-Test Status | Subagent for Independent Review |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **Antigravity / Gemini** | `AGENTS.md` + `GEMINI.md` | `.agent/skills/` (native) + `.agents/skills/` (mirror) | `.agent/skills/` committed; `.agents/skills/` local-sync (gitignored) | `@alias` + workspace rules | `VERIFIED` *(workspace native)* | Created on request; definition files in `.agents/agents/` (none shipped) |
+| **GitHub Copilot (Local & Cloud/CI)** | `.github/copilot-instructions.md` | `.github/skills/` | **COMMITTED to Git** *(CI enforces zero drift via `sync-adapters.ps1 -Check -Targets github`)* | `.github/prompts/*.prompt.md` + `.github/workflows/ci-pr.yml` | `STRUCTURAL_PASS` *(verify per client)* | VS Code: reads `.claude/agents/`. Cloud: not checked |
+| **Claude Code** | `CLAUDE.md` + `.claude/agents/*.md` | `.claude/skills/` | Local-sync (gitignored); generated via `scripts/init.ps1` | `.claude/settings.json` (`UserPromptSubmit` reminder to ask before editing, `PreToolUse` guards for `01_Input/` and for push/merge per `releaseMode`, `Stop` check that a turn which changed code has a valid handoff and independent review — local assistant guardrail only; CI is the authoritative gate) | `STRUCTURAL_PASS` *(verify local CLI)* | `qa-agent`, `security-reviewer` in `.claude/agents/` |
+| **Cursor IDE** | `.cursor/rules/00-core-agents.mdc` | `.cursor/skills/` | Local-sync (gitignored); generated via `scripts/init.ps1` | `.cursor/commands/*.md` slash commands | `STRUCTURAL_PASS` *(verify IDE version)* | Reads `.claude/agents/` |
+| **Windsurf IDE** | `.windsurfrules` | *(Reads `.agent/skills/` via reference)* | Committed (thin pointer) | Workspace rules | `STRUCTURAL_PASS` *(verify IDE version)* | Devin CLI: definition files in `.devin/agents/` or `.agents/agents/`, experimental (none shipped). Editor: not checked |
 
 **One reading list for all**: the **Read First** section of `.agent/skills/<role>/SKILL.md`. Adapters point to it and hold no list or copy of rules of their own; `scripts/verify-adapters.ps1` fails when a shipped agent, command or prompt breaks this, and warns for entry files such as `CLAUDE.md`.
+
+### Subagents for the Independent Review
+
+`.claude/agents/` is the only set of agent files in this repository. Do not copy it for another tool: a tool that does not read it gets the same result from the review prompt in [`USAGE_GUIDE.md`](../USAGE_GUIDE.md) (Step C), which works with any subagent.
+
+The subagent column comes from the vendor documentation read on 2026-12-29: [Cursor](https://cursor.com/docs/subagents) *(search excerpt only)*, [VS Code](https://code.visualstudio.com/docs/agent-customization/custom-agents) *(search excerpt only)*, [Antigravity](https://antigravity.google/docs/subagents.md), [Devin](https://docs.devin.ai/cli/subagents.md). Except for Claude Code, no subagent was run in these tools: `NOT VERIFIED`.
+
+Being read-only is an instruction, not a lock. `tools:` in `.claude/agents/` uses the tool names of Claude Code, and other tools may map or ignore them; even in Claude Code the reviewer keeps `Edit` and `Bash` to write Section 5 and run tests. The gate is `scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit`: code changed after `verification.commit` fails, whoever changed it.
 
 ---
 

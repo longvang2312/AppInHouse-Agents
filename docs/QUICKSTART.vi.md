@@ -104,9 +104,17 @@ Dùng `@fe` cho giao diện và `@db` cho database.
 
 ### Bước 4: Review
 
-Mở **phiên chat mới** hoặc dùng một AI khác, để bên viết code không tự chấm bài mình:
+Bên viết code không được tự chấm bài mình. Có 2 cách:
+
+- **Công cụ có subagent** (Claude Code, Cursor, VS Code Copilot, Antigravity...): gõ ngay trong phiên đang làm. Subagent chạy với ngữ cảnh mới, không mang theo suy nghĩ của bên viết code.
+
+> Giao một subagent mới đóng vai @qa và @sec review độc lập TASK-001 theo docs/roles/CODE_REVIEWER.md. Subagent phải đọc AGENTS.md, SKILL.md của 2 vai và mọi file trong mục Read First. Không sửa code.
+
+- **Công cụ không có subagent**: mở phiên chat mới hoặc dùng một AI khác, rồi gõ:
 
 > @qa @sec Review độc lập TASK-001 theo docs/roles/CODE_REVIEWER.md.
+
+"Không sửa code" là lời dặn, không phải khóa. Nếu reviewer lỡ sửa code, `validate-handoff.ps1 -CheckGitDiff -CheckCommit` sẽ báo lỗi vì code đã khác với bản được test.
 
 | Kết quả | Việc tiếp theo |
 | :--- | :--- |
@@ -161,7 +169,7 @@ Thay vì ra lệnh từng bước, bạn có thể giao một goal: AI tự lậ
 /goal Hoàn thành TASK-001 theo yêu cầu trong 01_Input/dang-nhap.md, đúng quy trình AGENTS.md:
 1. Đóng vai @arch: lập kế hoạch trong 02_Process/plans/ và tạo handoff TASK-001. Whitelist phải gồm cả file kế hoạch này.
 2. Đóng vai @be/@fe/@db: viết code và test đúng whitelist, commit, chuyển sang READY_FOR_REVIEW.
-3. Giao subagent qa-agent và security-reviewer review độc lập. Không tự review. Có lỗi thì sửa rồi review lại, tối đa 3 vòng.
+3. Giao một subagent mới đóng vai @qa và @sec review độc lập theo docs/roles/CODE_REVIEWER.md. Subagent phải đọc AGENTS.md, SKILL.md của 2 vai và mọi file trong mục Read First, không sửa code. Không tự review. Có lỗi thì sửa rồi giao review lại, tối đa 3 vòng.
 Đạt khi: handoff có status REVIEW_PASSED, và đã in ra kết quả exit 0 của "preflight.ps1 -Test" và "validate-handoff.ps1 -CheckGitDiff -CheckCommit".
 Dừng ngay và báo lại nếu: status là BLOCKED_RESCOPE, yêu cầu chưa rõ cần tôi quyết định, hoặc đã qua 30 lượt.
 Không được: ghi vào 01_Input/, ký APPROVED, push, merge, hạ tiêu chí hoặc bỏ test để cho qua.
@@ -182,7 +190,7 @@ Mỗi goal chỉ làm một task trên một nhánh. Goal chạy nhiều lượt
 | GitHub Copilot CLI | Bấm `Shift+Tab` tới chế độ autopilot, rồi dán nội dung, bỏ chữ `/goal` |
 | Công cụ khác | Dán nội dung như câu chat thường, bỏ chữ `/goal`. AI dừng giữa chừng thì gõ "làm tiếp" |
 
-`qa-agent` và `security-reviewer` là subagent của Claude Code. Với công cụ khác, đổi hai dòng sau rồi tự làm Bước 4:
+Nếu công cụ của bạn không có subagent, đổi hai dòng sau rồi tự làm Bước 4 bằng phiên chat mới:
 
 ```text
 3. Dừng ở READY_FOR_REVIEW và báo tôi. Không tự review code của mình.

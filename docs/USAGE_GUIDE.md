@@ -71,8 +71,8 @@ Prompt `@be`, `@db`, or `@fe` (or combine them):
 > **State**: every status change is its own commit, so any agent can continue from the handoff after a crash or a closed chat. Two tasks in progress cannot change the same file: the one that started first keeps it. Rules: `.agent/rules/07-agent-state-rules.md`.
 
 ### Step C — Independent QA & Security Review (Max 3 Rounds)
-Open a **separate session/agent** (or switch IDE, e.g., Gemini reviewing Claude's code) and prompt `@qa` + `@sec`:
-> `@qa @sec Independently review docs/handoffs/<module>/TASK-001-*.md per docs/roles/CODE_REVIEWER.md. Stay strictly read-only on source code, re-run preflight and validate-handoff -CheckGitDiff -CheckCommit, append review_history (reviewer != implementer), update review_round, review_verdict, and status in YAML frontmatter, and log findings in Section 5.`
+The reviewer must not be the agent that wrote the code. If the tool has subagents, tell it to give the prompt below to **one new subagent**, which starts with its own context. If not, open a **new session** or switch IDE (e.g., Gemini reviewing Claude's code). Support per tool: [`IDE-ADAPTER-MATRIX.md`](compatibility/IDE-ADAPTER-MATRIX.md).
+> `@qa @sec Read AGENTS.md, the SKILL.md of both roles and every file in their Read First sections. Independently review docs/handoffs/<module>/TASK-001-*.md per docs/roles/CODE_REVIEWER.md. Stay strictly read-only on source code, re-run preflight and validate-handoff -CheckGitDiff -CheckCommit, append review_history (reviewer != implementer), update review_round, review_verdict, and status in YAML frontmatter, and log findings in Section 5.`
 
 - **If `CHANGES_REQUESTED` (Rounds 1–2)**: Send the findings back to `@be` / `@fe` to fix, re-run preflight, and re-submit for review.
 - **If Round 3 still has Blocker/Major**: Reviewer sets `status: BLOCKED_RESCOPE`. Stop coding; there is no 4th round. Reconsider the task with `@arch`:

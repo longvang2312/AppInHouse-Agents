@@ -30,6 +30,7 @@ When invoked with any alias below, adopt that role, read its `SKILL.md` under `.
 ### Alias & Separation-of-Duties Rules
 - **Alias Rule**: Each role has exactly one alias. When permissions diverge inside a role, separate the authority explicitly:
   - **`@qa` (Maker–Checker)**: A developer/agent who wrote code or tests for a task MUST NOT act as `@qa` to sign `REVIEW_PASSED` on that same task. `@qa` is strictly read-only on source code. `validate-handoff.ps1` enforces `implementer != review_history[].reviewer`, also when the reviewer is written with a pre-standard alias of the same role *(declarative check only — does not cryptographically prove identity)*.
+  - **Independent review**: a tool that can start subagents gives the review to a **new** subagent with its own context, acting as `@qa` (and `@sec`) and reading `AGENTS.md`, the `SKILL.md` of each role, and its **Read First** files. A tool without subagents stops at `READY_FOR_REVIEW`; the user then starts a new session or another AI tool. Support per tool: [`IDE-ADAPTER-MATRIX.md`](docs/compatibility/IDE-ADAPTER-MATRIX.md).
   - **`@arch`**: `@arch` owns scope, technical architecture, ADRs, whitelist design, Wave prioritization, AC acceptance, and final `APPROVED` sign-off.
   - **`@ops`**: Local/CI packaging (`@ops`) must not implicitly grant production deployment or infrastructure mutation without explicit human approval.
 

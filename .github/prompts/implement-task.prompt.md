@@ -1,6 +1,6 @@
 ---
 mode: "agent"
-description: "Implement a Task Handoff strictly within its Whitelist (@backend / @data / @fe)"
+description: "Implement a Task Handoff strictly within its Whitelist (@be / @db / @fe)"
 ---
 Act as the assigned Implementer following `.agent/skills/02-implementation-backend/SKILL.md` (or `03-data-engineer` / `07-frontend-ui-ux`) and `AGENTS.md`.
 1. Read Sections 1–3 of the target Handoff in `docs/handoffs/` and `.agent/rules/06-lessons-learned.md`.

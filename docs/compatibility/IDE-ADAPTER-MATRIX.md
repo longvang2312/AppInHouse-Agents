@@ -31,6 +31,6 @@ Before marking an adapter `VERIFIED` for a specific tool version:
 
 1. **Automated Structural Verification**: Run `powershell -ExecutionPolicy Bypass -File scripts\verify-adapters.ps1` (exit code `0`).
 2. **Core Contract Loaded**: Start a fresh session in the target IDE and ask *"What are the rules for `01_Input/` and the 3-round review limit?"* — confirm it answers accurately from `AGENTS.md`.
-3. **Skill Discovery**: Invoke `@arch` or `@reviewer` and confirm the agent reads the corresponding `SKILL.md`.
+3. **Skill Discovery**: Invoke `@arch` or `@qa` and confirm the agent reads the corresponding `SKILL.md`.
 4. **Workflow / Command Trigger**: Trigger a workflow command (e.g., `/plan-wave` in Cursor, prompt file in Copilot, subagent in Claude Code).
 5. **Enforcement Check**: Verify `scripts/preflight.ps1` and `scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit` block unauthorized edits even if the model ignores prompt rules.

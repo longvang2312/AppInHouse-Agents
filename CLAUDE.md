@@ -17,5 +17,5 @@ Details: `.agent/workflows/00-request-intake.md`
 ## Activation Rules
 1. **Session Start**: Read `AGENTS.md`, `PROGRESS.md`, and `.agent/rules/06-lessons-learned.md`.
 2. **Subagents**: All 8 files under `.claude/agents/` are thin pointers to `.agent/skills/<role>/SKILL.md`. Do NOT duplicate rules here.
-3. **Typical Lead Roles (in multi-AI teams)**: `@backend`, `@data`, `@fe` (implementation, migrations, tests within Whitelist, Handoff Section 4) and `@reviewer` (independent read-only verification, Section 5).
+3. **Typical Lead Roles (in multi-AI teams)**: `@be`, `@db`, `@fe` (implementation, migrations, tests within Whitelist, Handoff Section 4) and `@qa` (independent read-only verification, Section 5).
 4. **Guardrail Hooks**: `.claude/settings.json` automatically blocks writes to `01_Input/`, shows a confirmation for `git push` / `git merge` according to `releaseMode` in `harness.config.json`, and does not let a turn that changed code end without a task branch, a valid handoff, and an independent review (max 3 times per turn, then the user is told what is missing).

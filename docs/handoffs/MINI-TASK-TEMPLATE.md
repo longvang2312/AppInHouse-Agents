@@ -4,7 +4,7 @@ module: core
 lane: FAST
 risk_level: LOW
 status: PENDING
-implementer: "@coder" # Self-declared role (does not prove identity); must differ from review_history[].reviewer
+implementer: "@be" # Self-declared role (does not prove identity); must differ from review_history[].reviewer
 base_ref: main
 review_round: 0
 review_verdict: PENDING
@@ -31,15 +31,15 @@ whitelist:
 - [ ] **AC1**: <Expected behavior after change>
 - [ ] **AC2**: Clean build (0 warnings / 0 errors) and 100% test pass.
 
-## 3. Implementation & Verification Evidence (`@coder`)
+## 3. Implementation & Verification Evidence (`@be`)
 - **Commit / Timestamp (UTC)**: `<sha> / YYYY-MM-DDTHH:MM:SSZ`
 - **Preflight & Test Exit Codes**: `preflight.ps1 -Test` → Exit Code `0` (`<summary>`)
 
-## 4. Independent Review (`@reviewer` — 1 round typical, max 3)
+## 4. Independent Review (`@qa` — 1 round typical, max 3)
 - **Review Date (UTC)**: `YYYY-MM-DD`
 - **Reviewed Commit**: `<must match verification.commit>`
 - **Independent Build/Test & Whitelist Check**: ...
 - **Findings**: None / ...
 
-## 5. Final Sign-Off (`@pm` / `@arch`)
+## 5. Final Sign-Off (`@arch`)
 - **Decision**: `PENDING`

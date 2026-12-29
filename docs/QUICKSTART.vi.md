@@ -98,20 +98,20 @@ Tạo nhánh `plan/dang-nhap`, rồi gõ:
 
 Tạo nhánh mới từ nhánh chính, ví dụ `feat/dang-nhap`, rồi gõ:
 
-> @backend Làm TASK-001 đúng whitelist, chạy test, commit rồi chuyển sang READY_FOR_REVIEW.
+> @be Làm TASK-001 đúng whitelist, chạy test, commit rồi chuyển sang READY_FOR_REVIEW.
 
-Dùng `@fe` cho giao diện và `@data` cho database.
+Dùng `@fe` cho giao diện và `@db` cho database.
 
 ### Bước 4: Review
 
 Mở **phiên chat mới** hoặc dùng một AI khác, để bên viết code không tự chấm bài mình:
 
-> @reviewer Review độc lập TASK-001 theo docs/roles/CODE_REVIEWER.md.
+> @qa Review độc lập TASK-001 theo docs/roles/CODE_REVIEWER.md.
 
 | Kết quả | Việc tiếp theo |
 | :--- | :--- |
 | `REVIEW_PASSED` | Sang Bước 5 |
-| `CHANGES_REQUESTED` | Quay lại Bước 3: `@backend Sửa các lỗi review của TASK-001.` Sau đó review lại |
+| `CHANGES_REQUESTED` | Quay lại Bước 3: `@be Sửa các lỗi review của TASK-001.` Sau đó review lại |
 | `BLOCKED_RESCOPE` | Đã qua 3 vòng mà chưa đạt. Dừng code: `@arch TASK-001 bị BLOCKED_RESCOPE, hãy xem lại yêu cầu hoặc chia nhỏ task.` |
 
 Sau khi review đạt, đừng sửa code hay `README.md` nữa. Nếu sửa thì phải test và review lại.
@@ -122,11 +122,11 @@ Tự chạy thử tính năng. Đúng ý bạn thì gõ lần lượt:
 
 > @doc Cập nhật PROGRESS.md.
 
-> @pm Kiểm tra tiêu chí và ký APPROVED cho TASK-001, rồi commit.
+> @arch Kiểm tra tiêu chí và ký APPROVED cho TASK-001, rồi commit.
 
-> @devops Chạy preflight, push nhánh và mở PR.
+> @ops Chạy preflight, push nhánh và mở PR.
 
-CI xanh thì merge, rồi sang task tiếp theo. Ở chế độ `auto`, `@devops` tự merge khi CI xanh.
+CI xanh thì merge, rồi sang task tiếp theo. Ở chế độ `auto`, `@ops` tự merge khi CI xanh.
 
 ## Việc nhỏ: đi đường tắt
 
@@ -149,7 +149,7 @@ Thay vì ra lệnh từng bước, bạn có thể giao một goal: AI tự lậ
 ```text
 /goal Hoàn thành TASK-001 theo yêu cầu trong 01_Input/dang-nhap.md, đúng quy trình AGENTS.md:
 1. Đóng vai @arch: lập kế hoạch trong 02_Process/plans/ và tạo handoff TASK-001. Whitelist phải gồm cả file kế hoạch này.
-2. Đóng vai @backend/@fe/@data: viết code và test đúng whitelist, commit, chuyển sang READY_FOR_REVIEW.
+2. Đóng vai @be/@fe/@db: viết code và test đúng whitelist, commit, chuyển sang READY_FOR_REVIEW.
 3. Giao subagent qa-agent và security-reviewer review độc lập. Không tự review. Có lỗi thì sửa rồi review lại, tối đa 3 vòng.
 Đạt khi: handoff có status REVIEW_PASSED, và đã in ra kết quả exit 0 của "preflight.ps1 -Test" và "validate-handoff.ps1 -CheckGitDiff -CheckCommit".
 Dừng ngay và báo lại nếu: status là BLOCKED_RESCOPE, yêu cầu chưa rõ cần tôi quyết định, hoặc đã qua 30 lượt.
@@ -188,15 +188,14 @@ Goal không chuyển được giữa các công cụ, nhưng tiến độ nằm 
 
 | Gõ | Để làm gì |
 | :--- | :--- |
-| `@arch` | Phân tích yêu cầu, lập kế hoạch, tạo handoff |
-| `@backend` | Viết logic, API và test |
+| `@arch` | Phân tích yêu cầu, lập kế hoạch, tạo handoff, ký duyệt task |
+| `@be` | Viết logic, API và test |
 | `@fe` | Làm giao diện |
-| `@data` | Thiết kế database, migration |
-| `@reviewer` | Review độc lập, không sửa code |
+| `@db` | Thiết kế database, migration |
+| `@qa` | Review độc lập, không sửa code |
 | `@sec` | Kiểm tra bảo mật |
 | `@doc` | Cập nhật tài liệu |
-| `@pm` | Ký duyệt task |
-| `@devops` | Kiểm tra lần cuối, push, mở PR |
+| `@ops` | Kiểm tra lần cuối, push, mở PR |
 
 ## Task đầu tiên của dự án
 

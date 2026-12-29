@@ -63,14 +63,14 @@ The prompts below are for running each step yourself.
    > `@arch Read PROGRESS.md and 01_Input/<spec>.md. Inspect the live codebase, create a Wave plan at 02_Process/plans/PLAN-wave1.md (plus an ADR in docs/architecture/ if needed), and create the first Task Handoff (TASK-001) in docs/handoffs/<module>/ using TASK-TEMPLATE.md.`
 
 ### Step B — Implement the Task
-Prompt `@backend`, `@data`, or `@fe` (or combine them):
-> `@backend @data Implement docs/handoffs/<module>/TASK-001-*.md strictly within its YAML whitelist, including any README.md update it lists. Commit your code, run scripts/preflight.ps1 -Test and scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit, record verification.commit + verification.preflight: PASSED and Section 4 evidence, then commit the handoff and set status: READY_FOR_REVIEW.`
+Prompt `@be`, `@db`, or `@fe` (or combine them):
+> `@be @db Implement docs/handoffs/<module>/TASK-001-*.md strictly within its YAML whitelist, including any README.md update it lists. Commit your code, run scripts/preflight.ps1 -Test and scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit, record verification.commit + verification.preflight: PASSED and Section 4 evidence, then commit the handoff and set status: READY_FOR_REVIEW.`
 
 ### Step C — Independent QA & Security Review (Max 3 Rounds)
-Open a **separate session/agent** (or switch IDE, e.g., Gemini reviewing Claude's code) and prompt `@reviewer`:
-> `@reviewer Independently review docs/handoffs/<module>/TASK-001-*.md per docs/roles/CODE_REVIEWER.md. Stay strictly read-only on source code, re-run preflight and validate-handoff -CheckGitDiff -CheckCommit, append review_history (reviewer != implementer), update review_round, review_verdict, and status in YAML frontmatter, and log findings in Section 5.`
+Open a **separate session/agent** (or switch IDE, e.g., Gemini reviewing Claude's code) and prompt `@qa`:
+> `@qa Independently review docs/handoffs/<module>/TASK-001-*.md per docs/roles/CODE_REVIEWER.md. Stay strictly read-only on source code, re-run preflight and validate-handoff -CheckGitDiff -CheckCommit, append review_history (reviewer != implementer), update review_round, review_verdict, and status in YAML frontmatter, and log findings in Section 5.`
 
-- **If `CHANGES_REQUESTED` (Rounds 1–2)**: Send the findings back to `@backend` / `@fe` to fix, re-run preflight, and re-submit for review.
+- **If `CHANGES_REQUESTED` (Rounds 1–2)**: Send the findings back to `@be` / `@fe` to fix, re-run preflight, and re-submit for review.
 - **If Round 3 still has Blocker/Major**: Reviewer sets `status: BLOCKED_RESCOPE`. Stop coding and escalate to `@arch`:
   > `@arch TASK-001 hit BLOCKED_RESCOPE after 3 review rounds. Review Section 5 findings, revise the spec/AC or split TASK-001 into smaller tasks.`
 
@@ -78,7 +78,7 @@ Open a **separate session/agent** (or switch IDE, e.g., Gemini reviewing Claude'
 Once `status: REVIEW_PASSED` (only the handoff and `PROGRESS.md` may change from here; `README.md` belongs in Step B):
 > `@doc Update PROGRESS.md truthfully against the codebase.`  
 > `@arch Verify all ACs and sign APPROVED in Section 6 (update YAML status: APPROVED).`  
-> `@devops Run scripts/preflight.ps1 -Test -RequireCleanWorkingTree and scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit, verify zero leaked secrets, push the feature branch, and open a PR. Follow releaseMode for push and merge.`
+> `@ops Run scripts/preflight.ps1 -Test -RequireCleanWorkingTree and scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit, verify zero leaked secrets, push the feature branch, and open a PR. Follow releaseMode for push and merge.`
 
 After a full Wave is `APPROVED`, ask `@doc` to publish human-facing guides or summary reports into `03_Output/guides/` or `03_Output/reports/`.
 
@@ -90,7 +90,7 @@ Every tool reads the **same Core** (`AGENTS.md` + `.agent/` + `docs/`):
 
 | Tool / IDE | Auto-Discovered Adapter | How to Use |
 | :--- | :--- | :--- |
-| **Antigravity / Gemini** | `GEMINI.md`, `AGENTS.md`, `.agents/skills/` | Use `@arch`, `@reviewer`, `@doc`, etc. directly in chat. |
+| **Antigravity / Gemini** | `GEMINI.md`, `AGENTS.md`, `.agents/skills/` | Use `@arch`, `@qa`, `@doc`, etc. directly in chat. |
 | **Claude Code** | `CLAUDE.md`, `.claude/agents/`, `.claude/skills/`, `.claude/settings.json` | Invoke subagents or `@alias`; `UserPromptSubmit`, `PreToolUse` & `Stop` hooks run locally as an assistant guardrail (**CI `ci-pr.yml` is the authoritative gate**). |
 | **Cursor IDE** | `.cursor/rules/*.mdc`, `.cursor/commands/`, `.cursor/skills/` | Use `/plan-wave`, `/implement-task`, `/review-task`, `/release-task` in chat. |
 | **GitHub Copilot** | `.github/copilot-instructions.md`, `.github/instructions/`, `.github/prompts/`, `.github/skills/` | Trigger prompt files in Copilot Chat; PRs use `.github/PULL_REQUEST_TEMPLATE.md` & `ci-pr.yml`. |
@@ -125,7 +125,7 @@ Skills the project already has in `.agents/skills/`, `.claude/skills/`, `.cursor
 
 ### MCP Tools
 - **IDE/Plugin Built-in MCPs** (Antigravity Plugins Manager, Cursor Global MCP, VS Code User Settings, Claude Global) work out of the box — no repo config required.
-- **Guardrail**: `@reviewer` (`@qa` / `@sec`) must only use MCP tools in **read-only** mode, and no MCP tool may modify `01_Input/` or expose secrets/PII.
+- **Guardrail**: `@qa` / `@sec` must only use MCP tools in **read-only** mode, and no MCP tool may modify `01_Input/` or expose secrets/PII.
 
 ---
 

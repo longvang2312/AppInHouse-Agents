@@ -41,7 +41,7 @@ function Start-Case {
 
 # Fills in the shipped template, so the tests also cover the template's own format and comments
 function Write-Handoff {
-    param([string]$Status = 'IN_PROGRESS', [string]$Commit = '', [string]$Reviewer = '@reviewer', [string]$ExtraWhitelist = '', [string]$Template = 'TASK-TEMPLATE.md', [string]$Confirmed = '2026-01-01')
+    param([string]$Status = 'IN_PROGRESS', [string]$Commit = '', [string]$Reviewer = '@qa', [string]$ExtraWhitelist = '', [string]$Template = 'TASK-TEMPLATE.md', [string]$Confirmed = '2026-01-01')
     $text = [System.IO.File]::ReadAllText((Join-Path $work "docs/handoffs/$Template")) -replace "`r`n", "`n"
     $text = $text.Replace('MINI-TASK-XXX', 'TASK-001').Replace('TASK-XXX', 'TASK-001').Replace('<module>', 'core')
     $text = $text -replace '(?m)^status: .*$', "status: $Status"
@@ -144,10 +144,12 @@ try {
     # --- Maker-checker ---
     Start-Case
     Write-RepoFile 'src/core/a.txt' 'a'; $sha = Save-Commit 'code'
-    Write-Handoff -Status REVIEW_PASSED -Commit $sha -Reviewer '@backend'
+    Write-Handoff -Status REVIEW_PASSED -Commit $sha -Reviewer '@be'
     Assert-Run 'self-review fails with the template comment in place' 1 'Maker-checker violation' $validator $localArgs
-    Write-Handoff -Status REVIEW_PASSED -Commit $sha -Reviewer '@coder'
-    Assert-Run 'review by an alias of the same role fails' 1 'Maker-checker violation' $validator $localArgs
+    foreach ($legacy in @('@backend', '@coder')) {
+        Write-Handoff -Status REVIEW_PASSED -Commit $sha -Reviewer $legacy
+        Assert-Run "review by the old alias $legacy of the same role fails" 1 'Maker-checker violation' $validator $localArgs
+    }
     Write-Handoff -Status REVIEW_PASSED -Commit $sha -Reviewer '@qa + @sec'
     Assert-Run 'independent review passes' 0 '' $validator $localArgs
 
@@ -178,7 +180,7 @@ try {
 
     # --- 3-round circuit breaker ---
     Start-Case
-    $rounds = "review_history:`n" + ((1..3 | ForEach-Object { "  - round: $_`n    reviewer: `"@reviewer`"`n    commit: abcdef1`n    result: CHANGES_REQUESTED`n    blockers: 1`n    majors: 0" }) -join "`n")
+    $rounds = "review_history:`n" + ((1..3 | ForEach-Object { "  - round: $_`n    reviewer: `"@qa`"`n    commit: abcdef1`n    result: CHANGES_REQUESTED`n    blockers: 1`n    majors: 0" }) -join "`n")
     Write-Handoff -Status CHANGES_REQUESTED
     $text = [System.IO.File]::ReadAllText((Join-Path $work $handoff)).Replace('review_history: []', $rounds).Replace('review_round: 0', 'review_round: 3').Replace('review_verdict: PENDING', 'review_verdict: CHANGES_REQUESTED')
     Write-RepoFile $handoff $text

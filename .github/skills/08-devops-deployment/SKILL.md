@@ -1,8 +1,8 @@
 ---
 name: 08-devops-deployment
-description: DevOps & Release Engineer role (@devops / @deploy / @ops). Use when verifying CleanExit, scanning secrets, managing Git branches/PRs, Docker/K8s packaging, CI/CD, and writing runbooks.
+description: DevOps & Release Engineer role (@ops). Use when verifying CleanExit, scanning secrets, managing Git branches/PRs, Docker/K8s packaging, CI/CD, and writing runbooks.
 ---
-# Skill: DevOps & Release Engineer (`@devops` / `@deploy` / `@ops`)
+# Skill: DevOps & Release Engineer (`@ops`)
 
 ## Execution Steps
 1. Verify the Task Handoff is `APPROVED` (Section 6) before release actions.

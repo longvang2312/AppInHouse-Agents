@@ -45,13 +45,13 @@ function Clean-YamlScalar {
     return $v
 }
 
-# Maps aliases of the same role to one name, so '@coder' cannot review '@backend'.
-# Accepts several identities in one value (e.g. "@backend / @data"); unknown names are kept as written.
+# Maps the aliases used before one-alias-per-role to the standard one, so old handoffs stay valid and '@coder' cannot review '@be'.
+# Accepts several identities in one value (e.g. "@be / @db"); unknown names are kept as written.
 function Get-RoleIdentities {
     param([string]$Val)
     $aliases = @{
-        '@pm' = '@arch'; '@coder' = '@backend'; '@db' = '@data'; '@qa' = '@reviewer'
-        '@ui' = '@fe'; '@deploy' = '@devops'; '@ops' = '@devops'
+        '@pm' = '@arch'; '@backend' = '@be'; '@coder' = '@be'; '@data' = '@db'
+        '@reviewer' = '@qa'; '@ui' = '@fe'; '@devops' = '@ops'; '@deploy' = '@ops'
     }
     $names = New-Object System.Collections.Generic.List[string]
     foreach ($part in ($Val -split '\s*[,/+&]\s*|\s+(?=@)')) {

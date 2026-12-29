@@ -4,7 +4,7 @@ module: core
 lane: STANDARD
 risk_level: MEDIUM
 status: PENDING
-implementer: "@backend" # Self-declared role (does not cryptographically prove identity); must differ from review_history[].reviewer
+implementer: "@be" # Self-declared role (does not cryptographically prove identity); must differ from review_history[].reviewer
 base_ref: main
 review_round: 0
 review_verdict: PENDING
@@ -18,7 +18,7 @@ review_history: []
 # Append an entry on each review round (do NOT overwrite previous rounds):
 # review_history:
 #   - round: 1
-#     reviewer: "@reviewer"
+#     reviewer: "@qa"
 #     commit: "<commit-sha>"
 #     result: CHANGES_REQUESTED
 #     blockers: 1
@@ -31,9 +31,9 @@ whitelist:
 ---
 # TASK-XXX: <Clear, Concise Task Title>
 
-- **Orchestrator**: `@arch` / `@pm`
-- **Implementer**: `@backend` / `@data` / `@fe`
-- **Reviewer**: `@reviewer` (`@qa` + `@sec`, independent from Implementer)
+- **Orchestrator**: `@arch`
+- **Implementer**: `@be` / `@db` / `@fe`
+- **Reviewer**: `@qa` + `@sec` (independent from Implementer)
 - **Reference**: `02_Process/plans/PLAN-<wave>.md` *(or direct user prompt)*
 
 > **Machine-Readable Metadata**: Validated by `scripts/validate-handoff.ps1` and scanned by `scripts/handoff-status.ps1`.
@@ -85,9 +85,9 @@ Define the business goal, API/DB/UI contracts, security constraints, and edge-ca
 
 ---
 
-## 5. Independent Code Review (`@reviewer` — Max 3 Rounds)
+## 5. Independent Code Review (`@qa` + `@sec` — Max 3 Rounds)
 
-- **Reviewer**: `@reviewer` (`@qa` + `@sec`)
+- **Reviewer**: `@qa` + `@sec`
 - **Review Date (UTC)**: `YYYY-MM-DD`
 - **Reviewed Commit**: `<must match verification.commit>`
 - **Review Round**: *(must match frontmatter `review_round` & `review_history.Count`: 1..3)*
@@ -104,8 +104,8 @@ Define the business goal, API/DB/UI contracts, security constraints, and edge-ca
 
 ---
 
-## 6. Final Sign-Off (`@pm` / `@arch`)
+## 6. Final Sign-Off (`@arch`)
 
 - **Decision**: `PENDING` *(set to `APPROVED` only when `review_verdict == REVIEW_PASSED` and `verification.preflight == PASSED`)*
-- **Approved By**: `@pm` / `@arch`
+- **Approved By**: `@arch`
 - **Date (UTC)**: `YYYY-MM-DD`

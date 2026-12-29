@@ -16,22 +16,22 @@ This document governs **all AI agents and IDEs** (Antigravity/Gemini, Claude Cod
 
 When invoked with any alias below, adopt that role and read its `SKILL.md` under `.agent/skills/`:
 
-| # | Primary Role | Aliases | Core Skill (`.agent/skills/`) | Primary Responsibilities |
+| # | Primary Role | Alias | Core Skill (`.agent/skills/`) | Primary Responsibilities |
 | :-: | :--- | :--- | :--- | :--- |
-| **1** | **Architect / PM** | `@arch`, `@pm` | `01-orchestrator-architect/SKILL.md` | Analyze `01_Input/`, plan Waves (`02_Process/plans/`), author ADRs (`docs/architecture/`), create Task Handoffs (YAML frontmatter + Whitelist + AC), resolve `BLOCKED_RESCOPE`, and sign off `APPROVED`. |
-| **2** | **Backend Implementer** | `@backend`, `@coder` | `02-implementation-backend/SKILL.md` | Implement business logic, APIs, SDKs, and fixes strictly within the Whitelist; write Unit/Integration tests; record commit-bound Verification Evidence in Section 4. |
-| **3** | **Data Engineer** | `@data`, `@db` | `03-data-engineer/SKILL.md` | Design database schemas, ORM/Migrations, indexes, idempotent seeders, and query optimizations. |
-| **4** | **QA / Independent Reviewer** | `@qa`, `@reviewer` | `04-qa-engineer/SKILL.md` | Run independent verification per `docs/roles/CODE_REVIEWER.md`, validate AC & Whitelist, re-run builds/tests, record `review_history` & findings in Section 5. **NEVER edit source code.** |
+| **1** | **Architect** | `@arch` | `01-orchestrator-architect/SKILL.md` | Analyze `01_Input/`, plan Waves (`02_Process/plans/`), author ADRs (`docs/architecture/`), create Task Handoffs (YAML frontmatter + Whitelist + AC), resolve `BLOCKED_RESCOPE`, and sign off `APPROVED`. |
+| **2** | **Backend Implementer** | `@be` | `02-implementation-backend/SKILL.md` | Implement business logic, APIs, SDKs, and fixes strictly within the Whitelist; write Unit/Integration tests; record commit-bound Verification Evidence in Section 4. |
+| **3** | **Data Engineer** | `@db` | `03-data-engineer/SKILL.md` | Design database schemas, ORM/Migrations, indexes, idempotent seeders, and query optimizations. |
+| **4** | **QA / Independent Reviewer** | `@qa` | `04-qa-engineer/SKILL.md` | Run independent verification per `docs/roles/CODE_REVIEWER.md`, validate AC & Whitelist, re-run builds/tests, record `review_history` & findings in Section 5. **NEVER edit source code.** |
 | **5** | **Security Reviewer** | `@sec` | `05-security-reviewer/SKILL.md` | Audit AuthN/AuthZ, multi-tenant/project isolation, secrets/PII hygiene, Injection/SSRF/XSS/CSRF defenses, and vulnerable dependencies. |
 | **6** | **Documentation Engineer** | `@doc` | `06-documentation-engineer/SKILL.md` | Update `README.md`, `PROGRESS.md`, API docs, ADRs, and `03_Output/` deliverables (**100% truthful to actual codebase**). |
-| **7** | **Frontend / UI-UX** | `@fe`, `@ui` | `07-frontend-ui-ux/SKILL.md` | Design and implement UI/UX, responsive layouts, accessibility, CSRF/XSS safety, and E2E UI tests. |
-| **8** | **DevOps / Release** | `@devops`, `@deploy`, `@ops` | `08-devops-deployment/SKILL.md` | Manage Git/PRs, secret scanning, Docker/K8s packaging, CI/CD pipelines, and ops runbooks (`docs/runbooks/`). |
+| **7** | **Frontend / UI-UX** | `@fe` | `07-frontend-ui-ux/SKILL.md` | Design and implement UI/UX, responsive layouts, accessibility, CSRF/XSS safety, and E2E UI tests. |
+| **8** | **DevOps / Release** | `@ops` | `08-devops-deployment/SKILL.md` | Manage Git/PRs, secret scanning, Docker/K8s packaging, CI/CD pipelines, and ops runbooks (`docs/runbooks/`). |
 
 ### Alias & Separation-of-Duties Rules
-- **Alias Rule**: Aliases share a skill **only** when they share authority. When permissions diverge, separate the authority explicitly:
-  - **`@qa` vs `@reviewer` (Maker–Checker)**: A developer/agent who wrote code or tests for a task MUST NOT act as `@reviewer` to sign `REVIEW_PASSED` on that same task. `@reviewer` is strictly read-only on source code. `validate-handoff.ps1` enforces `implementer != review_history[].reviewer`, treating aliases of one role (e.g. `@backend`/`@coder`) as the same identity *(declarative check only — does not cryptographically prove identity)*.
-  - **`@arch` vs `@pm`**: `@arch` owns technical architecture, ADRs, and whitelist design; `@pm` owns scope, Wave prioritization, AC acceptance, and final `APPROVED` sign-off. One agent may execute both sequentially on small teams, but transitions must still obey the state machine.
-  - **`@devops` vs `@deploy`/`@ops`**: Local/CI packaging (`@devops`) must not implicitly grant production deployment or infrastructure mutation (`@ops`) without explicit human approval.
+- **Alias Rule**: Each role has exactly one alias. When permissions diverge inside a role, separate the authority explicitly:
+  - **`@qa` (Maker–Checker)**: A developer/agent who wrote code or tests for a task MUST NOT act as `@qa` to sign `REVIEW_PASSED` on that same task. `@qa` is strictly read-only on source code. `validate-handoff.ps1` enforces `implementer != review_history[].reviewer`, also when the reviewer is written with a pre-standard alias of the same role *(declarative check only — does not cryptographically prove identity)*.
+  - **`@arch`**: `@arch` owns technical architecture, ADRs, whitelist design, Wave prioritization, AC acceptance, and final `APPROVED` sign-off.
+  - **`@ops`**: Local/CI packaging (`@ops`) must not implicitly grant production deployment or infrastructure mutation without explicit human approval.
 
 ---
 
@@ -60,7 +60,7 @@ Step 2: 02_Process/        (@arch authors Wave plan: plans/PLAN-*.md + ADRs if n
            ▼  Split tasks Just-in-Time (one task at a time)
 Step 3: docs/handoffs/     (Per-task lifecycle enforced by scripts/validate-handoff.ps1)
            ▼  After tasks/Wave are APPROVED
-Step 4: 03_Output/         (@doc / @pm publishes human-facing deliverables: guides/, reports/)
+Step 4: 03_Output/         (@doc / @arch publishes human-facing deliverables: guides/, reports/)
 ```
 
 ### Risk-Based Lane Classification (Do NOT decide by file count alone)
@@ -91,9 +91,9 @@ PENDING ──► IN_PROGRESS ──► READY_FOR_REVIEW ──► REVIEW_PASSED
 ### Mandatory Transition Guards (Enforced by `scripts/validate-handoff.ps1`)
 - **`PENDING → any other status`**: `requirements_confirmed` holds the date the user confirmed the summary from Step 0 *(self-declared; handoffs created before v2.8 without this field are still accepted)*.
 - **`IN_PROGRESS → READY_FOR_REVIEW`**: `verification.preflight == PASSED`, `verification.commit` is `HEAD` or an ancestor of `HEAD` with all subsequent changes (committed or uncommitted) restricted strictly to the active handoff file or `PROGRESS.md` (any code edit after preflight invalidates old verification), structured evidence recorded in Section 4, and all diff changes stay strictly within active handoff `whitelist` (for `FAST` lane: max 3 changed files excluding handoff & `PROGRESS.md`, and no high-risk paths).
-- **`READY_FOR_REVIEW → REVIEW_PASSED / CHANGES_REQUESTED / BLOCKED_RESCOPE`**: Only `@reviewer` appends a new entry to `review_history` (incrementing `review_round` to match `review_history.Count`, with `reviewer != implementer`) bound to the reviewed `commit`.
+- **`READY_FOR_REVIEW → REVIEW_PASSED / CHANGES_REQUESTED / BLOCKED_RESCOPE`**: Only `@qa` appends a new entry to `review_history` (incrementing `review_round` to match `review_history.Count`, with `reviewer != implementer`) bound to the reviewed `commit`.
   - `REVIEW_PASSED` requires `0` blockers, `0` majors, all ACs checked `[x]`, and `review_history[-1].commit == verification.commit`.
-- **`REVIEW_PASSED → APPROVED`**: Only `@pm` / `@arch` may sign `APPROVED` after `review_verdict == REVIEW_PASSED`, `verification.preflight == PASSED`, and commit-bound integrity passes. Any file that must change with the task (including `README.md`) is whitelisted and edited **before** `READY_FOR_REVIEW`; afterwards only the handoff file, `PROGRESS.md` and the user's `01_Input/` may change.
+- **`REVIEW_PASSED → APPROVED`**: Only `@arch` may sign `APPROVED` after `review_verdict == REVIEW_PASSED`, `verification.preflight == PASSED`, and commit-bound integrity passes. Any file that must change with the task (including `README.md`) is whitelisted and edited **before** `READY_FOR_REVIEW`; afterwards only the handoff file, `PROGRESS.md` and the user's `01_Input/` may change.
 - **Merge gate (CI, `-RequireApproved`)**: only `APPROVED` handoffs authorize changes. A PR containing only planning/reporting files (`PROGRESS.md`, `docs/handoffs/`, `docs/architecture/`, `02_Process/`, `03_Output/`) needs no approved handoff; changing a handoff template does.
 - **`CHANGES_REQUESTED → BLOCKED_RESCOPE`**: Mandatory when `review_round >= 3` and the latest review is not `REVIEW_PASSED`.
 
@@ -133,7 +133,7 @@ This repository defines the **Development Harness** (for coding agents modifying
   1. **IDE / Plugin Built-in MCP**: Use directly without duplicating config in the repo.
   2. **External / Local MCP**: Keep outside Git (e.g., `.agent/mcp.local.json`).
   3. **Project Shared MCP** *(optional)*: Reference secrets strictly via `${ENV_VAR}` — NEVER hardcode credentials.
-- **Universal MCP Guardrails**: `@reviewer` (`@qa` / `@sec`) MUST invoke MCP tools in **read-only** mode only; NO MCP tool may modify `01_Input/` or exfiltrate secrets/PII.
+- **Universal MCP Guardrails**: `@qa` and `@sec` MUST invoke MCP tools in **read-only** mode only; NO MCP tool may modify `01_Input/` or exfiltrate secrets/PII.
 
 ---
 

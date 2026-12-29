@@ -5,14 +5,14 @@ flowchart TD
     Q["0. Request Intake\nClarify with the user → summary → user says yes\nNo file changes before that"] --> I
     I["1. 01_Input/ (Read-Only for agents)\nOriginal User Docs"] --> P["2. 02_Process/plans/\n@arch creates PLAN-wave & ADRs"]
     P --> H["3. docs/handoffs/TASK-xxx.md\n@arch creates Handoff (PENDING)\nSections 1-3: Spec + Whitelist + AC"]
-    H --> C["4. Implementation (IN_PROGRESS)\n@backend / @data / @fe\nCode + README (if whitelisted) + Preflight + Full Tests → Section 4"]
+    H --> C["4. Implementation (IN_PROGRESS)\n@be / @db / @fe\nCode + README (if whitelisted) + Preflight + Full Tests → Section 4"]
     C --> R{"5. Independent Review (READY_FOR_REVIEW)\n@qa + @sec (read-only)\nPer docs/roles/CODE_REVIEWER.md"}
     R -- "0 Blocker, 0 Major" --> PASS["REVIEW_PASSED"]
     R -- "Blocker/Major (Rounds 1..2)" --> FIX["CHANGES_REQUESTED"]
     FIX --> C
     R -- "Round 3 still fails" --> BLOCK["BLOCKED_RESCOPE\nStop → @arch revises spec / splits task"]
     BLOCK --> H
-    PASS --> DOC["6. @doc updates PROGRESS.md\n@pm signs APPROVED (Section 6)\n@devops runs Preflight -CleanExit & opens PR"]
+    PASS --> DOC["6. @doc updates PROGRESS.md\n@arch signs APPROVED (Section 6)\n@ops runs Preflight -CleanExit & opens PR"]
     DOC --> OUT["7. 03_Output/\nPublish human-facing deliverables (guides/, reports/)"]
 ```
 

@@ -1,4 +1,4 @@
-# /implement-task — Implement a Handoff Task (`@backend` / `@data` / `@fe`)
+# /implement-task — Implement a Handoff Task (`@be` / `@db` / `@fe`)
 
 Act as the assigned Implementer (`.agent/skills/02-implementation-backend/SKILL.md`, `03-data-engineer`, or `07-frontend-ui-ux`).
 1. Read Sections 1–3 of the target Handoff in `docs/handoffs/` and `.agent/rules/06-lessons-learned.md`.

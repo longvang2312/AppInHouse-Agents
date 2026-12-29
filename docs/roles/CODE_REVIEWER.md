@@ -1,6 +1,6 @@
-# Code Reviewer — Independent Verification Standard (`@reviewer`: `@qa` + `@sec`)
+# Code Reviewer — Independent Verification Standard (`@qa` + `@sec`)
 
-Applies to any AI agent or IDE invoked as **`@reviewer`** (`@qa` + `@sec`).
+Applies to any AI agent or IDE invoked as **`@qa`** or **`@sec`**.
 
 ---
 
@@ -10,7 +10,7 @@ Applies to any AI agent or IDE invoked as **`@reviewer`** (`@qa` + `@sec`).
 | :--- | :--- |
 | Read any file in the repository; run read-only build, test, and validation commands | **NEVER edit source code, tests, or config** (even minor typos — log as a finding for the Implementer) |
 | Append a new entry to `review_history`, update `review_round`, `review_verdict`, `status` in YAML frontmatter, and update Section 5 of the active Handoff | NEVER overwrite or delete previous `review_history` entries; NEVER alter the task specification, AC, or `whitelist` (`@arch`'s responsibility) |
-| Transition status: `READY_FOR_REVIEW` → `REVIEW_PASSED` / `CHANGES_REQUESTED` / `BLOCKED_RESCOPE` | NEVER set status to `APPROVED` (`@pm` / `@arch`'s sign-off); NEVER review a task whose code you implemented (validator checks `reviewer != implementer` as a declarative guard — does not cryptographically prove identity) |
+| Transition status: `READY_FOR_REVIEW` → `REVIEW_PASSED` / `CHANGES_REQUESTED` / `BLOCKED_RESCOPE` | NEVER set status to `APPROVED` (`@arch`'s sign-off); NEVER review a task whose code you implemented (validator checks `reviewer != implementer` as a declarative guard — does not cryptographically prove identity) |
 
 ---
 

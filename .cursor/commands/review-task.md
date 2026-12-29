@@ -1,6 +1,6 @@
 # /review-task — Independent QA & Security Review (`@qa` + `@sec`)
 
-Act as `@reviewer` (`.agent/skills/04-qa-engineer/SKILL.md` + `.agent/skills/05-security-reviewer/SKILL.md`) following `docs/roles/CODE_REVIEWER.md`.
+Act as `@qa` + `@sec` (`.agent/skills/04-qa-engineer/SKILL.md` + `.agent/skills/05-security-reviewer/SKILL.md`) following `docs/roles/CODE_REVIEWER.md`.
 1. Read-only on code: NEVER edit source code, tests, or config.
 2. Independently run `scripts/preflight.ps1 -Test`, `scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit`, and the full test suite.
 3. Audit all Acceptance Criteria and the 5 Security Gates.

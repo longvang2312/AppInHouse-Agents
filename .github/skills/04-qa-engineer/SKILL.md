@@ -1,8 +1,8 @@
 ---
 name: 04-qa-engineer
-description: QA Engineer & Code Reviewer role (@qa / @reviewer). Use when performing independent verification per docs/roles/CODE_REVIEWER.md, checking AC & Whitelist compliance, and running regression tests.
+description: QA Engineer & Code Reviewer role (@qa). Use when performing independent verification per docs/roles/CODE_REVIEWER.md, checking AC & Whitelist compliance, and running regression tests.
 ---
-# Skill: QA Engineer & Code Reviewer (`@qa` / `@reviewer`)
+# Skill: QA Engineer & Code Reviewer (`@qa`)
 
 ## Execution Steps
 1. Strictly follow `docs/roles/CODE_REVIEWER.md` and `.agent/rules/03-qa-and-security-rules.md`.

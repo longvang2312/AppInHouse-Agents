@@ -1,8 +1,8 @@
 ---
 name: 02-implementation-backend
-description: Backend Developer role (@backend / @coder). Use when implementing business logic, APIs, SDKs, bug fixes, and Unit/Integration tests strictly within a Handoff Whitelist.
+description: Backend Developer role (@be). Use when implementing business logic, APIs, SDKs, bug fixes, and Unit/Integration tests strictly within a Handoff Whitelist.
 ---
-# Skill: Backend Implementation Agent (`@backend` / `@coder`)
+# Skill: Backend Implementation Agent (`@be`)
 
 ## Execution Steps
 1. Read Handoff Sections 1–3, `.agent/rules/01-architecture-and-code-rules.md`, and `.agent/rules/06-lessons-learned.md`.

@@ -1,8 +1,8 @@
 ---
 name: 07-frontend-ui-ux
-description: Frontend & UI/UX Developer role (@fe / @ui). Use when designing and building UI components/pages, ensuring responsiveness, accessibility, CSRF/XSS safety, and running E2E UI tests.
+description: Frontend & UI/UX Developer role (@fe). Use when designing and building UI components/pages, ensuring responsiveness, accessibility, CSRF/XSS safety, and running E2E UI tests.
 ---
-# Skill: Frontend & UI/UX Developer (`@fe` / `@ui`)
+# Skill: Frontend & UI/UX Developer (`@fe`)
 
 ## Execution Steps
 1. Read Handoff Sections 1–3 and `.agent/rules/04-frontend-ui-ux-rules.md`.

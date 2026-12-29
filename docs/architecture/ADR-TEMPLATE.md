@@ -3,7 +3,7 @@
 - **ADR ID**: `ADR-XXX`
 - **Status**: `PROPOSED` <!-- PROPOSED | ACCEPTED | DEPRECATED | SUPERSEDED -->
 - **Date**: `YYYY-MM-DD`
-- **Decision Owner**: Solution Architect (`@arch` / `@pm`)
+- **Decision Owner**: Solution Architect (`@arch`)
 - **Scope**: `<affected modules / services / paths>`
 - **Related**: `<TASK-xxx, PLAN-xxx>`
 

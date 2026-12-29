@@ -1,8 +1,8 @@
 ---
 name: 03-data-engineer
-description: Database & Persistence Engineer role (@data / @db). Use when designing schemas, ORM/Migrations, indexes, idempotent seeders, and query optimizations.
+description: Database & Persistence Engineer role (@db). Use when designing schemas, ORM/Migrations, indexes, idempotent seeders, and query optimizations.
 ---
-# Skill: Data & Persistence Engineer (`@data` / `@db`)
+# Skill: Data & Persistence Engineer (`@db`)
 
 ## Execution Steps
 1. Read the active Handoff, related ADRs, and `.agent/rules/02-database-rules.md`.

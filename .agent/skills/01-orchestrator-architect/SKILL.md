@@ -1,8 +1,8 @@
 ---
 name: 01-orchestrator-architect
-description: PM & Solution Architect role (@arch / @pm). Use when analyzing 01_Input/, authoring Wave plans in 02_Process/plans/, writing ADRs, creating Task Handoffs (Whitelist + AC), resolving BLOCKED_RESCOPE, and signing APPROVED.
+description: PM & Solution Architect role (@arch). Use when analyzing 01_Input/, authoring Wave plans in 02_Process/plans/, writing ADRs, creating Task Handoffs (Whitelist + AC), resolving BLOCKED_RESCOPE, and signing APPROVED.
 ---
-# Skill: Orchestrator & Solution Architect (`@arch` / `@pm`)
+# Skill: Orchestrator & Solution Architect (`@arch`)
 
 ## Core Responsibilities
 1. **Requirement Intake**: Follow `.agent/workflows/00-request-intake.md`: clarify with the user, summarize, and wait for a clear yes before writing any plan or handoff. Record it as `requirements_confirmed` and in Section 1.

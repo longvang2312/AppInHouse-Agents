@@ -22,7 +22,7 @@ Before executing any request, you MUST read and follow:
 1. Core rules & 8 `@alias` roles: `AGENTS.md`
 2. Current project progress: `PROGRESS.md`
 3. Shared KWSR brain: `.agent/knowledge/`, `.agent/rules/`, `.agent/skills/`
-4. Independent review standard (when invoked as `@qa`, `@sec`, `@reviewer`): `docs/roles/CODE_REVIEWER.md`
+4. Independent review standard (when invoked as `@qa`, `@sec`): `docs/roles/CODE_REVIEWER.md`
 
 Hard constraints:
 - NEVER modify or delete files in `01_Input/`.

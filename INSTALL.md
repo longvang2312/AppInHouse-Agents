@@ -1,23 +1,23 @@
-# Hướng dẫn cài đặt AppInHouse-Agents vào dự án
+# Install AppInHouse-Agents into a Project
 
-AppInHouse-Agents là bộ khung (harness) giúp nhiều AI agent và IDE cùng làm việc trên một repo theo chung một quy trình. Bạn clone template này về **một lần**, rồi dùng nó để cài vào từng dự án. Không viết code dự án trong thư mục template.
+AppInHouse-Agents is a framework (harness) that lets several AI agents and IDEs work on one repo with one shared process. You clone this template **once**, then use it to install the harness into each project. Do not write project code in the template folder.
 
-Trong hướng dẫn này, `D:\Tools\AppInHouse-Agents` là nơi đặt template và `D:\Projects\MyApp` là dự án của bạn. Hãy thay bằng đường dẫn thật.
+In this guide, `D:\Tools\AppInHouse-Agents` is where the template lives and `D:\Projects\MyApp` is your project. Replace them with your real paths.
 
-## Cần có trước
+## Requirements
 
-- Git 2.28 trở lên.
-- Windows PowerShell 5.1 (có sẵn trên Windows 10/11). Trên macOS/Linux, cài PowerShell 7 và thay `powershell -ExecutionPolicy Bypass -File` bằng `pwsh -File` trong mọi lệnh. Hook của Claude Code trong `.claude/settings.json` cũng gọi `powershell`, nên cần sửa thành `pwsh`.
+- Git 2.28 or later.
+- Windows PowerShell 5.1 (included in Windows 10/11). On macOS/Linux, install PowerShell 7 and replace `powershell -ExecutionPolicy Bypass -File` with `pwsh -File` in every command. The Claude Code hooks in `.claude/settings.json` also call `powershell`, so change that to `pwsh` too.
 
-## Bước 1: Clone template
+## Step 1: Clone the Template
 
 ```powershell
 git clone https://github.com/longvang2312/AppInHouse-Agents.git D:\Tools\AppInHouse-Agents
 ```
 
-## Bước 2: Chuẩn bị dự án
+## Step 2: Prepare the Project
 
-**Dự án đã có sẵn:** commit hoặc stash hết thay đổi, rồi tạo nhánh riêng để cài.
+**Existing project:** commit or stash all changes, then create a separate branch for the installation.
 
 ```powershell
 cd D:\Projects\MyApp
@@ -25,7 +25,7 @@ git status
 git switch -c chore/install-harness
 ```
 
-**Dự án mới:** tạo repo và một commit đầu tiên, để có mốc quay lại khi cần.
+**New project:** create a repo and a first commit, so you have a point to go back to.
 
 ```powershell
 mkdir D:\Projects\MyApp
@@ -35,50 +35,50 @@ git commit --allow-empty -m "chore: initial commit"
 git switch -c chore/install-harness
 ```
 
-## Bước 3: Cài đặt
+## Step 3: Install
 
-Xem trước. Lệnh này không ghi gì vào dự án:
+Preview first. This command writes nothing to the project:
 
 ```powershell
 cd D:\Tools\AppInHouse-Agents
 powershell -ExecutionPolicy Bypass -File scripts\install-harness.ps1 -Target D:\Projects\MyApp -DryRun
 ```
 
-Nếu thấy ổn, chạy lại và bỏ `-DryRun`:
+If it looks right, run it again without `-DryRun`:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\install-harness.ps1 -Target D:\Projects\MyApp
 ```
 
-Script sẽ hỏi bạn chọn chế độ push và merge:
+The script asks you to choose the push and merge mode:
 
-| Chế độ | Sau khi bạn duyệt một task đã xong |
+| Mode | After you approve a finished task |
 | :--- | :--- |
-| `ask` (mặc định) | AI hỏi trước mỗi lần push và merge |
-| `auto` | AI tự push, mở PR và merge khi CI đạt, không hỏi lại |
+| `ask` (default) | The AI asks before every push and merge |
+| `auto` | The AI pushes, opens the PR, and merges when CI passes, without asking again |
 
-Muốn bỏ qua câu hỏi thì thêm `-Mode ask` hoặc `-Mode auto` vào lệnh. Ở cả hai chế độ, AI vẫn phải hỏi rõ trước khi sửa, và luôn hỏi trước khi force push, đẩy thẳng vào nhánh chính, sửa file CI, deploy production hoặc xóa dữ liệu.
+To skip the question, add `-Mode ask` or `-Mode auto` to the command. In both modes, the AI must still clarify before it changes anything, and always asks before a force push, a push straight to the main branch, a change to CI files, a production deploy, or deleting data.
 
-`auto` cần CI chạy được trên GitHub. Nếu CI chưa bật hoặc đang tạm dừng, AI vẫn dừng lại hỏi bạn trước khi merge.
+`auto` needs CI that runs on GitHub. If CI is not enabled or is paused, the AI still stops to ask you before merging.
 
-Script không ghi đè file có sẵn của bạn (riêng `.gitignore` được thêm vài dòng ở cuối) và không tự commit.
+The script does not overwrite your existing files (only `.gitignore` gets a few lines at the end) and does not commit.
 
-## Bước 4: Gộp file trùng (nếu có)
+## Step 4: Merge Files with the Same Name (If Any)
 
-Nếu dự án đã có file trùng tên, ví dụ `CLAUDE.md`, script giữ file của bạn và đặt bản của harness ở `CLAUDE.md.harness-new`. Với mỗi file như vậy:
+If the project already has a file with the same name, for example `CLAUDE.md`, the script keeps yours and puts the harness version in `CLAUDE.md.harness-new`. For each such file:
 
-1. Chép phần cần thiết từ file `.harness-new` vào file của bạn. `CLAUDE.md`, `GEMINI.md`, `.windsurfrules` và `.github/copilot-instructions.md` phải có nhắc tới `AGENTS.md`. File trùng trong `.claude/agents/`, `.cursor/commands/` và `.github/prompts/` phải theo bản của harness, hoặc bạn đổi tên file của mình.
-2. Xóa file `.harness-new`.
+1. Copy what you need from the `.harness-new` file into yours. `CLAUDE.md`, `GEMINI.md`, `.windsurfrules`, and `.github/copilot-instructions.md` must mention `AGENTS.md`. Files with the same name in `.claude/agents/`, `.cursor/commands/`, and `.github/prompts/` must follow the harness version, or you rename yours.
+2. Delete the `.harness-new` file.
 
-**Skill có sẵn** trong `.claude/skills/`, `.agents/skills/`, `.cursor/skills/` được giữ nguyên. Nếu trùng tên với skill của harness, script giữ bản của bạn và báo `[WARN]`; hãy đổi tên một trong hai.
+**Existing skills** in `.claude/skills/`, `.agents/skills/`, and `.cursor/skills/` stay as they are. If one has the same name as a harness skill, the script keeps yours and prints `[WARN]`; rename one of the two.
 
-**Handoff cũ** trong `docs/handoffs/` không có phần YAML ở đầu file sẽ được bỏ qua khi kiểm tra. Task nào còn đang làm thì thêm phần YAML theo `docs/handoffs/TASK-TEMPLATE.md`, vì handoff không có YAML không cho phép thay đổi code.
+**Old handoffs** in `docs/handoffs/` without a YAML part at the top of the file are skipped by the checks. For a task that is still in progress, add the YAML part following `docs/handoffs/TASK-TEMPLATE.md`, because a handoff without YAML does not allow code changes.
 
-## Bước 5: Cấu hình dự án
+## Step 5: Configure the Project
 
-Từ bước này, làm việc trong thư mục dự án (`cd D:\Projects\MyApp`).
+From this step on, work in the project folder (`cd D:\Projects\MyApp`).
 
-**`harness.config.json`**: khai báo nhánh chính, chế độ push/merge (`releaseMode`), lệnh build và lệnh test. Ví dụ với .NET:
+**`harness.config.json`**: set the main branch, the push/merge mode (`releaseMode`), the build command, and the test command. Example for .NET:
 
 ```json
 {
@@ -90,13 +90,13 @@ Từ bước này, làm việc trong thư mục dự án (`cd D:\Projects\MyApp`
 }
 ```
 
-**`.github/workflows/ci-pr.yml`**: tìm `PROJECT TOOLCHAIN` và thêm bước cài công cụ mà lệnh build/test cần, ví dụ `actions/setup-node`. Nếu nhánh chính không phải `main`, sửa cả dòng `branches:` trong file này và `base_ref` trong hai file mẫu ở `docs/handoffs/`.
+**`.github/workflows/ci-pr.yml`**: find `PROJECT TOOLCHAIN` and add the step that installs the tools your build/test commands need, for example `actions/setup-node`. If the main branch is not `main`, also change the `branches:` line in this file and `base_ref` in the two templates in `docs/handoffs/`.
 
-**`.agent/knowledge/`**: điền mục tiêu, các module và tech stack của dự án.
+**`.agent/knowledge/`**: fill in the goal, the modules, and the tech stack of the project.
 
-> **Giữ nguyên chữ `<Project Name>` trong `01-project-overview.md` cho tới khi PR cài đặt đã merge.** Khi chữ này còn đó, harness ở chế độ Template Mode và chỉ cảnh báo khi PR chưa có handoff. Nếu thay bằng tên thật quá sớm, CI sẽ chặn chính PR cài đặt.
+> **Keep the text `<Project Name>` in `01-project-overview.md` until the installation PR is merged.** While it is there, the harness runs in Template Mode and only warns when a PR has no handoff. If you replace it too early, CI blocks the installation PR itself.
 
-## Bước 6: Kiểm tra và commit
+## Step 6: Check and Commit
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\init.ps1
@@ -105,26 +105,26 @@ git status
 git commit -m "chore: install AI agent harness"
 ```
 
-`init.ps1` phải kết thúc bằng `Workspace initialization complete.` Dòng `[TODO]` nhắc điền thông tin là bình thường ở bước này. Nhớ commit cả file `.harness-lock`, vì các lần cập nhật sau cần tới nó.
+`init.ps1` must end with `Workspace initialization complete.` Lines with `[TODO]` that remind you to fill in information are normal at this step. Commit the `.harness-lock` file too: later updates need it.
 
-Push nhánh, mở PR vào nhánh chính và merge khi CI xanh.
+Push the branch, open a PR into the main branch, and merge when CI is green.
 
-## Bước 7: Bật kiểm soát đầy đủ
+## Step 7: Turn On Full Control
 
-1. Trên GitHub, bật branch protection cho nhánh chính và bắt buộc check `Enforced Harness`. Nếu không bật, PR có CI đỏ vẫn merge được.
-2. Trong task đầu tiên, thay `<Project Name>` bằng tên thật. Task này phải dùng `TASK-TEMPLATE.md` và có `.agent/knowledge/**` trong whitelist. Sau đó, mọi PR có thay đổi code đều cần handoff đã `APPROVED`.
+1. On GitHub, turn on branch protection for the main branch and require the `Enforced Harness` check. Without it, a PR with red CI can still be merged.
+2. In the first task, replace `<Project Name>` with the real name. This task must use `TASK-TEMPLATE.md` and have `.agent/knowledge/**` in its whitelist. From then on, every PR that changes code needs an `APPROVED` handoff.
 
-Để bắt đầu, đặt tài liệu yêu cầu vào `01_Input/`. Đây là thư mục của bạn: thêm, sửa, xóa lúc nào cũng được, còn agent chỉ được đọc. Sau đó gọi `@arch` trong IDE của bạn. Cách làm việc hằng ngày nằm trong [docs/QUICKSTART.vi.md](docs/QUICKSTART.vi.md).
+To begin, put your requirement documents in `01_Input/`. This is your folder: add, edit, and delete files at any time, while agents may only read it. Then call `@arch` in your IDE. Daily work is described in [docs/QUICKSTART.md](docs/QUICKSTART.md).
 
-## Thành viên khác clone dự án về
+## When Other Members Clone the Project
 
-Không cần template. Mỗi người chỉ chạy một lần trong thư mục dự án để tạo các thư mục skill cho IDE, vì chúng không được lưu trong Git:
+They do not need the template. Each person runs this once in the project folder to create the skill folders for the IDEs, because those are not stored in Git:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\init.ps1
 ```
 
-## Cập nhật harness về sau
+## Update the Harness Later
 
 ```powershell
 cd D:\Tools\AppInHouse-Agents
@@ -133,36 +133,41 @@ powershell -ExecutionPolicy Bypass -File scripts\install-harness.ps1 -Target D:\
 powershell -ExecutionPolicy Bypass -File scripts\install-harness.ps1 -Target D:\Projects\MyApp
 ```
 
-File bạn đã sửa vẫn được giữ. Sau đó làm lại Bước 4 và Bước 6. PR cập nhật cần một handoff, whitelist mẫu có ở mục 8 của [docs/USAGE_GUIDE.md](docs/USAGE_GUIDE.md).
+Files you changed are kept. Then do Step 4 and Step 6 again. The update PR needs a handoff; a sample whitelist is in section 8 of [docs/USAGE_GUIDE.md](docs/USAGE_GUIDE.md).
 
-Cập nhật không đổi chế độ `ask`/`auto` đang dùng. Muốn đổi, sửa dòng `releaseMode` trong `harness.config.json`, hoặc thêm `-Mode` vào lệnh trên.
+An update does not change the `ask`/`auto` mode in use. To change it, edit the `releaseMode` line in `harness.config.json`, or add `-Mode` to the command above.
 
-**Cập nhật từ bản 2.11.0 trở về trước:** danh sách file mỗi vai trò phải đọc nay nằm ở một chỗ, mục **Read First** trong `.agent/skills/<vai-trò>/SKILL.md`.
+**Updating from 2.12.0 or earlier:** all harness documents are now in English.
 
-- 6 file quy tắc trùng lặp trong `.cursor/rules/` (01 đến 03) và `.github/instructions/` sẽ bị xóa, trừ file bạn đã sửa.
-- Nếu bạn đã sửa `SKILL.md` của harness, 8 file `.claude/agents/`, lệnh của Cursor hoặc prompt của Copilot, `verify-adapters.ps1` sẽ báo lỗi cho tới khi bạn gộp bản mới: các file này chỉ trỏ tới `SKILL.md`, không ghi danh sách đọc riêng. Với file chính như `CLAUDE.md`, `GEMINI.md` thì chỉ cảnh báo. Quy tắc riêng của dự án nên để trong `.agent/rules/`.
+- `docs/QUICKSTART.vi.md` is replaced by `docs/QUICKSTART.md`. The old file is removed unless you changed it; update your own links to it.
+- Agents now write every file in English, including handoffs, plans, and reports. Files that already exist in another language can stay as they are.
 
-**Cập nhật từ bản 2.10.0 trở về trước:** có thêm hai kiểm tra với handoff đang làm dở:
+**Updating from 2.11.0 or earlier:** the list of files each role must read is now in one place, the **Read First** section of `.agent/skills/<role>/SKILL.md`.
 
-- **Không nhảy cóc trạng thái:** mỗi lần đổi trạng thái là một commit. Nếu bị báo `Status jump`, đặt lại trạng thái được nêu trong thông báo, commit, rồi đi tiếp từng bước.
-- **Hai task đang làm không sửa chung file:** nếu bị báo `File conflict` với một task đã bỏ từ lâu, hãy chuyển task đó sang `CANCELLED` (kèm `closed_reason`) và commit trên nhánh của nó. Phiếu cũ đã merge khi còn ở `REVIEW_PASSED` không giữ file nên không cần sửa.
+- 6 duplicated rule files in `.cursor/rules/` (01 to 03) and `.github/instructions/` are removed, except those you changed.
+- If you changed a harness `SKILL.md`, the 8 files in `.claude/agents/`, the Cursor commands, or the Copilot prompts, `verify-adapters.ps1` reports an error until you merge the new version: these files only point to `SKILL.md` and hold no reading list of their own. For entry files such as `CLAUDE.md` and `GEMINI.md` it only warns. Put the project's own rules in `.agent/rules/`.
 
-**Cập nhật từ bản 2.9.0 trở về trước:** quy tắc kiểm tra chặt hơn, nên handoff đang làm dở có thể bị báo lỗi:
+**Updating from 2.10.0 or earlier:** there are two more checks on handoffs in progress:
 
-- Whitelist kiểu `**` hoặc `**/*.cs`: ghi rõ thư mục, ví dụ `src/orders/**`.
-- Task có rủi ro cao (database, đăng nhập, bảo mật, CI, file của harness) phải có `@sec` review: `reviewer: "@qa + @sec"`. PR cập nhật harness cũng thuộc loại này.
-- Người review chỉ có thể là `@qa` hoặc `@sec`.
-- Handoff mới thiếu dòng `requirements_confirmed`: thêm ngày bạn đã đồng ý.
+- **No skipped statuses:** every status change is a commit. If you see `Status jump`, set the status back to the one named in the message, commit, then go on step by step.
+- **Two open tasks do not change the same file:** if you see `File conflict` with a task that was dropped long ago, set that task to `CANCELLED` (with `closed_reason`) and commit on its branch. Old handoffs that were merged while still `REVIEW_PASSED` hold no files, so they need no change.
 
-Handoff đã xong và đã merge thì không bị ảnh hưởng.
+**Updating from 2.9.0 or earlier:** the checks are stricter, so handoffs in progress may report errors:
 
-**Cập nhật từ bản 2.8.0 trở về trước:** dự án chưa có dòng `releaseMode` được coi là `ask`. Nếu bạn đã sửa `.claude/settings.json`, khi gộp hãy bỏ 4 dòng `git push` / `git merge` trong `permissions.ask` và thêm hook `release-guard.ps1`; nếu giữ 4 dòng đó, Claude Code vẫn hỏi cả khi ở chế độ `auto`.
+- Whitelist patterns such as `**` or `**/*.cs`: name the folder, for example `src/orders/**`.
+- High-risk tasks (database, login, security, CI, harness files) must be reviewed by `@sec`: `reviewer: "@qa + @sec"`. The harness update PR is one of them.
+- The reviewer can only be `@qa` or `@sec`.
+- New handoffs without the `requirements_confirmed` line: add the date you agreed.
 
-**Cập nhật từ bản 2.6.1 trở về trước:** `.gitignore` của dự án còn ba dòng `.agents/skills/`, `.claude/skills/`, `.cursor/skills/`. Nếu muốn commit skill riêng trong các thư mục này, hãy chạy `init.ps1` rồi xóa ba dòng đó.
+Handoffs that are finished and merged are not affected.
 
-## Hoàn tác
+**Updating from 2.8.0 or earlier:** a project without a `releaseMode` line counts as `ask`. If you changed `.claude/settings.json`, remove the 4 `git push` / `git merge` lines from `permissions.ask` when you merge and add the `release-guard.ps1` hook; if you keep those 4 lines, Claude Code still asks even in `auto` mode.
 
-**Chưa commit:**
+**Updating from 2.6.1 or earlier:** the project's `.gitignore` still has the three lines `.agents/skills/`, `.claude/skills/`, and `.cursor/skills/`. To commit your own skills in these folders, run `init.ps1` and then delete those three lines.
+
+## Undo
+
+**Not committed yet:**
 
 ```powershell
 cd D:\Projects\MyApp
@@ -171,18 +176,18 @@ git clean -nd
 git clean -fd
 ```
 
-`git clean -nd` liệt kê các file sẽ bị xóa. Hãy xem kỹ trước khi chạy `git clean -fd`, vì lệnh đó xóa vĩnh viễn mọi file mới chưa commit, kể cả file do bạn tạo.
+`git clean -nd` lists the files that would be deleted. Read the list carefully before you run `git clean -fd`, because that command permanently deletes every new file that is not committed, including files you created.
 
-**Đã commit:** tìm mã commit bằng `git log --oneline`, rồi chạy `git revert <mã-commit>`.
+**Already committed:** find the commit ID with `git log --oneline`, then run `git revert <commit-id>`.
 
-## Lỗi thường gặp
+## Common Errors
 
-| Thông báo | Cách xử lý |
+| Message | What to do |
 | :--- | :--- |
-| `The target repository has uncommitted changes` | Commit hoặc stash thay đổi trong dự án rồi chạy lại |
-| `The template repository has uncommitted changes` | Có file bị sửa trong thư mục template. Bỏ hoặc commit thay đổi đó |
-| `Target is not the root of a Git repository` | Trỏ `-Target` vào thư mục gốc của repo, hoặc chạy `git init` ở đó |
-| `Target already has harness ..., newer than this checkout` | Template trên máy đã cũ, chạy `git pull` trong thư mục template |
-| `does not reference expected contract pattern 'AGENTS\.md'` | File được nêu chưa nhắc tới `AGENTS.md`, xem lại Bước 4 |
-| `buildCommand is not configured` | Điền `buildCommand` trong `harness.config.json` |
-| `Diff has ... changed file(s) without any added or modified handoff` | PR thiếu handoff. Nếu đây là PR cài đặt, xem lưu ý về `<Project Name>` ở Bước 5 |
+| `The target repository has uncommitted changes` | Commit or stash the changes in the project, then run again |
+| `The template repository has uncommitted changes` | A file in the template folder was changed. Discard or commit that change |
+| `Target is not the root of a Git repository` | Point `-Target` to the root folder of the repo, or run `git init` there |
+| `Target already has harness ..., newer than this checkout` | Your template is out of date, run `git pull` in the template folder |
+| `does not reference expected contract pattern 'AGENTS\.md'` | The named file does not mention `AGENTS.md` yet, see Step 4 |
+| `buildCommand is not configured` | Fill in `buildCommand` in `harness.config.json` |
+| `Diff has ... changed file(s) without any added or modified handoff` | The PR has no handoff. If this is the installation PR, see the note about `<Project Name>` in Step 5 |

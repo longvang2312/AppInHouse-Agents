@@ -46,7 +46,7 @@ Ask only questions whose answer would change the result:
 
 How to ask:
 - Use the user's language and plain words; avoid technical terms the user did not use.
-- At most 5 questions per message, most important first. Number them and offer choices. **Every question must have exactly one choice marked as recommended** (in the user's language, e.g. "(đề xuất)"), so the user can answer "1a, 2b" or "use your recommendations".
+- At most 5 questions per message, most important first. Number them and offer choices. **Every question must have exactly one choice marked as recommended** ("(recommended)", translated into the user's language), so the user can answer "1a, 2b" or "use your recommendations".
 - Tests, independent review, and the security gates are always part of the work: never ask whether to include them and never list them under "will not do". For access and personal data, recommend the safer choice (sign-in required, least access).
 - An answer, including "use your recommendations", is not yet permission to start: continue with Step 3.
 - If an answer opens a new question, ask again. Stop when the remaining unknowns would not change the result; list those as assumptions in Step 3.

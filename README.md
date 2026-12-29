@@ -2,9 +2,9 @@
 
 A clean, tool-agnostic **Development Harness** for running multiple AI coding agents / IDEs (Antigravity/Gemini, Claude Code, Cursor, GitHub Copilot, Windsurf, Codex CLI, etc.) on the same repository with **machine-enforced gates**, **commit-bound verification**, **zero rule duplication**, and **zero vendor lock-in**.
 
-> **Installation (Vietnamese)**: See **[INSTALL.md](INSTALL.md)**.
+> **Installation**: See **[INSTALL.md](INSTALL.md)**.
 >
-> **Daily use, quick start (Vietnamese)**: See **[docs/QUICKSTART.vi.md](docs/QUICKSTART.vi.md)**.
+> **Daily use, quick start**: See **[docs/QUICKSTART.md](docs/QUICKSTART.md)**.
 >
 > **Full Step-by-Step Manual**: See **[docs/USAGE_GUIDE.md](docs/USAGE_GUIDE.md)** and **[docs/compatibility/IDE-ADAPTER-MATRIX.md](docs/compatibility/IDE-ADAPTER-MATRIX.md)**.
 

@@ -3,7 +3,7 @@ task_id: TASK-002
 module: harness
 lane: STANDARD
 risk_level: MEDIUM
-status: IN_PROGRESS
+status: READY_FOR_REVIEW
 implementer: "@be"
 base_ref: main
 review_round: 0
@@ -12,8 +12,8 @@ approval_required: true
 requirements_confirmed: 2026-12-29
 created: 2026-12-29
 verification:
-  commit: null
-  preflight: NOT_RUN
+  commit: e9eee9b4d25d8f6c2f2f3c2b7b60de6f12553957
+  preflight: PASSED
 review_history: []
 whitelist:
   - ".agent/skills/**"
@@ -76,16 +76,26 @@ See the YAML `whitelist`. `AGENTS.md` is included because the user asked for it.
 
 ## 3. Acceptance Criteria (AC)
 
-- [ ] **AC1 (One alias per role)**: No old alias remains in tracked files, except the validator's legacy map, its tests, and the `TASK-001` / `TASK-002` handoffs.
-- [ ] **AC2 (Maker-checker)**: An old alias of the implementer's role (e.g. `@backend`, `@coder` for `@be`) is still rejected as reviewer; `@qa + @sec` passes; `TASK-001` still validates.
-- [ ] **AC3 (Adapters in sync)**: `.github/skills/` matches `.agent/skills/`.
-- [ ] **AC4 (100% Test Pass)**: The harness test suites pass (0 fail).
+- [x] **AC1 (One alias per role)**: No old alias remains in tracked files, except the validator's legacy map, its tests, and the `TASK-001` / `TASK-002` handoffs.
+- [x] **AC2 (Maker-checker)**: An old alias of the implementer's role (e.g. `@backend`, `@coder` for `@be`) is still rejected as reviewer; `@qa + @sec` passes; `TASK-001` still validates.
+- [x] **AC3 (Adapters in sync)**: `.github/skills/` matches `.agent/skills/`.
+- [x] **AC4 (100% Test Pass)**: The harness test suites pass (0 fail).
 
 ---
 
 ## 4. Implementation Report & Structured Verification Evidence (Implementer)
 
-- Pending.
+- **Files Changed**: 43 files with alias text, plus this handoff. Code changes are limited to the alias map in `scripts/validate-handoff.ps1` and the maker-checker cases in `scripts/tests/run-tests.ps1`.
+- **Git Commit / Base**: `e9eee9b4d25d8f6c2f2f3c2b7b60de6f12553957` (base: `main`)
+- **Timestamp (UTC)**: `2026-12-29T07:07:41Z`
+- **Commands & Exit Codes**:
+  - `scripts/preflight.ps1 -Test` -> `0`, passed with warnings: Build and Test are not configured (Template Mode)
+  - `scripts/tests/run-tests.ps1` in a clean clone -> `0` (176 passed, 0 failed; `main`: 175 passed)
+  - `scripts/tests/input-guard-tests.ps1` -> `0` (69 passed)
+  - `scripts/tests/install-tests.ps1` -> `0` (37 passed)
+  - `scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit` in a clean clone -> `0`
+  - `scripts/verify-adapters.ps1 -CiOnly` in a clean clone -> `0`
+- **Known limitation**: in the user's working folder `run-tests.ps1` reports 174 passed, 2 failed. The suite copies untracked files, and that folder holds untracked skill mirrors from an older version (`.agents/skills`, `.claude/skills`, `.cursor/skills`). They were left alone as agreed; a clean clone passes.
 
 ---
 

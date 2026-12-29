@@ -106,7 +106,7 @@ Dùng `@fe` cho giao diện và `@db` cho database.
 
 Bên viết code không được tự chấm bài mình. Có 2 cách:
 
-- **Công cụ có subagent** (Claude Code, Cursor, VS Code Copilot, Antigravity...): gõ ngay trong phiên đang làm. Subagent chạy với ngữ cảnh mới, không mang theo suy nghĩ của bên viết code.
+- **Công cụ có subagent** (AI phụ do AI chính gọi ra, chạy riêng và không thấy cuộc chat của bên viết code): gõ câu dưới đây ngay trong phiên đang làm. Xem công cụ của bạn có subagent không trong [bảng này](compatibility/IDE-ADAPTER-MATRIX.md). Mới chạy thử với Claude Code; các công cụ khác chỉ dựa theo tài liệu của hãng.
 
 > Giao một subagent mới đóng vai @qa và @sec review độc lập TASK-001 theo docs/roles/CODE_REVIEWER.md. Subagent phải đọc AGENTS.md, SKILL.md của 2 vai và mọi file trong mục Read First. Không sửa code.
 
@@ -114,7 +114,7 @@ Bên viết code không được tự chấm bài mình. Có 2 cách:
 
 > @qa @sec Review độc lập TASK-001 theo docs/roles/CODE_REVIEWER.md.
 
-"Không sửa code" là lời dặn, không phải khóa. Nếu reviewer lỡ sửa code, `validate-handoff.ps1 -CheckGitDiff -CheckCommit` sẽ báo lỗi vì code đã khác với bản được test.
+"Không sửa code" là lời dặn, không phải khóa. Script kiểm tra chỉ bắt được một phần: reviewer sửa code rồi ghi luôn commit mới vào handoff thì vẫn qua. Vì vậy sau khi review, hãy chạy `git status --short` và `git log --stat -3`: không được còn file code nào đang sửa dở, và commit của reviewer chỉ được có file handoff. Có file khác thì không nhận kết quả đó, giao người viết code xem lại rồi review lại.
 
 | Kết quả | Việc tiếp theo |
 | :--- | :--- |
@@ -169,7 +169,7 @@ Thay vì ra lệnh từng bước, bạn có thể giao một goal: AI tự lậ
 /goal Hoàn thành TASK-001 theo yêu cầu trong 01_Input/dang-nhap.md, đúng quy trình AGENTS.md:
 1. Đóng vai @arch: lập kế hoạch trong 02_Process/plans/ và tạo handoff TASK-001. Whitelist phải gồm cả file kế hoạch này.
 2. Đóng vai @be/@fe/@db: viết code và test đúng whitelist, commit, chuyển sang READY_FOR_REVIEW.
-3. Giao một subagent mới đóng vai @qa và @sec review độc lập theo docs/roles/CODE_REVIEWER.md. Subagent phải đọc AGENTS.md, SKILL.md của 2 vai và mọi file trong mục Read First, không sửa code. Không tự review. Có lỗi thì sửa rồi giao review lại, tối đa 3 vòng.
+3. Giao một subagent mới đóng vai @qa và @sec review độc lập theo docs/roles/CODE_REVIEWER.md. Subagent phải đọc AGENTS.md, SKILL.md của 2 vai và mọi file trong mục Read First, không sửa code. Không tự review. Có lỗi thì sửa rồi giao một subagent mới khác review lại, tối đa 3 vòng.
 Đạt khi: handoff có status REVIEW_PASSED, và đã in ra kết quả exit 0 của "preflight.ps1 -Test" và "validate-handoff.ps1 -CheckGitDiff -CheckCommit".
 Dừng ngay và báo lại nếu: status là BLOCKED_RESCOPE, yêu cầu chưa rõ cần tôi quyết định, hoặc đã qua 30 lượt.
 Không được: ghi vào 01_Input/, ký APPROVED, push, merge, hạ tiêu chí hoặc bỏ test để cho qua.

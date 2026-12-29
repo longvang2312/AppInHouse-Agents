@@ -38,6 +38,11 @@ $blocked = @(
     'for f in 01_Input/*.md; do rm "$f"; done', 'for f in 01_Input/*.md; do mv "$f" docs/; done', 'for f in 01_Input/*; do rm -f -- "${f}"; done'
     'for f in 01_Input/*.md; do truncate -s 0 "$f"; done', 'for f in 01_Input/*.md; do chmod 644 "$f"; done', 'bash -c "for f in 01_Input/*.md; do rm \"$f\"; done"', 'Get-ChildItem 01_Input | ForEach-Object { Move-Item -Destination docs -Path $_.FullName }'
     'Get-ChildItem 01_Input | % { Remove-Item -Force -ErrorAction SilentlyContinue $_.FullName }', 'Get-ChildItem 01_Input | % { $_ | Move-Item -Destination docs }', '(cd 01_Input && rm a.md); ls', 'cmd /c del 01_Input\a.md'
+    'tar -C 01_Input -xzf x.tgz', 'tar --strip-components=1 -xzf x.tgz -C 01_Input', 'tar -v -xf x.tar -C 01_Input', 'tar xf x.tar --directory=01_Input', 'tar --extract -f x.tar -C 01_Input'
+    "python -c `"for p in Path('01_Input').glob('*'): p.rename(p.name)`"", "python -c `"(Path('01_Input')/'a.md').rename('b')`"", 'bash -c "for f in 01_Input/*; do rm \"\$f\"; done"', 'curl.exe -o 01_Input/a https://example.com', 'sort -uo 01_Input/a x'
+    'cd 01_Input/sub && rm ../a.md', 'cd 01_Input && rm -rf ../*', 'cd 01_Input && rm -rf ../', 'cd 01_Input && rm ../$x', 'cd 01_Input && rm ../docs/../*', 'cd 01_Input; Move-Item ../x.md'
+    'pushd 01_Input; pushd sub; popd; rm a.md', 'cd 01_Input; pushd ../docs; ls; popd; rm a.md'
+    'pushd 01_Input; rm a.md; popd', 'n=$(cd 01_Input && rm a.md); ls', 'cd 01_Input && mv a.md ../docs/', 'cd 01_Input && rm ../01_Input/a.md', 'powershell -Command "Set-Location 01_Input; del a.md"', 'pushd 01_Input; popd; rm 01_Input/a.md'
     'tar -xzf x.tgz -C 01_Input', 'wget -P 01_Input https://example.com/a', 'wget -O 01_Input/a https://example.com/a', 'curl -sSLo 01_Input/a.md https://example.com', 'sort -o 01_Input/a.csv x.csv', 'Invoke-WebRequest https://example.com -OutFile 01_Input/a', 'Expand-Archive x.zip -DestinationPath 01_Input', 'iwr https://example.com -o 01_Input/a', 'unzip -qd 01_Input x.zip'
     "python -c `"from pathlib import Path; Path('01_Input/a.md').rename('b.md')`"", "python -c `"import os; os.replace('01_Input/a.md','b.md')`""
     'Get-ChildItem 01_Input | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force }', 'Get-ChildItem 01_Input | ForEach-Object { Move-Item "$($_.FullName)" docs }', 'powershell -Command "Get-ChildItem 01_Input | Remove-Item"'
@@ -60,6 +65,9 @@ $allowed = @(
     "python -c `"print(open('01_Input/a.md').read().replace('a','b'))`"", "node -e `"console.log(fs.readFileSync('01_Input/a.md','utf8').replace(/a/g,'b'))`"", 'Expand-Archive 01_Input/a.zip -DestinationPath out'
     # Lists of names kept in a document
     'cat 01_Input/modules.txt | xargs mkdir -p', 'for m in $(cat 01_Input/modules.txt); do mkdir -p "$m"; done', 'Get-Content 01_Input/old.txt | ForEach-Object { Remove-Item $_ }', 'foreach ($m in Get-Content 01_Input/modules.txt) { New-Item $m -ItemType Directory }'
+    # Leaving the folder again
+    'n=$(cd 01_Input && ls | wc -l); mkdir -p out', 'pushd 01_Input; ls; popd; mkdir -p out', 'Push-Location 01_Input; gci; Pop-Location; New-Item out -ItemType Directory', 'powershell -Command "Set-Location 01_Input; dir"; mkdir out', 'cd 01_Input && mkdir -p ../out', 'cd 01_Input && rm -f "../out/a.txt"'
+    "Get-ChildItem 01_Input | ForEach-Object {`n  Remove-Item -Force tmp.txt`n  `$_.FullName`n}", "python -c `"import pandas as pd; pd.read_csv('01_Input/a.csv').rename(columns={'a':'b'})`"", 'tar -tf 01_Input/a.tar', 'tar -cf out/docx.tar -C 01_Input docx'
     # Other work next to the folder
     '(cd 01_Input && ls); mkdir -p out', 'bash -c "cd 01_Input && ls"; mkdir -p out', 'Get-ChildItem | Where-Object Name -ne 01_Input | Remove-Item -Recurse', 'Get-ChildItem 01_Input | ForEach-Object { Add-Content -Path log.txt $_.FullName }'
     # Reading each document and writing the result elsewhere

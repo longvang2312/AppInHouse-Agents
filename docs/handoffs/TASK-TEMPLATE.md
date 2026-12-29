@@ -115,5 +115,6 @@ Define the business goal, API/DB/UI contracts, security constraints, and edge-ca
 ## 6. Final Sign-Off (`@arch`)
 
 - **Decision**: `PENDING` *(set to `APPROVED` only when `review_verdict == REVIEW_PASSED` and `verification.preflight == PASSED`)*
+- **Context read** (`@arch`, `@doc`, `@ops`): ...
 - **Approved By**: `@arch`
 - **Date (UTC)**: `YYYY-MM-DD`

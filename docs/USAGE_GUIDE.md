@@ -90,7 +90,7 @@ After a full Wave is `APPROVED`, ask `@doc` to publish human-facing guides or su
 
 ## 4. Using Multiple AI Tools / IDEs Together
 
-Every tool reads the **same Core** (`AGENTS.md` + `.agent/` + `docs/`). What a role must read is listed once, in the **Read First** section of its `.agent/skills/<role>/SKILL.md`; the files of each tool only point there, and `scripts/verify-adapters.ps1` (also in CI) fails when one keeps its own list, misses the pointer, or names a missing file (a warning for entry files such as `CLAUDE.md`, which a project may own). No script can make a model read a file: agents record what they read under `Context read` in the handoff, and the validator checks the result.
+Every tool reads the **same Core** (`AGENTS.md` + `.agent/` + `docs/`). What a role must read is listed once, in the **Read First** section of its `.agent/skills/<role>/SKILL.md`; the files of each tool only point there, and `scripts/verify-adapters.ps1` (also in CI) fails when one keeps its own list, misses the pointer, or names a missing file (a warning for entry files such as `CLAUDE.md`, which a project may own). No script can make a model read a file: agents record what they read under `Context read` in the handoff, which reviewers can question but no script verifies. The gates check the work itself.
 
 | Tool / IDE | Auto-Discovered Adapter | How to Use |
 | :--- | :--- | :--- |
@@ -101,7 +101,7 @@ Every tool reads the **same Core** (`AGENTS.md` + `.agent/` + `docs/`). What a r
 | **Windsurf / Codex CLI** | `.windsurfrules`, `AGENTS.md` | Prompt directly with `@alias`. |
 
 ### Adding a New IDE in the Future
-Do **not** touch `.agent/` or `AGENTS.md`. Create a single ~10-line adapter file in the new IDE's discovery path pointing to `AGENTS.md`, `PROGRESS.md`, and `.agent/`.
+Do **not** touch `.agent/` or `AGENTS.md`. Create a single ~10-line adapter file in the new IDE's discovery path that tells the agent to read `AGENTS.md`, then the `.agent/skills/<role>/SKILL.md` of its role and every file in its **Read First** section. `.windsurfrules` is a good example to copy.
 
 ---
 
@@ -180,7 +180,7 @@ The target must be a Git repository without uncommitted changes. The script neve
 | Harness file, not edited by the project | Added / replaced with the new version |
 | Harness file, edited by the project only | Kept |
 | Harness file, changed on both sides (or already present at first install) | Kept; the new version is written to `<file>.harness-new`. Merge it, then delete the `.harness-new` file |
-| Harness file, deleted by the project | Stays deleted. Note that `verify-adapters.ps1` (run by `init.ps1` and CI) expects all shipped IDE adapters to exist |
+| Harness file, deleted by the project | Stays deleted. Note that `verify-adapters.ps1` (run by `init.ps1` and CI) expects the shipped IDE adapters and the 8 role skills to exist |
 | Project file: `PROGRESS.md`, `harness.config.json`, `.agent/knowledge/`, `06-lessons-learned.md`, `01_Input/`, `02_Process/`, `03_Output/`, `docs/runbooks/` | Created once, never updated |
 | Existing `01_Input/` | Never touched, not even to add a `README.md` |
 | `.gitignore` | Missing harness entries are appended |

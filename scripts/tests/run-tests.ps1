@@ -559,6 +559,14 @@ try {
         Assert-Run "$rel with its own reading list: $(if ($own) { 'fails' } else { 'warns' })" $(if ($own) { 1 } else { 0 }) 'keeps its own reading list' $verify @('-CiOnly')
     }
     Start-Case
+    Write-RepoFile 'CLAUDE.md' "Follow AGENTS.md. See docs/api.md for the API."
+    $null = Invoke-GitQuiet rm -q docs/runbooks/README.md
+    Assert-Run 'an entry file of the project with a missing file only warns; project-owned folders may change' 0 "WARN\] \[Read First\] 'CLAUDE\.md' names a file that does not exist: docs/api\.md" $verify @('-CiOnly')
+    Edit-RepoFile '.cursor/commands/review-task.md' '05-security-reviewer' '02-implementation-backend'
+    Edit-RepoFile '.agent/skills/07-frontend-ui-ux/SKILL.md' '`\.agent/rules/04-frontend-ui-ux-rules\.md`, ' ''
+    Edit-RepoFile '.claude/agents/data-agent.md' '\z' "`nRead all of .agent\rules too`n"
+    Assert-Run 'a wrong command skill, a missing role rule and a list given as a folder fail' 1 "07-frontend-ui-ux/SKILL\.md' does not list \.agent/rules/04[\s\S]*data-agent\.md' keeps its own reading list[\s\S]*review-task\.md' does not point to '\.agent/skills/05-security-reviewer" $verify @('-CiOnly')
+    Start-Case
     Edit-RepoFile '.claude/agents/documentation-agent.md' 'Read First' 'Read'
     Edit-RepoFile '.cursor/commands/plan-wave.md' '01-orchestrator-architect' '01-gone'
     Edit-RepoFile '.agent/skills/08-devops-deployment/SKILL.md' ', `\.agent/rules/07-agent-state-rules\.md`' ''

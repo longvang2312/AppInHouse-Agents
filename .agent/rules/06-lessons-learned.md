@@ -16,4 +16,4 @@ When an agent makes a mistake, fix the layer of the harness that allowed it, not
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | — | *(None yet)* | — | — | — | — |
 
-A new row starts with `N`. When the mistake repeats, follow Rule 03, item 5: set `Y`, shorten the row, and name the check in `Harness Fix`; if no automatic check is possible, keep `N` and say why there.
+A new row starts with its date (`YYYY-MM-DD`) and `N`. When the mistake repeats, follow Rule 03, item 5. Once the check exists, set `Y`, shorten the row, and name the check in `Harness Fix`; if no automatic check is possible, keep `N` and say why there.

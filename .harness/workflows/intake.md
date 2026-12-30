@@ -8,7 +8,7 @@ Applies to every AI agent and IDE. Users often state a wish in one sentence ("I 
 
 | Type | Example | What to do |
 | :--- | :--- | :--- |
-| **A. Question about this project** | "How far is TASK-019?", "Can we export to Excel?" | Read the repository and answer. Change nothing |
+| **A. Question about this project** | "How far is T-019?", "Can we export to Excel?" | Read the repository and answer. Change nothing |
 | **B. Change to this project** | "I want an Excel export" | Run Steps 1–5 |
 | **C. Workspace work** (several projects, shared folders, machine setup) | "Clean up the old worktrees" | List every project and folder it would touch, then Steps 1–5. Each project keeps its own rules, handoffs, and branches |
 | **D. Another project** | "Fix it over in the Platform repo" | Name the project and path and get them confirmed. Read that project's `AGENTS.md` and follow its rules, not this one's. Record nothing about it here |

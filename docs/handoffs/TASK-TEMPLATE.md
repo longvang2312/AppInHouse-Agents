@@ -90,9 +90,9 @@ Define the business goal, API/DB/UI contracts, security constraints, and edge-ca
   - **Tools or packages installed (with the user's yes)**: `None`
 - **Notes / Lessons Learned (optional)**: ...
 
-### Session Checkpoint (fill only if pausing mid-task while IN_PROGRESS)
+### Session Checkpoint (fill only if pausing mid-task while IN_PROGRESS or CHANGES_REQUESTED)
 - **Last commit**: `<SHA or working tree note>`
-- **Completed so far**: `<bullets>`
+- **Completed so far**: `<bullets, indented under this line; no unindented AC checkboxes, the scripts would count them>`
 - **Current blocker / failing check**: `<exact error or none>`
 - **Exact next step**: `<first concrete action for the next session>`
 

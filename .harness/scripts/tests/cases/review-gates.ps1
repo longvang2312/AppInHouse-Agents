@@ -24,7 +24,7 @@ Assert-Run 'independent review passes' 0 '' $validator $localArgs
 
 # --- CI merge gate ---
 $null = Save-Commit 'review passed'
-Assert-Run 'REVIEW_PASSED is not enough to merge' 1 'does not match whitelist of any APPROVED handoff' $validator $ciArgs
+Assert-Run 'REVIEW_PASSED is not enough to merge' 1 'is not in owned_paths of any APPROVED handoff' $validator $ciArgs
 Write-Handoff -Status APPROVED -Commit $sha
 Write-RepoFile '.harness/state/progress.md' 'updated'; $null = Save-Commit 'approve + progress'
 Assert-Run 'APPROVED with a .harness/state/progress.md update merges' 0 '' $validator $ciArgs
@@ -51,17 +51,17 @@ Assert-Run 'handoff template change without a handoff fails' 1 'without any adde
 Start-Case
 Write-RepoFile 'src/core/a.txt' 'a'; $sha = Save-Commit 'code'
 Write-Handoff -Status APPROVED -Commit $sha
-Write-Handoff -Id TASK-002 -Status PENDING -Confirmed ''; $null = Save-Commit 'approve + next'
+Write-Handoff -Id T-002 -Status PENDING -Confirmed ''; $null = Save-Commit 'approve + next'
 Assert-Run 'a handoff for the next task keeps the approval valid' 0 '' $validator $ciArgs
 
 Start-Case
 foreach ($n in 1..5) { Write-RepoFile "src/core/$n.txt" 'a' }
 $sha = Save-Commit 'five files'
 Write-Handoff -Status APPROVED -Commit $sha
-Write-Handoff -Id TASK-002 -Template '_TEMPLATE-FAST.md' -ExtraWhitelist 'src/core/**' -Status PENDING -Confirmed ''; $null = Save-Commit 'approve + next fast'
+Write-Handoff -Id T-002 -Template '_TEMPLATE-FAST.md' -ExtraWhitelist 'src/core/**' -Status PENDING -Confirmed ''; $null = Save-Commit 'approve + next fast'
 Assert-Run 'a prepared Fast Lane task is not charged with the files of the approved one' 0 '' $validator $ciArgs
 
-Edit-RepoFile '.harness/state/tasks/core/TASK-002-demo.md' '(?m)^requirements_confirmed: null' 'requirements_confirmed: 2026-01-01'
+Edit-RepoFile '.harness/state/tasks/T-002-demo.md' '(?m)^requirements_confirmed: null' 'requirements_confirmed: 2026-01-01'
 Remove-Item (Join-Path $work $handoff)
 Assert-Run 'a PENDING Fast Lane task alone still has its limits' 1 'Fast Lane violation: diff contains 5' $validator $localArgs
 

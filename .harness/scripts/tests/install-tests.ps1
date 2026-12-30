@@ -73,7 +73,6 @@ try {
     Write-Text $app '.harness/state/progress.md' 'my progress'
     Write-Text $app 'docs/inputs/spec.md' 'my spec'
     Write-Text $app '.claude/skills/brand/SKILL.md' 'my skill'
-    Write-Text $app '.harness/state/tasks/core/TASK-001.md' '# Old handoff'
     Write-Text $app '.gitignore' "node_modules/`r`n.harness/local.config.json"
     Save-Commit $app
 
@@ -99,8 +98,6 @@ try {
     Assert 'existing project skills survive next to the generated ones' ((Read-Text $app '.claude/skills/brand/SKILL.md') -eq 'my skill' -and (Test-File $app '.claude/skills/01-orchestrator-architect/SKILL.md'))
     $status = @(Invoke-GitQuiet -C $app status --porcelain -uall)
     Assert 'generated skill mirrors stay out of Git' (@($status | Where-Object { $_ -match '\.(claude|agents|cursor)/skills/' }).Count -eq 0)
-    Invoke-Script $app 'validate-handoff.ps1' @()
-    Assert 'old handoffs of the project do not block it' ($script:code -eq 0 -and $script:output -match '1 old handoff')
 
     Invoke-Script $template 'install.ps1' @('-Target', $app)
     Assert 'refuses a target with uncommitted changes' ($script:code -eq 1 -and $script:output -match 'uncommitted changes')

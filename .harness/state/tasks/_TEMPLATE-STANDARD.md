@@ -1,6 +1,7 @@
 ---
-task_id: TASK-XXX
+task_id: T-XXX
 module: core
+feature: null # Feature ID from .harness/state/feature_list.json, or null
 lane: STANDARD
 risk_level: MEDIUM
 status: PENDING
@@ -10,6 +11,7 @@ review_round: 0
 review_verdict: PENDING
 approval_required: true
 requirements_confirmed: null # YYYY-MM-DD the user said yes to the summary; required to leave PENDING
+inputs_confirmed: null # YYYY-MM-DD the user confirmed docs/inputs/ changes on this branch; never set without asking
 supersedes: null # task_id of the FAILED/CANCELLED task this one replaces
 superseded_by: null # FAILED only: task_id of the new handoff
 closed_reason: null # FAILED/CANCELLED only: why, in one line
@@ -26,13 +28,13 @@ review_history: []
 #     result: CHANGES_REQUESTED
 #     blockers: 1
 #     majors: 0
-whitelist:
+owned_paths:
   - "src/<module>/**"
   - "tests/<module>/**"
-  - ".harness/state/tasks/<module>/TASK-XXX-*.md"
+  - ".harness/state/tasks/T-XXX-*.md"
   # - "README.md" # add when setup, config, or public APIs change; edit it before READY_FOR_REVIEW
 ---
-# TASK-XXX: <Clear, Concise Task Title>
+# T-XXX: <Clear, Concise Task Title>
 
 - **Orchestrator**: `@arch`
 - **Implementer**: `@be`, `@db`, or `@fe` *(`@be / @db` only when an ORM entity and its migration change together)*
@@ -44,7 +46,7 @@ whitelist:
 > - Valid `lane`: `STANDARD`, `FAST` (DB/Auth/Security/Prod CI MUST be `STANDARD`; Fast Lane max 3 changed files excluding handoff & `.harness/state/progress.md`).
 > - `implementer`: Self-declared implementer alias (must not match any `review_history[].reviewer`; declarative check only, does not prove identity).
 > - Valid `verification.preflight`: `NOT_RUN`, `PASSED`, `FAILED`. `verification.commit` MUST be `HEAD` or an ancestor of `HEAD` with all subsequent changes (committed or uncommitted) restricted strictly to this handoff file, `.harness/state/progress.md`, unverified handoffs of other tasks, or files merged unchanged from the base branch.
-> - Commit every status change on its own, one step at a time (`.harness/rules/core.md`). From `IN_PROGRESS` until `APPROVED` this task holds the files of its `whitelist`, so keep the patterns narrow.
+> - Commit every status change on its own, one step at a time (`.harness/rules/core.md`). From `IN_PROGRESS` until `APPROVED` this task holds the files of its `owned_paths`, so keep the patterns narrow.
 > - `review_round` MUST equal the number of entries in `review_history`.
 
 ---
@@ -59,9 +61,9 @@ Define the business goal, API/DB/UI contracts, security constraints, and edge-ca
 
 ---
 
-## 2. File Scope & Whitelist
+## 2. File Scope (`owned_paths`)
 
-> **Hard Constraint**: The Implementer is **ONLY** allowed to create, modify, rename, or delete files matching the `whitelist` patterns in the YAML frontmatter above. Enforced across staged, unstaged, untracked (`-uall`), renamed, and branch-committed diffs (`base_ref...HEAD`) via `.harness/scripts/validate-handoff.ps1 -CheckGitDiff`.
+> **Hard Constraint**: The Implementer is **ONLY** allowed to create, modify, rename, or delete files matching the `owned_paths` patterns in the YAML frontmatter above. Enforced across staged, unstaged, untracked (`-uall`), renamed, and branch-committed diffs (`base_ref...HEAD`) via `.harness/scripts/validate-handoff.ps1 -CheckGitDiff`.
 
 **Explicitly Forbidden**: `docs/inputs/**`, `AGENTS.md`, `docs/decisions/**`, `<unrelated modules>`.
 
@@ -110,7 +112,7 @@ Define the business goal, API/DB/UI contracts, security constraints, and edge-ca
 - Context read: ...
 - Parallel workers (`.harness/rules/review.md`, Section 4): `None` or, for each: `<role, part, commit, Blockers / Majors reported>`; `<reason for each one dismissed or downgraded>`
 - Re-run `.harness/scripts/preflight.ps1 -Test`: `<exit code & summary>`
-- Whitelist & Commit Check (`.harness/scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit`): `<PASS / VIOLATION>`
+- Scope & Commit Check (`.harness/scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit`): `<PASS / VIOLATION>`
 - Runtime Evidence, own run (`.harness/rules/core.md`, Section 3): `<startup command & ready signal>`; `<main flow & observed result>`; `<log checked, no unhandled exception/error>` or `N/A` + reason
 - NOT VERIFIED (what & why): `None`
 

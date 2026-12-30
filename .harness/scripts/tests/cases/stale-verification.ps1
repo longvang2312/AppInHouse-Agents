@@ -70,26 +70,18 @@ Assert-Run 'PR with only docs/inputs/ changes needs no handoff' 0 '' $validator 
 $null = Invoke-GitQuiet mv src/core/a.txt docs/inputs/a.txt; $null = Save-Commit 'move code'
 Assert-Run 'moving code into docs/inputs/ still needs a handoff' 1 'without any added or modified handoff' $validator @('-BaseRef', 'with-specs', '-CheckGitDiff', '-CheckCommit', '-RequireApproved')
 
-# --- Old handoffs without YAML ---
-$old = '.harness/state/tasks/core/OLD-001.md'
+# --- Files without YAML in tasks/ are always an error (Point L) ---
+$noYamlFile = '.harness/state/tasks/T-999-no-yaml.md'
 Start-Case
-Write-RepoFile $old "# Old handoff`n`nStatus: APPROVED`n`nSome text to keep it recognizable after a move.`n"; Write-Handoff; $null = Save-Commit 'project history'
+Write-RepoFile $noYamlFile "# Old handoff`n`nStatus: APPROVED`n"; Write-Handoff; $null = Save-Commit 'project history'
 $null = Invoke-GitQuiet branch -f with-old
 $null = Invoke-GitQuiet checkout -q -B feat/old with-old
 $oldBase = @('-BaseRef', 'with-old', '-CheckGitDiff', '-CheckCommit')
-Assert-Run 'an old handoff already in the base is skipped' 0 '1 old handoff' $validator @('-BaseRef', 'with-old')
-Assert-Run 'an old handoff named with -Path is still validated' 1 'Missing YAML' $validator @('-Path', $old)
-Assert-Run 'handoff status counts files without YAML' 0 '1 handoff\(s\) without YAML' 'status.ps1'
-Write-RepoFile '.harness/state/tasks/core/NEW-002.md' '# No YAML'
-Assert-Run 'a new handoff without YAML fails' 1 'Missing YAML' $validator $oldBase
-$null = Save-Commit 'new without yaml'
-Assert-Run 'a committed new handoff without YAML fails' 1 'Missing YAML' $validator $oldBase
-$null = Invoke-GitQuiet reset -q --hard with-old
+Assert-Run 'a file without YAML in tasks/ fails even if already in base' 1 'Missing YAML' $validator @('-BaseRef', 'with-old')
+Assert-Run 'a file without YAML named with -Path fails' 1 'Missing YAML' $validator @('-Path', $noYamlFile)
+Assert-Run 'status flags files without YAML as INVALID' 0 'have no YAML frontmatter' 'status.ps1'
+Write-RepoFile '.harness/state/tasks/T-998-new.md' '# No YAML'
+Assert-Run 'a new file without YAML fails' 1 'Missing YAML' $validator $oldBase
+$null = Invoke-GitQuiet reset -q --hard with-old; $null = Invoke-GitQuiet clean -fdq
 Write-RepoFile $handoff '# YAML removed'
 Assert-Run 'removing the YAML of a handoff fails' 1 'Missing YAML' $validator $oldBase
-$null = Invoke-GitQuiet reset -q --hard with-old
-Write-RepoFile $old "# Old handoff`n`nStatus: APPROVED, edited`n"; Write-RepoFile 'src/core/a.txt' 'a'
-Assert-Run 'an old handoff does not authorize code' 1 'cannot authorize any change[\s\S]*Whitelist violation' $validator $oldBase
-$null = Invoke-GitQuiet reset -q --hard with-old; $null = Invoke-GitQuiet clean -fdq
-$null = Invoke-GitQuiet mv $old .harness/state/tasks/core/OLD-moved.md
-Assert-Run 'a moved old handoff is still an old one' 1 '1 old handoff[\s\S]*Whitelist violation' $validator $oldBase

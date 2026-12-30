@@ -97,7 +97,7 @@ $repoRoot = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScript
 . (Join-Path $repoRoot '.harness\scripts\lib\harness-common.ps1')
 
 $work = Join-Path ([System.IO.Path]::GetTempPath()) ("harness-tests-" + [guid]::NewGuid().ToString('N'))
-$handoff = '.harness/state/tasks/core/TASK-001-demo.md'
+$handoff = '.harness/state/tasks/T-001-demo.md'
 $overview = 'docs/project-overview.md'
 $script:passed = 0
 $script:failures = New-Object System.Collections.Generic.List[string]
@@ -126,21 +126,23 @@ function Start-Case {
 
 # Fills in the shipped template, so the tests also cover the template's own format and comments
 function Write-Handoff {
-    param([string]$Status = 'IN_PROGRESS', [string]$Commit = '', [string]$Reviewer = '@qa', [string]$ExtraWhitelist = '', [string]$Template = '_TEMPLATE-STANDARD.md', [string]$Confirmed = '2026-01-01', [string]$Id = 'TASK-001', [switch]$Jump)
+    param([string]$Status = 'IN_PROGRESS', [string]$Commit = '', [string]$Reviewer = '@qa', [string]$ExtraWhitelist = '', [string]$Template = '_TEMPLATE-STANDARD.md', [string]$Confirmed = '2026-01-01', [string]$Id = 'T-001', [string]$Feature = '', [string]$InputsConfirmed = '', [switch]$Jump)
     # The gates want every status committed on its own: do that here, unless the test is about skipping
     if (-not $Jump -and $Status -in @('REVIEW_PASSED', 'APPROVED')) {
         foreach ($step in @('IN_PROGRESS', 'READY_FOR_REVIEW') + @(if ($Status -eq 'APPROVED') { 'REVIEW_PASSED' })) {
             $same = @{} + $PSBoundParameters; $same['Status'] = $step
             Write-Handoff @same -Jump
-            $null = Invoke-GitQuiet add ".harness/state/tasks/core/$Id-demo.md"
-            $null = Invoke-GitQuiet commit -q -m "$Id $step" '--' ".harness/state/tasks/core/$Id-demo.md"
+            $null = Invoke-GitQuiet add ".harness/state/tasks/$Id-demo.md"
+            $null = Invoke-GitQuiet commit -q -m "$Id $step" '--' ".harness/state/tasks/$Id-demo.md"
         }
     }
     $text = [System.IO.File]::ReadAllText((Join-Path $work ".harness/state/tasks/$Template")) -replace "`r`n", "`n"
-    $text = $text.Replace('MINI-TASK-XXX', $Id).Replace('TASK-XXX', $Id).Replace('<module>', 'core')
+    $text = $text.Replace('MINI-TASK-XXX', $Id).Replace('TASK-XXX', $Id).Replace('T-XXX', $Id).Replace('<module>', 'core')
     $text = $text -replace '(?m)^status: .*$', "status: $Status"
     if ($Confirmed) { $text = $text -replace '(?m)^requirements_confirmed: null', "requirements_confirmed: $Confirmed" }
-    if ($ExtraWhitelist) { $text = $text -replace '(?m)^whitelist:$', "whitelist:`n  - `"$ExtraWhitelist`"" }
+    if ($Feature) { $text = $text -replace '(?m)^feature: null', "feature: $Feature" }
+    if ($InputsConfirmed) { $text = $text -replace '(?m)^inputs_confirmed: null', "inputs_confirmed: $InputsConfirmed" }
+    if ($ExtraWhitelist) { $text = $text -replace '(?m)^owned_paths:$', "owned_paths:`n  - `"$ExtraWhitelist`"" }
     if ($Commit) {
         $text = $text -replace '(?m)^  commit: null$', "  commit: $Commit" -replace '(?m)^  preflight: NOT_RUN$', '  preflight: PASSED'
     }
@@ -150,7 +152,7 @@ function Write-Handoff {
         $text = $text -replace '(?m)^review_round: 0$', 'review_round: 1' -replace '(?m)^review_verdict: PENDING$', 'review_verdict: REVIEW_PASSED'
         $text = $text -replace '(?m)^- \[ \] \*\*AC', '- [x] **AC'
     }
-    Write-RepoFile ".harness/state/tasks/core/$Id-demo.md" $text
+    Write-RepoFile ".harness/state/tasks/$Id-demo.md" $text
 }
 
 function Edit-RepoFile {

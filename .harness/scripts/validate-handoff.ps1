@@ -3,14 +3,14 @@
     Validates Handoff YAML frontmatter schema, Risk-Based Fast Lane eligibility,
     State Machine transition guards, Maker-Checker self-declared implementer vs reviewer,
     review_history & 3-round Circuit Breaker, ancestor-aware commit-bound verification,
-    and PR-scoped Git Diff Whitelist compliance.
+    and PR-scoped Git Diff owned_paths compliance.
     Compatible with Windows PowerShell 5.1 and PowerShell 7+ (pwsh).
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File .harness\scripts\validate-handoff.ps1
     powershell -ExecutionPolicy Bypass -File .harness\scripts\validate-handoff.ps1 -BaseRef origin/main -CheckGitDiff -CheckCommit -RequireApproved
     powershell -ExecutionPolicy Bypass -File .harness\scripts\validate-handoff.ps1 -CheckGitDiff -CheckCommit   # base = mainBranch in .harness/config.json
-    powershell -ExecutionPolicy Bypass -File .harness\scripts\validate-handoff.ps1 -Path .harness\state\tasks\core\TASK-001.md -CheckGitDiff -CheckCommit
+    powershell -ExecutionPolicy Bypass -File .harness\scripts\validate-handoff.ps1 -Path .harness\state\tasks\T-001-demo.md -CheckGitDiff -CheckCommit
 #>
 [CmdletBinding()]
 param(
@@ -57,7 +57,7 @@ function Parse-HandoffFrontmatter {
     $meta = @{
         verification   = @{ commit = ''; preflight = '' }
         review_history = (New-Object System.Collections.Generic.List[hashtable])
-        whitelist      = (New-Object System.Collections.Generic.List[string])
+        owned_paths    = (New-Object System.Collections.Generic.List[string])
     }
 
     $yamlBlock = $Matches[1]
@@ -75,8 +75,12 @@ function Parse-HandoffFrontmatter {
             $rawVal = $Matches[2].Trim()
             $currentReview = $null
 
-            if ($key -eq 'whitelist') {
-                $section = 'whitelist'
+            if ($key -eq 'owned_paths') {
+                $section = 'owned_paths'
+            } elseif ($key -eq 'whitelist') {
+                # Renamed in 3.0.0 and not read: the validator reports it, and its patterns authorize nothing
+                $section = 'whitelist_removed'
+                $meta['whitelist_removed'] = $true
             } elseif ($key -eq 'verification') {
                 $section = 'verification'
             } elseif ($key -eq 'review_history') {
@@ -88,10 +92,10 @@ function Parse-HandoffFrontmatter {
             continue
         }
 
-        if ($section -eq 'whitelist' -and $line -match '^\s*-\s*(.+)$') {
+        if ($section -eq 'owned_paths' -and $line -match '^\s*-\s*(.+)$') {
             $item = Clean-YamlScalar -Val $Matches[1]
             if (-not [string]::IsNullOrWhiteSpace($item)) {
-                $meta['whitelist'].Add($item.Replace('\', '/'))
+                $meta['owned_paths'].Add($item.Replace('\', '/'))
             }
             continue
         }
@@ -131,26 +135,6 @@ function Test-GlobMatch {
     $regexPat = $regexPat -replace '\\\*\\\*', '.*'
     $regexPat = $regexPat -replace '\\\*', '[^/]*'
     return ($normFile -imatch "^$regexPat$")
-}
-
-# Handoffs already in the base revision without YAML frontmatter: written before the project adopted this harness.
-# One that had YAML in the base is not in the result, so removing the YAML never skips validation.
-function Get-LegacyHandoffPaths {
-    param([string]$Root, [string]$Ref)
-    $legacy = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
-    foreach ($p in @(Invoke-GitQuiet -C $Root -c core.quotepath=off ls-tree -r --name-only $Ref '--' $HarnessPaths.Handoffs)) {
-        if ($p) { [void]$legacy.Add($p.Trim('"')) }
-    }
-    # Unchanged files are the same in the base; only changed and moved ones need a look at the base content
-    foreach ($line in @(Invoke-GitQuiet -C $Root -c core.quotepath=off diff --name-status -M $Ref '--' $HarnessPaths.Handoffs)) {
-        $cols = @("$line" -split "`t" | ForEach-Object { $_.Trim('"') })
-        if ($cols.Count -lt 2 -or -not $legacy.Contains($cols[1])) { continue }
-        $baseText = @(Invoke-GitQuiet -C $Root show "${Ref}:$($cols[1])") -join "`n"
-        # Up to 3 leading characters: a UTF-8 byte order mark, however the console decodes it
-        if ($baseText -match '(?s)\A.{0,3}---\r?\n(.*?)\r?\n---') { [void]$legacy.Remove($cols[1]) }
-        elseif ($cols.Count -ge 3) { [void]$legacy.Add($cols[2]) }
-    }
-    return , $legacy
 }
 
 function Get-ChangedEntries {
@@ -302,7 +286,6 @@ foreach ($f in $files) {
         RelPath = $relPath
         Raw     = $raw
         Meta    = $meta
-        Legacy  = $false
         Errors  = (New-Object System.Collections.Generic.List[string])
     })
 }
@@ -333,21 +316,6 @@ if ($hasGit -and ($CheckGitDiff -or $CheckCommit) -and [string]::IsNullOrWhiteSp
     }
 }
 
-# Skip old handoffs without YAML (a file named with -Path is always validated)
-$legacyHandoffs = @()
-if ($hasGit -and [string]::IsNullOrWhiteSpace($Path) -and @($parsedHandoffs | Where-Object { $null -eq $_.Meta }).Count -gt 0) {
-    $legacyRef = $compareRef
-    if (-not $legacyRef) { $legacyRef = Resolve-BranchCompareRef -Root $repoRoot -Branch $config.mainBranch }
-    if (-not $legacyRef) { $legacyRef = Resolve-CompareRef -Root $repoRoot -RefName 'HEAD' }
-    if ($legacyRef) {
-        $legacyPaths = Get-LegacyHandoffPaths -Root $repoRoot -Ref $legacyRef
-        foreach ($ph in $parsedHandoffs) {
-            if ($null -eq $ph.Meta -and $legacyPaths.Contains($ph.RelPath)) { $ph.Legacy = $true }
-        }
-        $legacyHandoffs = @($parsedHandoffs | Where-Object { $_.Legacy })
-    }
-}
-
 # Collect changed entries when -CheckGitDiff or -CheckCommit is requested
 $changedEntries = New-Object System.Collections.Generic.List[object]
 $changedPathSet = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
@@ -371,10 +339,6 @@ if ($CheckGitDiff -or $CheckCommit) {
             }
         }
     }
-}
-
-foreach ($ah in $activeHandoffs) {
-    if ($ah.Legacy) { $globalWarnings.Add("'$($ah.RelPath)' has no YAML frontmatter, so it cannot authorize any change. Add the YAML from $($HarnessPaths.TaskTemplate) if this task is still in progress.") }
 }
 
 # Where this handoff was in the base branch before a possible rename
@@ -452,6 +416,16 @@ function Test-BaseLacksConfirmation {
     return ($LASTEXITCODE -eq 0 -and $text -notmatch '(?m)^requirements_confirmed\s*:')
 }
 
+# Ids of the features in the feature list; $null when there is no list or it cannot be read (the list itself is checked by verify-features.ps1)
+function Get-FeatureIds {
+    $listPath = Join-Path $repoRoot $HarnessPaths.Features
+    if (-not (Test-Path -LiteralPath $listPath)) { return $null }
+    try { $items = ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($listPath)) -ErrorAction Stop } catch { return $null }
+    $ids = @()
+    foreach ($item in $items) { if ($item.id) { $ids += "$($item.id)" } }
+    return , $ids
+}
+
 # Rules marked with $isActive apply only to handoffs in the diff, so finished ones from older versions stay valid
 
 # 1. Schema, State Machine, Maker-Checker, Review History, Circuit Breaker on ALL handoffs
@@ -460,9 +434,11 @@ foreach ($ph in $parsedHandoffs) {
     $raw    = $ph.Raw
     $errors = $ph.Errors
 
-    if ($ph.Legacy) { continue }
+    if ($ph.RelPath -notmatch "^$($HarnessPathRegex.Handoffs)/[^/]+$") {
+        $errors.Add("A task file lies directly in $($HarnessPaths.Handoffs)/, not in a subfolder.")
+    }
     if ($null -eq $meta) {
-        $errors.Add("Missing YAML frontmatter block (--- ... ---) at top of file.")
+        $errors.Add("Missing YAML frontmatter block (--- ... ---) at top of file. Every file in $($HarnessPaths.Handoffs)/ is a task; start it from $($HarnessPaths.TaskTemplate).")
         continue
     }
 
@@ -500,6 +476,25 @@ foreach ($ph in $parsedHandoffs) {
     if ($verdict -and ($validVerdicts -notcontains $verdict)) { $errors.Add("Invalid review_verdict '$verdict'.") }
     if ($preflight -and ($validPreflight -notcontains $preflight)) { $errors.Add("Invalid verification.preflight '$preflight'.") }
 
+    # Format of the date the user confirmed changes in docs/inputs/ (the check that needs it comes in a later step)
+    if ($meta.ContainsKey('inputs_confirmed') -and -not [string]::IsNullOrWhiteSpace($meta['inputs_confirmed']) -and $meta['inputs_confirmed'] -notmatch '^\d{4}-\d{2}-\d{2}$') {
+        $errors.Add("inputs_confirmed '$($meta['inputs_confirmed'])' must be a date as YYYY-MM-DD, or null.")
+    }
+
+    # The feature this task belongs to: null when none. Only tasks in the diff are held to it.
+    if ($isActive -and -not $isClosed) {
+        if (-not $meta.ContainsKey('feature')) {
+            $errors.Add("Missing field 'feature': write 'feature: null' when the task belongs to no feature of $($HarnessPaths.Features).")
+        } elseif (-not [string]::IsNullOrWhiteSpace($meta['feature'])) {
+            $known = Get-FeatureIds
+            if ($null -eq $known) {
+                $errors.Add("feature '$($meta['feature'])': $($HarnessPaths.Features) does not exist. Create it from $($HarnessPaths.FeaturesExample), or write 'feature: null'.")
+            } elseif ($known -notcontains $meta['feature']) {
+                $errors.Add("feature '$($meta['feature'])' is not in $($HarnessPaths.Features) (known: $($known -join ', ')).")
+            }
+        }
+    }
+
     # Handoffs created before this field existed do not have the key and are accepted
     # A task may be dropped before the user ever confirmed it
     if ($meta.ContainsKey('requirements_confirmed') -and $status -notin @('PENDING', 'CANCELLED') -and $meta['requirements_confirmed'] -notmatch '^\d{4}-\d{2}-\d{2}$') {
@@ -508,12 +503,15 @@ foreach ($ph in $parsedHandoffs) {
         $errors.Add("This handoff requires 'requirements_confirmed: YYYY-MM-DD' (the date the user confirmed the request summary; 'null' while PENDING).")
     }
 
-    $wl = $meta['whitelist']
+    if ($meta.ContainsKey('whitelist_removed')) {
+        $errors.Add("The key 'whitelist' was renamed to 'owned_paths' in 3.0.0 and is no longer read, so it authorizes nothing. Rename the key; the patterns stay the same.")
+    }
+    $wl = $meta['owned_paths']
     if ($null -eq $wl -or $wl.Count -eq 0) {
-        $errors.Add("Whitelist cannot be empty.")
+        if (-not $meta.ContainsKey('whitelist_removed')) { $errors.Add("owned_paths cannot be empty.") }
     } elseif ($isActive -and -not $isClosed) {
         foreach ($p in $wl) {
-            if ($p -match '^[./]*([^/]*\*\*|[^/]*\*[^/]*/|\*$)') { $errors.Add("Whitelist pattern '$p' is too broad: start it with a folder or file name.") }
+            if ($p -match '^[./]*([^/]*\*\*|[^/]*\*[^/]*/|\*$)') { $errors.Add("owned_paths pattern '$p' is too broad: start it with a folder or file name.") }
         }
     }
 
@@ -526,7 +524,7 @@ foreach ($ph in $parsedHandoffs) {
             # Test-GlobMatch ignores leading '.' and '/', so './.harness/x' and 'harness/x' name the same file
             $bare = $p.Replace('\', '/').TrimStart('./')
             if (@($p, $bare, ".$bare" | Where-Object { $_ -imatch $highRiskRegex }).Count -gt 0 -or @($HarnessHighRiskSamples | Where-Object { Test-GlobMatch -FilePath $_ -Pattern $p }).Count -gt 0) {
-                $errors.Add("Fast Lane whitelist pattern '$p' touches high-risk area (DB/Auth/Security/CI). Must use lane: STANDARD.")
+                $errors.Add("Fast Lane owned_paths pattern '$p' touches high-risk area (DB/Auth/Security/CI). Must use lane: STANDARD.")
             }
         }
     }
@@ -793,7 +791,7 @@ if ($hasGit -and ($CheckGitDiff -or $CheckCommit) -and $globalErrors.Count -eq 0
                     if ($p -ieq $HarnessPaths.Progress -or $activeHandoffPaths.Contains($p)) { continue }
                     $matched = $false
                     foreach ($ah in $authorizing) {
-                        foreach ($pat in $ah.Meta['whitelist']) {
+                        foreach ($pat in $ah.Meta['owned_paths']) {
                             if (Test-GlobMatch -FilePath $p -Pattern $pat) {
                                 $matched = $true
                                 break
@@ -802,7 +800,7 @@ if ($hasGit -and ($CheckGitDiff -or $CheckCommit) -and $globalErrors.Count -eq 0
                         if ($matched) { break }
                     }
                     if (-not $matched) {
-                        $globalErrors.Add("Whitelist violation: changed file '$p' does not match whitelist of any $handoffKind.")
+                        $globalErrors.Add("Scope violation: changed file '$p' is not in owned_paths of any $handoffKind.")
                     }
                 }
             }
@@ -822,11 +820,11 @@ if ($hasGit -and ($CheckGitDiff -or $CheckCommit) -and $globalErrors.Count -eq 0
                 }
                 $paths = @($nonInputChanges | ForEach-Object { $_.Path; $_.OldPath } | Where-Object { $_ -and $_ -ine $HarnessPaths.Progress -and -not $activeHandoffPaths.Contains($_) } | Select-Object -Unique)
                 foreach ($ah in $working) {
-                    $own = @($paths | Where-Object { $p = $_; @($ah.Meta['whitelist'] | Where-Object { Test-GlobMatch -FilePath $p -Pattern $_ }).Count -gt 0 })
+                    $own = @($paths | Where-Object { $p = $_; @($ah.Meta['owned_paths'] | Where-Object { Test-GlobMatch -FilePath $p -Pattern $_ }).Count -gt 0 })
                     $mine = $null
                     foreach ($holder in $holders) {
                         if ($own.Count -eq 0 -or $holder.RelPath -eq $ah.RelPath -or $holder.Meta['task_id'] -ieq $ah.Meta['task_id'] -or $holder.Meta['task_id'] -ieq $ah.Meta['supersedes']) { continue }
-                        $shared = @($own | Where-Object { $p = $_; @($holder.Meta['whitelist'] | Where-Object { Test-GlobMatch -FilePath $p -Pattern $_ }).Count -gt 0 })
+                        $shared = @($own | Where-Object { $p = $_; @($holder.Meta['owned_paths'] | Where-Object { Test-GlobMatch -FilePath $p -Pattern $_ }).Count -gt 0 })
                         if ($shared.Count -eq 0) { continue }
                         if ($null -eq $mine) { $mine = Get-HoldStart -Ref 'HEAD' -RelPath $ah.RelPath -TaskId $ah.Meta['task_id'] }
                         $theirs = Get-HoldStart -Ref $holder.Ref -RelPath $holder.RelPath -TaskId $holder.Meta['task_id']
@@ -838,7 +836,7 @@ if ($hasGit -and ($CheckGitDiff -or $CheckCommit) -and $globalErrors.Count -eq 0
                             if ($shared.Count -eq 0) { continue }
                         }
                         $where = if ($holder.Ref -eq 'HEAD') { 'this branch' } else { "branch '$($holder.Ref -replace '^refs/(heads|remotes)/', '')'" }
-                        $ah.Errors.Add("File conflict: $($shared -join ', ') belongs to $($holder.Meta['task_id']) ($($holder.Meta['status']), $where), which started first. Finish that task (APPROVED, or CANCELLED if it was dropped) or agree with the user on whitelists that do not overlap.")
+                        $ah.Errors.Add("File conflict: $($shared -join ', ') belongs to $($holder.Meta['task_id']) ($($holder.Meta['status']), $where), which started first. Finish that task (APPROVED, or CANCELLED if it was dropped) or agree with the user on owned_paths that do not overlap.")
                     }
                 }
             }
@@ -852,7 +850,7 @@ if ($hasGit -and ($CheckGitDiff -or $CheckCommit) -and $globalErrors.Count -eq 0
                 foreach ($p in @($nonInputChanges | ForEach-Object { $_.Path; $_.OldPath } | Where-Object { $_ })) {
                     if ($why) { break }
                     if ($p -inotmatch $highRiskRegex -or $activeHandoffPaths.Contains($p)) { continue }
-                    if (@($ah.Meta['whitelist'] | Where-Object { Test-GlobMatch -FilePath $p -Pattern $_ }).Count -gt 0) { $why = "high-risk file '$p'" }
+                    if (@($ah.Meta['owned_paths'] | Where-Object { Test-GlobMatch -FilePath $p -Pattern $_ }).Count -gt 0) { $why = "high-risk file '$p'" }
                 }
                 if ($why) { $ah.Errors.Add("Security review missing: $why needs '@sec' in the last review_history entry (e.g. reviewer: `"@qa + @sec`").") }
             }
@@ -871,7 +869,7 @@ if ($hasGit -and ($CheckGitDiff -or $CheckCommit) -and $globalErrors.Count -eq 0
                     # Check if this changed file belongs to this Fast Lane handoff (or if it's the only active handoff)
                     $belongs = ($activeHandoffs.Count -eq 1)
                     if (-not $belongs) {
-                        foreach ($pat in $ah.Meta['whitelist']) {
+                        foreach ($pat in $ah.Meta['owned_paths']) {
                             if (Test-GlobMatch -FilePath $p -Pattern $pat) { $belongs = $true; break }
                         }
                     }
@@ -900,12 +898,7 @@ if ($parsedHandoffs.Count -eq 0 -and $globalErrors.Count -eq 0 -and $globalWarni
     exit 0
 }
 
-if ($legacyHandoffs.Count -gt 0) {
-    Write-Host "[SKIP] $($legacyHandoffs.Count) old handoff(s) without YAML frontmatter (already in the base branch)." -ForegroundColor DarkGray
-}
-
 foreach ($ph in $parsedHandoffs) {
-    if ($ph.Legacy) { continue }
     if ($ph.Errors.Count -gt 0) {
         Write-Host "[FAIL] $($ph.RelPath)" -ForegroundColor Red
         foreach ($e in $ph.Errors) {
@@ -936,5 +929,5 @@ if ($globalWarnings.Count -gt 0) {
     exit 0
 }
 
-Write-Host "`nAll $($parsedHandoffs.Count - $legacyHandoffs.Count) handoff(s) PASSED validation." -ForegroundColor Green
+Write-Host "`nAll $($parsedHandoffs.Count) handoff(s) PASSED validation." -ForegroundColor Green
 exit 0

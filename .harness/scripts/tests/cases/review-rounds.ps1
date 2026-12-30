@@ -15,15 +15,15 @@ Write-RepoFile $handoff $text.Replace('review_verdict: CHANGES_REQUESTED', 'revi
 Assert-Run 'third failed round with BLOCKED_RESCOPE passes' 0 '' $validator
 
 # --- After 3 failed rounds: close the task and continue in a new handoff ---
-$next = '.harness/state/tasks/core/TASK-002-demo.md'
+$next = '.harness/state/tasks/T-002-demo.md'
 Edit-RepoFile $handoff '(?m)^status: .*$' 'status: FAILED'
 Assert-Run 'FAILED needs a reason and a new task' 1 'requires .closed_reason[\s\S]*requires .superseded_by' $validator $localArgs
 Edit-RepoFile $handoff '(?m)^closed_reason: null' 'closed_reason: "wrong approach"'
-Edit-RepoFile $handoff '(?m)^superseded_by: null' 'superseded_by: TASK-002'
+Edit-RepoFile $handoff '(?m)^superseded_by: null' 'superseded_by: T-002'
 Assert-Run 'FAILED needs the new handoff to exist' 1 "no other handoff has this task_id" $validator $localArgs
-Write-Handoff -Id TASK-002 -Status PENDING -Confirmed ''
-Assert-Run 'the new handoff must point back' 1 "together with 'supersedes: TASK-001'" $validator $localArgs
-Edit-RepoFile $next '(?m)^supersedes: null' 'supersedes: TASK-001'
+Write-Handoff -Id T-002 -Status PENDING -Confirmed ''
+Assert-Run 'the new handoff must point back' 1 "together with 'supersedes: T-001'" $validator $localArgs
+Edit-RepoFile $next '(?m)^supersedes: null' 'supersedes: T-001'
 Assert-Run 'links are found with -Path as well' 0 '' $validator (@('-Path', $handoff) + $localArgs)
 $null = Save-Commit 'close and replace'
 Assert-Run 'PR with the FAILED task and its PENDING successor merges' 0 '' $validator $ciArgs
@@ -41,7 +41,7 @@ Write-Handoff -Status IN_PROGRESS
 Assert-Run 'a closed task cannot be reopened' 1 'already closed' $validator $localArgs
 Write-RepoFile $handoff $closed
 Remove-Item (Join-Path $work $next)
-Assert-Run 'a FAILED handoff does not authorize code' 1 "Whitelist violation: changed file 'src/core/a.txt'" $validator $localArgs
+Assert-Run 'a FAILED handoff does not authorize code' 1 "Scope violation: changed file 'src/core/a.txt'" $validator $localArgs
 Edit-RepoFile $handoff '(?m)^    majors: 0$(?![\s\S]*^    majors: 0$)' "    majors: 0`n  - round: 4`n    reviewer: `"@qa`"`n    commit: abcdef1`n    result: CHANGES_REQUESTED`n    blockers: 1`n    majors: 0"
 Edit-RepoFile $handoff '(?m)^review_round: 3' 'review_round: 4'
 Assert-Run 'a fourth review round is rejected' 1 'at most 3 review rounds' $validator $localArgs

@@ -6,7 +6,7 @@ Start-Case
 $null = Invoke-GitQuiet checkout -q --orphan unborn
 Assert-Run 'preflight works before the first commit' 0 'Preflight PASSED\.' 'preflight.ps1'
 Write-Handoff
-Assert-Run 'handoff status works before the first commit' 0 'TASK-001' 'status.ps1'
+Assert-Run 'handoff status works before the first commit' 0 'T-001' 'status.ps1'
 
 # --- Fast Lane risk paths ---
 foreach ($riskPath in @('.harness/scripts/preflight.ps1', '.harness/state/tasks/_TEMPLATE-STANDARD.md', 'GEMINI.md', '.windsurfrules', '.cursor/rules/x.mdc', '.github/prompts/x.prompt.md', '.harness-lock', 'src/billing/invoice.txt', '.harness/hooks/stop-check.ps1', '.harness/config.json', '.harness/**', './.harness/**', 'harness/scripts/**', '.harness/state/**', '.harness/state/tasks/**', '.harness/state/tasks/_TEMPLATE-FAST.md', '.harness/rules/core.md', '.harness/workflows/intake.md', '.harness/observability/failure-log.md', 'docs/project-overview.md', 'docs/tech-stack.md', 'docs/**', 'docs/*.md')) {

@@ -52,11 +52,11 @@ Assert-Stop 'stop: switching branches is not an edit' 0
 Start-Case
 Write-Handoff -Status BLOCKED_RESCOPE; $null = Save-Commit 'blocked'
 Invoke-Hook 'request-intake.ps1'
-Edit-RepoFile $handoff '(?m)^created: .*$' 'created: 2026-01-01'; Write-Handoff -Id TASK-002 -Status PENDING -Confirmed ''; Write-RepoFile 'src/core/a.txt' 'a'
+Edit-RepoFile $handoff '(?m)^created: .*$' 'created: 2026-01-01'; Write-Handoff -Id T-002 -Status PENDING -Confirmed ''; Write-RepoFile 'src/core/a.txt' 'a'
 Assert-Stop 'stop: a blocked task is not pushed to continue' 0
 Edit-RepoFile $handoff '(?m)^status: .*$' 'status: CANCELLED'; Edit-RepoFile $handoff '(?m)^closed_reason: null' 'closed_reason: "x"'
-Write-Handoff -Id TASK-002
-Assert-Stop 'stop: the started successor is pushed to continue' 2 'TASK-002-demo.md is still IN_PROGRESS'
+Write-Handoff -Id T-002
+Assert-Stop 'stop: the started successor is pushed to continue' 2 'T-002-demo.md is still IN_PROGRESS'
 Start-Case
 Write-RepoFile $overview '<Project Name>'; $null = Save-Commit 'placeholder back'
 Invoke-Hook 'request-intake.ps1'; Write-RepoFile 'src/core/a.txt' 'a'

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Scans .harness/state/tasks/**/*.md (YAML frontmatter Single Source of Truth) and prints
+    Scans .harness/state/tasks/*.md (YAML frontmatter Single Source of Truth) and prints
     task status, lane, AC progress, verification commit freshness, and circuit-breaker alerts.
     Compatible with Windows PowerShell 5.1 and PowerShell 7+ (pwsh).
 
@@ -11,6 +11,7 @@
 #>
 [CmdletBinding()]
 param(
+    # Only the tasks whose YAML says 'module: <name>'
     [string]$Module = 'all',
     [switch]$Json
 )
@@ -25,19 +26,13 @@ if (-not (Test-Path $handoffsRoot)) {
     throw "Directory not found: $handoffsRoot"
 }
 
-$searchRoot = if ($Module -eq 'all') { $handoffsRoot } else { Join-Path $handoffsRoot $Module }
-if (-not (Test-Path $searchRoot)) {
-    Write-Host "No handoffs directory for module '$Module'." -ForegroundColor Yellow
-    exit 0
-}
-
 $headSha = ''
 if (Test-Path (Join-Path $repoRoot '.git')) {
     $headSha = (Invoke-GitQuiet -C $repoRoot rev-parse HEAD)
     if ($LASTEXITCODE -ne 0) { $headSha = '' }
 }
 
-$files = @(Get-ChildItem -Path $searchRoot -Recurse -Filter '*.md' |
+$files = @(Get-ChildItem -Path $handoffsRoot -Recurse -Filter '*.md' |
     Where-Object { $_.Name -notmatch $HarnessTemplateRegex } |
     Sort-Object FullName)
 
@@ -54,10 +49,9 @@ if ($headSha) {
 foreach ($f in $files) {
     $raw = Get-Content -Path $f.FullName -Raw -Encoding UTF8
     $relPath = $f.FullName.Substring($repoRoot.Length + 1).Replace('\', '/')
-    $parts = $relPath.Substring($HarnessPaths.Handoffs.Length + 1) -split '/'
 
     $taskId    = $f.BaseName
-    $mod       = if ($parts.Length -ge 2) { $parts[0] } else { 'root' }
+    $mod       = '-' # only from the YAML
     $lane      = 'STANDARD'
     $status    = 'UNKNOWN'
     $preflight = 'NOT_RUN'
@@ -82,7 +76,7 @@ foreach ($f in $files) {
             $verCommit = Clean-YamlScalar -Val $Matches[1]
         }
     } else {
-        $status = 'NO_YAML'
+        $status = 'INVALID'
     }
 
     $ac      = Get-AcCounts $raw
@@ -90,6 +84,7 @@ foreach ($f in $files) {
     $acTotal = $acDone + $ac.Open + $ac.OtherOpen
 
     $alerts = New-Object System.Collections.Generic.List[string]
+    if ($status -eq 'INVALID') { $alerts.Add('MISSING_YAML') }
     if ($status -eq 'BLOCKED_RESCOPE') {
         $alerts.Add('RESCOPE_REQUIRED')
     } elseif ($maxReview -ge 3 -and $status -notin (@('REVIEW_PASSED', 'APPROVED') + $HarnessClosedStatuses)) {
@@ -126,6 +121,8 @@ foreach ($f in $files) {
     })
 }
 
+if ($Module -ne 'all') { $rows = @($rows | Where-Object { $_.Module -ieq $Module }) }
+
 if ($Json) {
     $rows | ConvertTo-Json -Depth 3
     exit 0
@@ -133,15 +130,14 @@ if ($Json) {
 
 Write-Host "=== Handoff Status (Single Source: $($HarnessPaths.Handoffs)/ YAML Frontmatter) ===" -ForegroundColor Cyan
 if ($rows.Count -eq 0) {
-    Write-Host "No active handoffs yet (only templates found). Create your first task with @arch." -ForegroundColor Yellow
+    $none = if ($Module -eq 'all') { 'No active handoffs yet (only templates found). Create your first task with @arch.' } else { "No task with 'module: $Module'." }
+    Write-Host $none -ForegroundColor Yellow
     exit 0
 }
 
-$noYaml = @($rows | Where-Object { $_.Status -eq 'NO_YAML' }).Count
-if ($noYaml -gt 0) {
-    Write-Host "$noYaml handoff(s) without YAML frontmatter not shown (use -Json to list them)." -ForegroundColor DarkGray
-    $rows = @($rows | Where-Object { $_.Status -ne 'NO_YAML' })
-    if ($rows.Count -eq 0) { exit 0 }
+$invalid = @($rows | Where-Object { $_.Status -eq 'INVALID' })
+if ($invalid.Count -gt 0) {
+    Write-Host "$($invalid.Count) file(s) in $($HarnessPaths.Handoffs)/ have no YAML frontmatter, so they are not tasks. Fix them from $($HarnessPaths.TaskTemplate) or move them out: $(($invalid | ForEach-Object { $_.File }) -join ', ')" -ForegroundColor Red
 }
 
 $approved = @($rows | Where-Object { $_.Status -eq 'APPROVED' }).Count

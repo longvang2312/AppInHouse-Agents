@@ -34,21 +34,21 @@ Called by an alias, adopt that role. Without an alias, pick the role from this t
 | `@fe` | `07-fe.md` | UI, with unit, component, and E2E tests | — |
 | `@ops` | `08-ops.md` | Git, PRs, CI, packaging, releases | Runbooks, CI, Docker |
 
-- Accountable does not mean only author: the implementer updates the documents a task changes, inside its whitelist.
+- Accountable does not mean only author: the implementer updates the documents a task changes, inside its `owned_paths`.
 - An ORM entity and its migration that must change together are **one** task with `implementer: "@be / @db"`.
 - Whoever wrote code or tests for a task never reviews it. The review goes to a new subagent or a new session.
 
 ## 4. Invariants
 
 1. **Only the user writes to `docs/inputs/`.** Agents read it and never create, change, or delete files there, also when no hook stops them.
-2. **The handoff is the only source of task status**: `.harness/state/tasks/<module>/TASK-*.md`. `.harness/state/progress.md` and `docs/outputs/reports/` only summarize it.
-3. **Whitelist**: change only files matched by the `whitelist` of the active handoff.
+2. **The handoff is the only source of task status**: `.harness/state/tasks/T-*.md`. `.harness/state/progress.md` and `docs/outputs/reports/` only summarize it.
+3. **Owned paths**: change only files matched by the `owned_paths` of the active handoff.
 4. **One status change = one commit**, one step at a time, and only when `.harness/scripts/validate-handoff.ps1` passes.
 5. **At most 3 review rounds**, then `BLOCKED_RESCOPE`: stop and reconsider with the user.
 6. **High-risk work** (database, login, access, security, secrets, CI, harness files) is never Fast Lane and needs `@qa + @sec`.
 7. **Real tools and real evidence**: install nothing without the user's yes, invent no tool or result, and report what could not run as `NOT VERIFIED`.
 8. **Codebase truth**: never document something as live that the code does not do.
-9. **Ask again** before anything outside the confirmed summary (a new file, behavior, or dependency; never just widen the whitelist), and before `APPROVED`, deployment, production or infrastructure changes, and deletion. Push and merge follow `releaseMode` in `.harness/config.json`: `ask` (default) = ask every time; `auto` = no extra question once the user approved the task and CI passed.
+9. **Ask again** before anything outside the confirmed summary (a new file, behavior, or dependency; never just widen `owned_paths`), and before `APPROVED`, deployment, production or infrastructure changes, and deletion. Push and merge follow `releaseMode` in `.harness/config.json`: `ask` (default) = ask every time; `auto` = no extra question once the user approved the task and CI passed.
 10. **Every file in English**, chat in the user's language (default: Vietnamese with English technical terms). Exceptions: `.harness/rules/core.md`, Section 1, item 5.
 11. **Runtime agents of the product never inherit these rights** (shell, repository, file system): `.harness/rules/core.md`, Section 2, item 9.
 12. **The harness template repository itself** gets no handoff, plan, ADR, or report files: "The Template Repository Itself" in `intake.md`.
@@ -59,7 +59,7 @@ Called by an alias, adopt that role. Without an alias, pick the role from this t
 powershell -ExecutionPolicy Bypass -File .harness\scripts\init.ps1            # set up the workspace, sync skills
 powershell -ExecutionPolicy Bypass -File .harness\scripts\status.ps1          # status of all tasks
 powershell -ExecutionPolicy Bypass -File .harness\scripts\verify.ps1          # all checks before a review
-powershell -ExecutionPolicy Bypass -File .harness\scripts\verify.ps1 -Quick   # handoff, whitelist and commits only
+powershell -ExecutionPolicy Bypass -File .harness\scripts\verify.ps1 -Quick   # handoff, owned_paths and commits only
 ```
 
 Every script and its options: `.harness/guide/USAGE_GUIDE.md`, Section 6. How each AI tool loads this contract: `.harness/guide/IDE-ADAPTER-MATRIX.md`.

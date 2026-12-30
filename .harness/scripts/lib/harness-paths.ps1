@@ -58,7 +58,7 @@ $HarnessPaths.GetEnumerator() | ForEach-Object { $HarnessPathRegex[$_.Key] = [re
 $HarnessTemplateRegex = '(^|[\\/])_TEMPLATE-[^\\/]*\.md$'
 
 # Everything in .harness/ is the harness itself, except the state a project writes during normal work. A wide pattern in
-# a whitelist ('.harness/**', '.harness/state/**', '.harness/state/tasks/*') also covers the templates, so it counts too.
+# owned_paths ('.harness/**', '.harness/state/**', '.harness/state/tasks/*') also covers the templates, so it counts too.
 $HarnessOwnRegex = '^\.harness(/(?!state/(' +
     '(tasks|plans)/([^/*?]+/)*(?![_*?])[^/]+$' +
     '|progress\.md$|feature_list\.json$))|$)'
@@ -69,6 +69,6 @@ $HarnessHighRiskRegex = '(migration|schema|auth|security|secret|\.github/workflo
     '|^\.claude/|^\.cursor/|^\.github/(skills|instructions|prompts)/|^\.github/copilot-instructions\.md$|^(AGENTS|CLAUDE|GEMINI)\.md$|^\.windsurfrules$' +
     "|^$($HarnessPathRegex.Lock)`$)"
 
-# High-risk files next to ordinary ones: a whitelist pattern with a wildcard that matches one of them ('docs/**') is
+# High-risk files next to ordinary ones: an owned_paths pattern with a wildcard that matches one of them ('docs/**') is
 # high-risk as well. The overview decides Template Mode, which switches gates off.
 $HarnessHighRiskSamples = @($HarnessPaths.Overview, $HarnessPaths.TechStack)

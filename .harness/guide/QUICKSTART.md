@@ -2,7 +2,7 @@
 
 For people who work every day in a project where this harness is **already installed**. If it is not installed yet, read the [installation guide](https://github.com/longvang2312/AppInHouse-Agents/blob/main/INSTALL.md) first.
 
-You give the requirements and make the decisions. The agents plan, write code, and review. Each piece of work is a **task**, recorded in a **handoff** file in `.harness/state/tasks/`: the goal, the files that may be changed (whitelist), the acceptance criteria, and the review results.
+You give the requirements and make the decisions. The agents plan, write code, and review. Each piece of work is a **task**, recorded in a **handoff** file in `.harness/state/tasks/`: the goal, the files that may be changed (owned_paths), the acceptance criteria, and the review results.
 
 You can type to the AI in any language, and it answers in yours. The prompts below are examples: translate or reword them as you like. The files that agents write are in English, except text that your application shows to its users, or a file for which you ask for another language.
 
@@ -59,7 +59,7 @@ If you change your mind at the summary, just say so and the AI writes a new one.
 
 | You type | The AI |
 | :--- | :--- |
-| A question about the project: "How far is TASK-001?", "Can we export to Excel?" | Reads the project and answers, changes nothing |
+| A question about the project: "How far is T-001?", "Can we export to Excel?" | Reads the project and answers, changes nothing |
 | A change: "I want to export to Excel" | Asks what is unclear, sends a summary, waits for your yes, then works |
 | Work on several projects: "Clean up the old worktrees" | Lists the projects and folders it would touch, waits for your yes |
 | Work on another project: "Fix it in Platform" | Confirms the project and reads its rules before working |
@@ -74,7 +74,7 @@ The rest of this page shows how to control each step yourself.
 
 ## Build a Feature: 5 Steps
 
-The example below builds a login feature as task `TASK-001`. The quoted lines are what you type to the AI.
+The example below builds a login feature as task `T-001`. The quoted lines are what you type to the AI.
 
 ### Step 1: Give the Requirements
 
@@ -86,21 +86,21 @@ This is your folder: add, edit, and delete files at any time. Agents may only re
 
 Create the branch `plan/login`, then type:
 
-> @arch Read docs/inputs/login.md, write a plan in .harness/state/plans/ and create handoff TASK-001.
+> @arch Read docs/inputs/login.md, write a plan in .harness/state/plans/ and create handoff T-001.
 
 Read the handoff and check three points:
 
 - Is the goal what you meant?
-- Does the whitelist contain every file that must change, including `README.md` if installation or configuration changes?
+- Does the owned_paths contain every file that must change, including `README.md` if installation or configuration changes?
 - Are the acceptance criteria clear enough to check?
 
-If so, open a PR and merge the plan on its own into the main branch. Do not mix it with code: CI would report the plan file as outside the whitelist.
+If so, open a PR and merge the plan on its own into the main branch. Do not mix it with code: CI would report the plan file as outside the owned_paths.
 
 ### Step 3: Write the Code
 
 Create a new branch from the main branch, for example `feat/login`, then type:
 
-> @be Do TASK-001 strictly within the whitelist, run the tests, commit, then set READY_FOR_REVIEW.
+> @be Do T-001 strictly within the owned_paths, run the tests, commit, then set READY_FOR_REVIEW.
 
 Use `@fe` for the user interface and `@db` for the database.
 
@@ -110,13 +110,13 @@ Whoever wrote the code must not review it. There are 2 ways:
 
 - **Your tool has subagents** (helper AIs that the main AI starts; they run separately and do not see the chat of the one who wrote the code): type the line below in the current session. [This table](IDE-ADAPTER-MATRIX.md) shows whether your tool has them. Only Claude Code was tried; for the other tools we rely on the vendor's documentation.
 
-> Give a new subagent the roles @qa and @sec to independently review TASK-001 per .harness/rules/review.md. The subagent must read AGENTS.md, the files of both roles in .harness/roles/ and every file in the Read First section of each. It must not change code.
+> Give a new subagent the roles @qa and @sec to independently review T-001 per .harness/rules/review.md. The subagent must read AGENTS.md, the files of both roles in .harness/roles/ and every file in the Read First section of each. It must not change code.
 
 For a large task you can add `Run @qa and @sec as parallel workers.` It is faster, costs more tokens, and still counts as one round.
 
 - **Your tool has no subagents**: open a new chat session or use another AI, then type:
 
-> @qa @sec Independently review TASK-001 per .harness/rules/review.md.
+> @qa @sec Independently review T-001 per .harness/rules/review.md.
 
 "Must not change code" is an instruction, not a lock. The validation script catches only a part: a reviewer who changes code and also records the new commit in the handoff still passes. So check 2 things **right after each review**, before anyone starts fixing:
 
@@ -130,17 +130,17 @@ If the reviewer changed any other file, do not accept the result: let the one wh
 | Result | What to do next |
 | :--- | :--- |
 | `REVIEW_PASSED` | Go to Step 5 |
-| `CHANGES_REQUESTED` | Go back to Step 3: `@be Fix the review findings of TASK-001.` Then review again |
+| `CHANGES_REQUESTED` | Go back to Step 3: `@be Fix the review findings of T-001.` Then review again |
 | `BLOCKED_RESCOPE` | 3 rounds did not pass. Stop completely, there is no 4th round. See right below |
 
 **When 3 review rounds did not pass**, the requirement or the approach is usually the problem, and more fixes rarely help. Type:
 
-> @arch TASK-001 is BLOCKED_RESCOPE. Explain why each round failed, go over the requirement and the approach with me, then give me options.
+> @arch T-001 is BLOCKED_RESCOPE. Explain why each round failed, go over the requirement and the approach with me, then give me options.
 
 After you choose a direction and agree to the new summary:
 
-- Try another approach: the AI creates a new handoff (for example `TASK-002`), the review rounds start again from zero, and `TASK-001` is closed as `FAILED`.
-- Drop it: the AI closes `TASK-001` as `CANCELLED`.
+- Try another approach: the AI creates a new handoff (for example `TASK-002`), the review rounds start again from zero, and `T-001` is closed as `FAILED`.
+- Drop it: the AI closes `T-001` as `CANCELLED`.
 
 Closed handoffs are kept for reference and no longer allow code changes.
 
@@ -152,7 +152,7 @@ Try the feature yourself. If it is what you wanted, type one after the other:
 
 > `@arch` Verify all ACs, sign `APPROVED` in Section 6, run `.harness/scripts/status.ps1 -UpdateProgress`, and commit both.
 
-> @arch Check the acceptance criteria and sign APPROVED for TASK-001, then commit.
+> @arch Check the acceptance criteria and sign APPROVED for T-001, then commit.
 
 > @ops Run preflight, push the branch and open a PR.
 
@@ -177,9 +177,9 @@ Instead of giving orders step by step, you can give a goal: the AI plans, writes
 3. Paste the text below, with your file name and task ID:
 
 ```text
-/goal Complete TASK-001 as required in docs/inputs/login.md, following the process in AGENTS.md:
-1. Act as @arch: write the plan in .harness/state/plans/ and create handoff TASK-001. The whitelist must include this plan file.
-2. Act as @be/@fe/@db: write code and tests strictly within the whitelist, commit, set READY_FOR_REVIEW.
+/goal Complete T-001 as required in docs/inputs/login.md, following the process in AGENTS.md:
+1. Act as @arch: write the plan in .harness/state/plans/ and create handoff T-001. The owned_paths must include this plan file.
+2. Act as @be/@fe/@db: write code and tests strictly within the owned_paths, commit, set READY_FOR_REVIEW.
 3. Give a new subagent the roles @qa and @sec to review independently per .harness/rules/review.md. The subagent must read AGENTS.md, the files of both roles in .harness/roles/ and every file in the Read First section of each, and must not change code. Do not review your own work. If the result is CHANGES_REQUESTED, fix the findings and give the next review to another new subagent, at most 3 rounds.
 Done when: the handoff has status REVIEW_PASSED, and you printed exit 0 of "preflight.ps1 -Test" and "validate-handoff.ps1 -CheckGitDiff -CheckCommit".
 Stop at once and tell me if: the status is BLOCKED_RESCOPE, a requirement is unclear and needs my decision, or 30 turns have passed.
@@ -238,7 +238,7 @@ You need none of this for daily work. Details are in [USAGE_GUIDE.md](USAGE_GUID
 
 ## The First Task of a Project
 
-Ask `@arch` to add `docs/project-overview.md` to the whitelist of the first task, and have the implementer replace `<Project Name>` in `docs/project-overview.md` with the real name. From then on, every PR that changes code needs an `APPROVED` handoff.
+Ask `@arch` to add `docs/project-overview.md` to the owned_paths of the first task, and have the implementer replace `<Project Name>` in `docs/project-overview.md` with the real name. From then on, every PR that changes code needs an `APPROVED` handoff.
 
 ## When the AI Lacks a Tool
 
@@ -251,7 +251,7 @@ Whatever could not be checked is marked `NOT VERIFIED`, and that criterion does 
 Nothing that was committed is lost. Every status change is a commit, so open a new session and type:
 
 ```text
-Read AGENTS.md, run .harness/scripts/status.ps1, then continue TASK-001.
+Read AGENTS.md, run .harness/scripts/status.ps1, then continue T-001.
 ```
 
 If two open tasks change the same file, the one that started later is blocked (`File conflict`). Finish the first task, or ask `@arch` to split the scope again.
@@ -260,7 +260,7 @@ If two open tasks change the same file, the one that started later is blocked (`
 
 - Do one task at a time, unless you use separate worktrees. Small tasks are reviewed faster and have fewer bugs.
 - The more specific the requirement, the better the result. Add sample input and the expected output.
-- If the AI goes out of scope, remind it: `Only change files in the whitelist of TASK-001.`
+- If the AI goes out of scope, remind it: `Only change files in the owned_paths of T-001.`
 - Commit documents in `docs/inputs/` right after adding them, so you can always get them back.
 
 Details about the scripts and the configuration are in [USAGE_GUIDE.md](USAGE_GUIDE.md).

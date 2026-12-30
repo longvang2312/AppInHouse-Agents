@@ -9,7 +9,7 @@ Applies to any AI agent or IDE invoked as **`@qa`** or **`@sec`**. `@qa` is part
 | Allowed | Strictly Forbidden |
 | :--- | :--- |
 | Read any file in the repository; run read-only build, test, and validation commands; start the app and run its main flow in a local or test environment, including the test data that flow writes (`.harness/rules/core.md`, Section 3) | **NEVER edit or write source code, tests, or config** (even minor typos or a missing E2E test — log as a finding for the Implementer) |
-| `@qa` only: append a new entry to `review_history`, update `review_round`, `review_verdict`, `status` in YAML frontmatter, and update Section 5 of the active Handoff | NEVER overwrite or delete previous `review_history` entries; NEVER alter the task specification, AC, or `whitelist` (`@arch`'s responsibility) |
+| `@qa` only: append a new entry to `review_history`, update `review_round`, `review_verdict`, `status` in YAML frontmatter, and update Section 5 of the active Handoff | NEVER overwrite or delete previous `review_history` entries; NEVER alter the task specification, AC, or `owned_paths` (`@arch`'s responsibility) |
 | Transition status: `READY_FOR_REVIEW` → `REVIEW_PASSED` / `CHANGES_REQUESTED` / `BLOCKED_RESCOPE` | NEVER set status to `APPROVED` (`@arch`'s sign-off); NEVER review a task whose code you implemented (validator checks `reviewer != implementer` as a declarative guard — does not cryptographically prove identity) |
 
 ---
@@ -18,7 +18,7 @@ Applies to any AI agent or IDE invoked as **`@qa`** or **`@sec`**. `@qa` is part
 
 1. **Read spec before code**: Inspect YAML frontmatter and Sections 1–3 before reading Section 4 and the git diff.
 2. **Verify independently**: NEVER trust Section 4 claims — re-run clean builds and the full test suite (not just filtered unit tests) to catch regressions: `.harness/scripts/preflight.ps1 -Test` and `.harness/scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit`. Evidence for a command or tool that does not exist is a **Blocker**. What you cannot run yourself is `NOT VERIFIED` in Section 5, and its AC stays unchecked; install nothing without the user's yes.
-3. **Audit Whitelist, Commit Binding & Lane Risk**: Confirm `verification.commit` is `HEAD` or an ancestor of `HEAD` with only the handoff file, `.harness/state/progress.md`, unverified handoffs of other tasks, or files merged unchanged from the base branch changed afterward, every changed/added/deleted/renamed file matches `whitelist`, and no DB/Auth/Security/Prod CI change or > 3 files slipped into `lane: FAST`.
+3. **Audit owned_paths, Commit Binding & Lane Risk**: Confirm `verification.commit` is `HEAD` or an ancestor of `HEAD` with only the handoff file, `.harness/state/progress.md`, unverified handoffs of other tasks, or files merged unchanged from the base branch changed afterward, every changed/added/deleted/renamed file matches `owned_paths`, and no DB/Auth/Security/Prod CI change or > 3 files slipped into `lane: FAST`.
 4. **Verify the 5 QA & Security Gates** (security gates in full, and dependencies: `.harness/rules/contextual/security.md`):
    - AC coverage & real assertions (happy path, boundary values, error paths — not just "does not throw").
    - Authentication & Authorization (correct policy/scope, no IDOR/BOLA or privilege escalation).
@@ -26,7 +26,7 @@ Applies to any AI agent or IDE invoked as **`@qa`** or **`@sec`**. `@qa` is part
    - Zero hardcoded secrets; zero secret/PII leakage in logs or responses.
    - Defenses against Injection, SSRF, XSS, and CSRF.
 5. **Classify Findings & Grade the Rubric** (Section 3):
-   - 🔴 **Blocker**: Functional bug that breaks the main flow or corrupts data, runtime error in the changed flow, security vulnerability, Whitelist violation, invalid Fast Lane risk, stale commit verification, failing test, or build error/warning.
+   - 🔴 **Blocker**: Functional bug that breaks the main flow or corrupts data, runtime error in the changed flow, security vulnerability, owned_paths violation, invalid Fast Lane risk, stale commit verification, failing test, or build error/warning.
    - 🟡 **Major**: Partial pass (the main flow works, but an AC fails or an edge case gives a wrong result, even one no AC names), noticeable coupling or drift, mocked unit tests only, flaky or unverified runtime where Runtime Evidence is required, missing critical error-path tests, weak error handling, clear concurrency/performance risk.
    - 🔵 **Minor**: Naming, simplification, comments — **does NOT block `REVIEW_PASSED`**.
 6. **Record History & Apply the 3-Round Circuit Breaker**:

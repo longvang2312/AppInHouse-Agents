@@ -102,7 +102,7 @@ $HarnessClosedStatuses = @('FAILED', 'CANCELLED')
 # Statuses without a verified commit: such a handoff may be added or edited next to a verified task
 $HarnessUnverifiedStatuses = @('PENDING', 'IN_PROGRESS', 'CHANGES_REQUESTED', 'BLOCKED_RESCOPE') + $HarnessClosedStatuses
 
-# A task in one of these statuses holds the files of its whitelist: no other task may change them
+# A task in one of these statuses holds the files of its owned_paths: no other task may change them
 $HarnessHoldingStatuses = @('IN_PROGRESS', 'READY_FOR_REVIEW', 'CHANGES_REQUESTED', 'BLOCKED_RESCOPE', 'REVIEW_PASSED')
 # Allowed status changes, one per commit. '' = a new handoff. Every open status may also become CANCELLED.
 # REVIEW_PASSED and APPROVED go back when the verification became stale.

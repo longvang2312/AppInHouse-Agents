@@ -21,32 +21,33 @@ AppInHouse-Agents/
 │   ├── tech-stack.md           # Versions, install & start commands
 │   ├── inputs/                 # User-owned source docs: users edit freely, agents only read
 │   ├── outputs/                # Human-facing deliverables: guides/, reports/ & audits/
-│   ├── decisions/              # ADR-TEMPLATE.md & accepted ADRs
+│   ├── decisions/              # README.md (ADR table + small decisions), ADR-TEMPLATE.md & accepted ADRs
 │   └── runbooks/               # Operations runbooks
 │
 ├── .harness/                   # [HARNESS — HOW & STATE]
 │   ├── VERSION                 # Harness version
-│   ├── config.json             # Project settings: main branch, build/test commands, extra high-risk paths
+│   ├── config.json             # Project settings: main branch, releaseMode, enabledRoles, build/test commands, highRiskPaths
 │   ├── local.config.example.json # Example for external/temporary skill folders (the copy is gitignored)
 │   ├── roles/                  # 8 role files (single source); the SKILL.md files of the AI tools are generated from them
 │   ├── rules/                  # core.md (every role), review.md (max 3 rounds → BLOCKED_RESCOPE), contextual/
 │   ├── workflows/              # intake.md (ask first) & end-to-end workflow
 │   ├── observability/          # failure-log.md: lessons learned in the project
 │   ├── state/                  # What is going on
-│   │   ├── progress.md         # 1-page session summary (read in 30s at session start)
-│   │   ├── tasks/              # One file per task; _TEMPLATE-STANDARD.md, _TEMPLATE-FAST.md
-│   │   ├── plans/              # Wave plans
-│   │   └── feature_list.example.json # Copy to feature_list.json (optional)
+│   │   ├── progress.md         # Auto-generated 1-page task summary (status.ps1 -UpdateProgress)
+│   │   ├── tasks/              # Flat T-001-<slug>.md files; _TEMPLATE-STANDARD.md, _TEMPLATE-FAST.md
+│   │   ├── plans/              # Wave plans (_TEMPLATE-PLAN.md; plain '-' bullets, no checkboxes)
+│   │   └── feature_list.example.json # Copy to feature_list.json (optional, stateless)
 │   ├── guide/                  # USAGE_GUIDE, QUICKSTART, QUALITY-TEMPLATE, IDE-ADAPTER-MATRIX
 │   ├── hooks/                  # UserPromptSubmit, PreToolUse & Stop guards
 │   └── scripts/                # [ENFORCEMENT LAYER — PowerShell 5.1 & pwsh 7+]
 │       ├── install.ps1         # Installs or updates the harness in another repository (template repo only)
 │       ├── init.ps1            # One-command workspace bootstrap (sync + verify + preflight)
-│       ├── verify.ps1          # All checks before a review with one command (-Quick: handoff only)
-│       ├── preflight.ps1       # Git status + Handoff + Build/Test
-│       ├── validate-handoff.ps1 # Enforces YAML schema, review_history, commit binding & full Git diff whitelist
-│       ├── status.ps1          # Scans YAML frontmatter for status, AC progress, stale commit & alerts
-│       ├── verify-features.ps1 # Optional feature list: schema, active limit, owned paths, verify one feature
+│       ├── verify.ps1          # All checks before a review with one command (-Quick, -E2E, -RequireApproved)
+│       ├── preflight.ps1       # Git status + Handoff + Lint/Build/Test/E2E
+│       ├── validate-handoff.ps1 # Enforces YAML schema, review_history, commit binding & Git diff owned_paths
+│       ├── status.ps1          # Scans YAML frontmatter, prints enabled roles & generates/checks progress.md
+│       ├── verify-features.ps1 # Optional stateless feature list: schema, owned_paths, run one feature check
+│       ├── spawn-worktree.ps1  # Creates ../<repo>-<task_id> worktree for parallel tasks and syncs adapters
 │       ├── sync-adapters.ps1   # Generates SKILL.md files from roles/ (-Sync / -Check; .github/skills/ committed for CI)
 │       ├── check-adapters.ps1  # Smoke-tests adapter entrypoints, hooks JSON, rules & skill sync
 │       ├── lib/                # Shared helpers (paths, config loading, Git calls)

@@ -1,6 +1,6 @@
 ---
 name: 01-orchestrator-architect
-description: PM & Solution Architect role (@arch). Use when analyzing docs/inputs/, authoring Wave plans in .harness/state/plans/, writing ADRs, creating Task Handoffs (Whitelist + AC), resolving BLOCKED_RESCOPE, and signing APPROVED.
+description: PM & Solution Architect role (@arch). Use when analyzing docs/inputs/, authoring Wave plans in .harness/state/plans/, writing ADRs, creating Task Handoffs (owned_paths + AC), resolving BLOCKED_RESCOPE, and signing APPROVED.
 ---
 # Skill: Orchestrator & Solution Architect (`@arch`)
 

@@ -23,7 +23,7 @@ jobs:
         run: |
           ./.harness/scripts/check-adapters.ps1 -CiOnly
 
-      - name: Validate Handoff Schema, Whitelist, Commit Binding, Maker-Checker & Fast Lane
+      - name: Validate Handoff Schema, owned_paths, Commit Binding, Maker-Checker & Fast Lane
         shell: pwsh
         run: |
           ./.harness/scripts/validate-handoff.ps1 -BaseRef "origin/${{ github.base_ref }}" -CheckGitDiff -CheckCommit -RequireApproved

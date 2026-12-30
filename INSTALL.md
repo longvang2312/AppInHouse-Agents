@@ -72,7 +72,7 @@ If the project already has a file with the same name, for example `CLAUDE.md`, t
 
 **Existing skills** in `.claude/skills/`, `.agents/skills/`, and `.cursor/skills/` stay as they are. If one has the same name as a harness skill, the script keeps yours and prints `[WARN]`; rename one of the two.
 
-**Old handoffs** in `.harness/state/tasks/` without a YAML part at the top of the file are skipped by the checks. For a task that is still in progress, add the YAML part following `.harness/state/tasks/_TEMPLATE-STANDARD.md`, because a handoff without YAML does not allow code changes.
+**Files in `.harness/state/tasks/`** must have YAML frontmatter (start from `_TEMPLATE-STANDARD.md` or `_TEMPLATE-FAST.md`). Any file there without YAML fails validation.
 
 ## Step 5: Configure the Project
 
@@ -112,9 +112,9 @@ Push the branch, open a PR into the main branch, and merge when CI is green.
 
 ## Step 7: Turn On Full Control
 
-1. On GitHub, turn on branch protection for the main branch and require the `Enforced Harness` check. Without it, a PR with red CI can still be merged.
+1. On GitHub, turn on **branch protection** for the main branch: require pull requests before merging, block direct pushes, and require the `Enforced Harness` status check to pass. This is the second layer behind `release-guard`: once a push reaches GitHub, only branch protection stops unreviewed or failing changes from landing on `main`.
 2. Check the 4 readiness points in `docs/tech-stack.md`: the environment runs from scratch, at least one sample test passes, `.harness/state/progress.md` and `status.ps1` work, and the first task is clear. No script checks this list, but once Template Mode is off, a missing build or test command makes CI fail.
-3. In the first task, replace `<Project Name>` with the real name. This task must use `_TEMPLATE-STANDARD.md` and have `docs/project-overview.md` and `docs/tech-stack.md` in its whitelist. From then on, every PR that changes code needs an `APPROVED` handoff.
+3. In the first task, replace `<Project Name>` with the real name. This task must use `_TEMPLATE-STANDARD.md` and have `docs/project-overview.md` and `docs/tech-stack.md` in its `owned_paths`. From then on, every PR that changes code needs an `APPROVED` handoff.
 
 To begin, put your requirement documents in `docs/inputs/`. This is your folder: add, edit, and delete files at any time, while agents may only read it. Then call `@arch` in your IDE. Daily work is described in [.harness/guide/QUICKSTART.md](.harness/guide/QUICKSTART.md).
 
@@ -135,29 +135,11 @@ powershell -ExecutionPolicy Bypass -File .harness\scripts\install.ps1 -Target D:
 powershell -ExecutionPolicy Bypass -File .harness\scripts\install.ps1 -Target D:\Projects\MyApp
 ```
 
-Files you changed are kept. Then do Step 4 and Step 6 again. The update PR needs a handoff; a sample whitelist is in section 8 of [.harness/guide/USAGE_GUIDE.md](.harness/guide/USAGE_GUIDE.md).
+Files you changed are kept. Then do Step 4 and Step 6 again. The update PR needs a handoff; sample `owned_paths` are in section 8 of [.harness/guide/USAGE_GUIDE.md](.harness/guide/USAGE_GUIDE.md).
 
 An update does not change the `ask`/`auto` mode in use. To change it, edit the `releaseMode` line in `.harness/config.json`, or add `-Mode` to the command above.
 
-**Updating from 2.20.0 or earlier:** `AGENTS.md` and the entry files of the AI tools are short now, and each rule is in one place.
-
-- The state machine and the review rules moved from `AGENTS.md` to `.harness/rules/core.md`, the lanes to `.harness/workflows/intake.md`, and the language rule to `.harness/rules/core.md`.
-- If you changed `AGENTS.md` or a role file in `.harness/roles/`, `check-adapters.ps1` reports an error until you merge the new version: files that every role reads are listed only in `AGENTS.md`, which may have at most 80 lines and 8 KB. Put the project's own rules in `docs/`, for example `docs/domain-rules.md`.
-- `@qa` is part of every review. A handoff in progress whose review names only `@sec` fails: let `@qa` review it too.
-
-**Updating from 2.17.0 or earlier:** `tech-stack.md` has a new section, **Environment & Startup Readiness**. An update never changes this file, so copy the section from the template if you want it.
-
-**Updating from 2.14.0 or earlier:**
-
-- `buildCommand` and `testCommand` each run in their own PowerShell process, like lint and end-to-end tests. If `testCommand` relied on a `cd` or a variable set in `buildCommand`, repeat it in `testCommand`. Commands that used variables of `preflight.ps1` itself, such as `$repoRoot`, no longer see them; they start in the repository root.
-- In a handoff in progress, every open box in the Acceptance Criteria section blocks `REVIEW_PASSED`, also when it is indented, not bold, or inside a code block or comment. Open means empty, a symbol such as `[~]`, or any text other than `x` directly before `**AC`, such as `[TODO] **AC2**`. Boxes in table cells are not seen. Keep the numbered headings of the template: the section ends at the next numbered heading.
-- `sync-adapters.ps1 -Check` compares all files of a skill, not only `SKILL.md`. If it reports drift, run it with `-Sync` and commit `.github/skills/`.
-- Claude Code asks before it edits `.claude/settings.json` or `.claude/settings.local.json`, or runs one of the usual commands that write or delete them.
-
-**Updating from 2.12.0 or earlier:** all harness documents are now in English.
-
-- `docs/QUICKSTART.vi.md` is replaced by `.harness/guide/QUICKSTART.md`. The old file is removed unless you changed it; update your own links to it.
-- Agents now write files in English, including handoffs, plans, and reports. Text that your application shows to its users is not affected, and files that already exist in another language keep it. The full rule is `.harness/rules/core.md`, Section 1, item 5.
+> **No migration from 2.x:** `install.ps1` refuses repositories that have harness 2.x installed (`.harness-lock` < `3.0.0` or `scripts/validate-handoff.ps1`) without modifying any file. Install 3.0.0 fresh into a clean repository or remove the old 2.x harness first.
 
 **Updating from 2.11.0 or earlier:** the list of files each role must read is now in one place, the **Read First** section of `.harness/roles/<role>.md`.
 
@@ -171,7 +153,7 @@ An update does not change the `ask`/`auto` mode in use. To change it, edit the `
 
 **Updating from 2.9.0 or earlier:** the checks are stricter, so handoffs in progress may report errors:
 
-- Whitelist patterns such as `**` or `**/*.cs`: name the folder, for example `src/orders/**`.
+- `owned_paths` patterns such as `**` or `**/*.cs`: name the folder, for example `src/orders/**`.
 - High-risk tasks (database, login, security, CI, harness files) must be reviewed by `@sec`: `reviewer: "@qa + @sec"`. The harness update PR is one of them.
 - The reviewer can only be `@qa` or `@sec`.
 - New handoffs without the `requirements_confirmed` line: add the date you agreed.

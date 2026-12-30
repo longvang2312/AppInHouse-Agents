@@ -4,8 +4,8 @@
 flowchart TD
     Q["0. Request Intake\nClarify with the user → summary → user says yes\nNo file changes before that"] --> I
     I["1. docs/inputs/ (Read-Only for agents)\nOriginal User Docs"] --> P["2. .harness/state/plans/\n@arch creates PLAN-wave & ADRs"]
-    P --> H["3. .harness/state/tasks/TASK-xxx.md\n@arch creates Handoff (PENDING)\nSections 1-3: Spec + Whitelist + AC"]
-    H --> C["4. Implementation (IN_PROGRESS)\n@be / @db / @fe\nCode + README (if whitelisted) + Preflight + Full Tests → Section 4"]
+    P --> H["3. .harness/state/tasks/T-xxx.md\n@arch creates Handoff (PENDING)\nSections 1-3: Spec + owned_paths + AC"]
+    H --> C["4. Implementation (IN_PROGRESS)\n@be / @db / @fe\nCode + README (if in owned_paths) + Preflight + Full Tests → Section 4"]
     C --> R{"5. Independent Review (READY_FOR_REVIEW)\n@qa, plus @sec when high-risk (read-only)\nPer .harness/rules/review.md"}
     R -- "0 Blocker, 0 Major, no grade below B" --> PASS["REVIEW_PASSED"]
     R -- "Blocker/Major (Rounds 1..2)" --> FIX["CHANGES_REQUESTED"]

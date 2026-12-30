@@ -63,7 +63,7 @@ Decide by risk, not by the number of files alone:
 | **Any** change to the database or entity schema, login or access, security, secrets, or production CI/CD, even 1 file | **Standard Lane (mandatory)** | `_TEMPLATE-STANDARD.md` |
 | Unclear scope or effect | **Standard Lane**, or clarify with `@arch` first | `_TEMPLATE-STANDARD.md` |
 
-The Fast Lane skips the planning in `docs/inputs/` and `.harness/state/plans/`, **never** the quality gates: whitelist, AC, preflight, commit-bound verification, and independent review still apply.
+The Fast Lane skips the planning in `docs/inputs/` and `.harness/state/plans/`, **never** the quality gates: owned_paths, AC, preflight, commit-bound verification, and independent review still apply.
 
 ## Step 3 — Summarize and Wait
 Send this summary with every label translated into the user's language (no English labels for a Vietnamese user), end with one clear question, then **stop**:

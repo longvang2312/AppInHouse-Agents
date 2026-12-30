@@ -55,7 +55,7 @@ This guide explains how to bootstrap a new project with **AppInHouse-Agents**, r
 
 A task runs in the **Fast Lane** (short handoff, no plan) or the **Standard Lane**. Risk decides, not only the number of files: at most 3 low-risk files may be Fast Lane; the database, login, access, security, secrets, and production CI never are. The table agents follow: "Choose the Lane" in [`intake.md`](../../.harness/workflows/intake.md).
 
-> `.harness/scripts/validate-handoff.ps1` automatically rejects `lane: FAST` if `risk_level` is `HIGH`/`CRITICAL`, if actual diff exceeds 3 changed files (excluding handoff & `.harness/state/progress.md`), or if whitelist/actual changed files touch `migration`, `schema`, `auth`, `security`, `secret`, `.github/workflows`, the harness itself (everything in `.harness/` except tasks, plans, progress and the feature list; IDE adapter files, `AGENTS.md`, `docs/project-overview.md`, `docs/tech-stack.md`, `.harness-lock`), or a pattern in `highRiskPaths`.
+> `.harness/scripts/validate-handoff.ps1` automatically rejects `lane: FAST` if `risk_level` is `HIGH`/`CRITICAL`, if actual diff exceeds 3 changed files (excluding handoff & `.harness/state/progress.md`), or if owned_paths/actual changed files touch `migration`, `schema`, `auth`, `security`, `secret`, `.github/workflows`, the harness itself (everything in `.harness/` except tasks, plans, progress and the feature list; IDE adapter files, `AGENTS.md`, `docs/project-overview.md`, `docs/tech-stack.md`, `.harness-lock`), or a pattern in `highRiskPaths`.
 
 ---
 
@@ -69,11 +69,11 @@ The prompts below are for running each step yourself.
 ### Step A — Plan a Wave (Standard Lane)
 1. Drop your raw requirements/specs into `docs/inputs/` *(your folder: edit it whenever you like; agents only read it)*.
 2. Prompt `@arch`:
-   > `@arch Read .harness/state/progress.md and docs/inputs/<spec>.md. Inspect the live codebase, create a Wave plan at .harness/state/plans/PLAN-wave1.md (plus an ADR in docs/decisions/ if needed), and create the first Task Handoff (TASK-001) in .harness/state/tasks/<module>/ using _TEMPLATE-STANDARD.md.`
+   > `@arch Read .harness/state/progress.md and docs/inputs/<spec>.md. Inspect the live codebase, create a Wave plan at .harness/state/plans/PLAN-wave1.md (plus an ADR in docs/decisions/ if needed), and create the first Task Handoff (T-001) in .harness/state/tasks/ using _TEMPLATE-STANDARD.md.`
 
 ### Step B — Implement the Task
 Prompt `@be`, `@db`, or `@fe` (or combine them):
-> `@be @db Implement .harness/state/tasks/<module>/TASK-001-*.md strictly within its YAML whitelist, including any README.md update it lists. Commit your code, run .harness/scripts/preflight.ps1 -Test and .harness/scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit, record verification.commit + verification.preflight: PASSED and Section 4 evidence, then commit the handoff and set status: READY_FOR_REVIEW.`
+> `@be @db Implement .harness/state/tasks/T-001-*.md strictly within its YAML owned_paths, including any README.md update it lists. Commit your code, run .harness/scripts/preflight.ps1 -Test and .harness/scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit, record verification.commit + verification.preflight: PASSED and Section 4 evidence, then commit the handoff and set status: READY_FOR_REVIEW.`
 
 > **Tools**: agents use only what is installed. If something is missing, they stop and ask with the exact install command; what they could not check is reported as `NOT VERIFIED`. In Claude Code, install commands also show a confirmation.
 >
@@ -81,14 +81,14 @@ Prompt `@be`, `@db`, or `@fe` (or combine them):
 
 ### Step C — Independent QA & Security Review (Max 3 Rounds)
 The reviewer must not be the agent that wrote the code. If the tool has subagents, start the prompt below with `Give this to one new subagent, do not review it yourself:`; the subagent has its own context. If not, open a **new session** or switch IDE (e.g., Gemini reviewing Claude's code) and use the prompt as it is. Support per tool: [`IDE-ADAPTER-MATRIX.md`](IDE-ADAPTER-MATRIX.md).
-> `@qa @sec Read AGENTS.md, the files of both roles in .harness/roles/ and every file in the Read First section of each. Independently review .harness/state/tasks/<module>/TASK-001-*.md per .harness/rules/review.md. Stay strictly read-only on source code, re-run preflight and validate-handoff -CheckGitDiff -CheckCommit, append review_history (reviewer != implementer), update review_round, review_verdict, and status in YAML frontmatter, and log findings in Section 5.`
+> `@qa @sec Read AGENTS.md, the files of both roles in .harness/roles/ and every file in the Read First section of each. Independently review .harness/state/tasks/T-001-*.md per .harness/rules/review.md. Stay strictly read-only on source code, re-run preflight and validate-handoff -CheckGitDiff -CheckCommit, append review_history (reviewer != implementer), update review_round, review_verdict, and status in YAML frontmatter, and log findings in Section 5.`
 
 `@qa` is part of every review and `@sec` joins for high-risk work, so for a low-risk task you can leave `@sec` out. To review a large task faster, add `Run @qa and @sec as parallel workers`: at most 4 at the same time, still one round, and only `@qa` records the result. Each worker reads the context again, so this costs more tokens. Rules: [`review.md`](../../.harness/rules/review.md), Section 4.
 
 - **Right after each review, before anyone fixes the findings**: check with `git status --short` and `git log --stat` that the commits made after the latest `READY_FOR_REVIEW` commit changed only the handoff file and `.harness/state/progress.md`. The validator does not catch every edit by a reviewer (see the matrix above).
 - **If `CHANGES_REQUESTED` (Rounds 1–2)**: Send the findings back to `@be` / `@fe` to fix, re-run preflight, and re-submit for review.
 - **If Round 3 still has Blocker/Major**: Reviewer sets `status: BLOCKED_RESCOPE`. Stop coding; there is no 4th round. Reconsider the task with `@arch`:
-  > `@arch TASK-001 hit BLOCKED_RESCOPE after 3 review rounds. Explain why each round failed, check the requirement and the approach with me, and propose options. After my yes, create a new handoff (supersedes: TASK-001) and close TASK-001 as FAILED, or as CANCELLED if I drop it.`
+  > `@arch T-001 hit BLOCKED_RESCOPE after 3 review rounds. Explain why each round failed, check the requirement and the approach with me, and propose options. After my yes, create a new handoff (supersedes: T-001) and close T-001 as FAILED, or as CANCELLED if I drop it.`
 
 ### Step D — Document, Approve & Release
 Once `status: REVIEW_PASSED` (only the handoff and `.harness/state/progress.md` may change from here, apart from merging the main branch into the task branch; `README.md` belongs in Step B):
@@ -150,9 +150,9 @@ Skills the project already has in `.agents/skills/`, `.claude/skills/`, `.cursor
 | Script | Purpose | Key Flags |
 | :--- | :--- | :--- |
 | `.harness/scripts/init.ps1` | One-command bootstrap: syncs adapters, verifies adapters, runs preflight, and reminds of open setup steps | `-ExtraSkillDirs` |
-| `.harness/scripts/verify.ps1` | All checks before a review with one command: runs `check-adapters`, `verify-features`, `validate-handoff` with whitelist and commit checks, and `preflight -Test`, also when an earlier one failed. `-Quick` runs only `validate-handoff`; the Claude Code Stop hook uses it. CI runs the scripts as separate steps | `-Quick`, `-E2E`, `-BaseRef <ref>` |
+| `.harness/scripts/verify.ps1` | All checks before a review with one command: runs `check-adapters`, `verify-features`, `validate-handoff` with owned_paths and commit checks, and `preflight -Test`, also when an earlier one failed. `-Quick` runs only `validate-handoff`; the Claude Code Stop hook uses it. CI runs the scripts as separate steps | `-Quick`, `-E2E`, `-BaseRef <ref>` |
 | `.harness/scripts/status.ps1` | Dashboard of all tasks, lanes, AC progress, stale verification, and `review_round/3` alerts | `-Module <name>`, `-Json` |
-| `.harness/scripts/validate-handoff.ps1` | Enforces YAML schema, `implementer != reviewer`, `@qa` in every review, `@sec` review of high-risk changes, no overly broad whitelist, links between a `FAILED` task and its successor, Fast Lane (≤3 files & risk), State Machine without skipped steps, no file changed by two tasks in progress, Circuit Breaker, ancestor commit-binding, and PR-scoped Whitelist. Skips handoffs without YAML that were already in the base branch | `-Path <file>`, `-BaseRef <ref>`, `-CheckGitDiff`, `-CheckCommit`, `-RequireApproved` (CI) |
+| `.harness/scripts/validate-handoff.ps1` | Enforces YAML schema, `implementer != reviewer`, `@qa` in every review, `@sec` review of high-risk changes, no overly broad owned_paths, links between a `FAILED` task and its successor, Fast Lane (≤3 files & risk), State Machine without skipped steps, no file changed by two tasks in progress, Circuit Breaker, ancestor commit-binding, and PR-scoped owned_paths. Skips handoffs without YAML that were already in the base branch | `-Path <file>`, `-BaseRef <ref>`, `-CheckGitDiff`, `-CheckCommit`, `-RequireApproved` (CI) |
 | `.harness/scripts/preflight.ps1` | Checks Git status, Handoff validity, Lint, Build, Tests, and End-to-End tests | `-Test`, `-E2E`, `-RequireCleanWorkingTree`, `-BaseRef <ref>` |
 | `.harness/scripts/verify-features.ps1` | Checks the optional feature list `.harness/state/feature_list.json` (Section 11), or runs the verification command of one feature and records the result | `-Path <file>`, `-FeatureId <id>`, `-MaxActive <n>` |
 | `.harness/scripts/sync-adapters.ps1` | Checks the front matter of `.harness/roles/` and generates `<name>/SKILL.md` from it for each AI tool (+ external dirs to local mirrors only); leaves the project's own skills alone | `-Sync`, `-Check`, `-ExtraSkillDirs`, `-Targets` |
@@ -203,10 +203,10 @@ The target must be a Git repository without uncommitted changes. The script neve
 
 `.harness-lock` records the installed version and the original hash of each file. Commit it; do not edit it.
 
-**After an update**: review `git diff`, resolve every `.harness-new` file, run `.harness/scripts/init.ps1`, then commit. Once the project is out of Template Mode, the update needs a Standard Lane handoff like any other change, reviewed by `@qa + @sec` because it changes the harness itself, with this whitelist:
+**After an update**: review `git diff`, resolve every `.harness-new` file, run `.harness/scripts/init.ps1`, then commit. Once the project is out of Template Mode, the update needs a Standard Lane handoff like any other change, reviewed by `@qa + @sec` because it changes the harness itself, with this owned_paths:
 
 ```yaml
-whitelist:
+owned_paths:
   - "AGENTS.md"
   - "CLAUDE.md"
   - "GEMINI.md"
@@ -245,7 +245,7 @@ Reviews check one task at a time, so small debts between tasks add up. These two
 - Choose the lane by risk (Section 2): Fast Lane for at most 3 low-risk files, Standard Lane for everything else. Fixes in `.harness/` (except tasks, plans, progress and the feature list), `docs/project-overview.md` or `docs/tech-stack.md` always need the Standard Lane.
 - One kind of cleanup per task, with no change in behavior. A bug found on the way gets its own task.
 - The first task of the week also writes the rows proposed in step 1 (create `docs/QUALITY.md` from the template if it is missing). They describe the modules **before** the cleanup; the cleaned module is graded again in the next weekly run. If there is nothing to clean up, the rows get a small task of their own.
-- `docs/QUALITY.md` is not a planning file: add it to the `whitelist` of that task, edit it before `READY_FOR_REVIEW`, and count it as one of the 3 Fast Lane files.
+- `docs/QUALITY.md` is not a planning file: add it to the `owned_paths` of that task, edit it before `READY_FOR_REVIEW`, and count it as one of the 3 Fast Lane files.
 
 ### Harness Simplification
 
@@ -262,7 +262,7 @@ Every rule costs context in each session, and a rule that helped an older model 
 - asking before any change (Step 0), and before deploying, deleting, signing `APPROVED`, or installing something;
 - human approval for production and infrastructure changes;
 - push and merge as set by `releaseMode`, which only the user changes, and the cases that ask in both modes ("Release Mode" in [`intake.md`](../../.harness/workflows/intake.md));
-- the protection of `docs/inputs/`, the whitelist, the status steps, and commit binding;
+- the protection of `docs/inputs/`, the owned_paths, the status steps, and commit binding;
 - the independent review with its 3-round limit, the 5 security gates, and the protection of secrets and personal data;
 - honest evidence (`NOT VERIFIED`).
 
@@ -350,9 +350,9 @@ Two agents in one folder overwrite each other's files and switch each other's br
 
 > **Your review time is the bottleneck, not the number of agents.** Do not run more agents in parallel than you can review thoroughly. Two is a good start and three is a lot; if finished tasks wait for you, start fewer.
 
-1. **Plan tasks that do not overlap.** Ask `@arch` for whitelists without common files. With a feature list, set `owned_paths` and check it:
+1. **Plan tasks that do not overlap.** Ask `@arch` for owned_paths without common files. With a feature list, set `owned_paths` and check it:
    ```powershell
-   powershell -ExecutionPolicy Bypass -File .harness\scripts\verify-features.ps1 -MaxActive 2
+   powershell -ExecutionPolicy Bypass -File .harness\scripts\spawn-worktree.ps1 -Task T-002
    ```
 2. **Commit the plan** and the handoffs, then create one folder per extra task, from the project folder and the commit that holds the plan:
    ```powershell
@@ -371,7 +371,7 @@ Two checks work together:
 | Check | Compares | When |
 | :--- | :--- | :--- |
 | `verify-features.ps1 -MaxActive <n>` | `owned_paths` of all active features | Before the work starts |
-| `validate-handoff.ps1 -CheckGitDiff` | Files the task changed with the whitelists of tasks in progress, also on other local and fetched branches. The task that started first keeps the file | During the work, before each status commit |
+| `validate-handoff.ps1 -CheckGitDiff` | Files the task changed with the owned_paths of tasks in progress, also on other local and fetched branches. The task that started first keeps the file | During the work, before each status commit |
 
 The second check sees only **committed** handoffs, so commit `IN_PROGRESS` before editing code. On another computer, push the branch and fetch it here first. Neither check finds tasks that change different files but depend on each other, such as an API and its caller: do those one after the other.
 
@@ -384,7 +384,7 @@ The second check sees only **committed** handoffs, so commit `IN_PROGRESS` befor
 | **Use for** | One task with a clear end | The same check again and again |
 | **Ends** | When the condition is met, or at a limit you set | Usually only when you stop it |
 | **Tools** | `/goal` ([prompt and support per tool](QUICKSTART.md#give-a-whole-task-at-once-with-a-goal)) | See below |
-| **Examples** | "Complete TASK-001 up to `REVIEW_PASSED`" | Watch a CI run, nightly tests, weekly search for dead code |
+| **Examples** | "Complete T-001 up to `REVIEW_PASSED`" | Watch a CI run, nightly tests, weekly search for dead code |
 | **Main danger** | It weakens the goal to reach it | Nobody reads the results any more |
 
 | Scheduled with | Good for | Keep in mind |

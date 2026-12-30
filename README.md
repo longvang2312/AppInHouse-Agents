@@ -69,7 +69,7 @@ AppInHouse-Agents/
    ```
    It asks whether agents may push and merge on their own after you approve a task (`-Mode ask` or `-Mode auto` skips the question). Your existing files are never overwritten. For a brand-new repository you can also click **Use this template** on GitHub.
 2. **Fill in project specifics**:
-   - `.agent/knowledge/01-project-overview.md` and `.agent/knowledge/02-tech-stack.md`
+   - `.agent/knowledge/01-project-overview.md` and `.agent/knowledge/02-tech-stack.md` (keep `<Project Name>` for now)
    - `buildCommand`, `testCommand` and `mainBranch` in `harness.config.json`
    - Toolchain setup step in `.github/workflows/ci-pr.yml` (and its `branches:` filter if the main branch is not `main`)
 3. **Bootstrap & verify**:

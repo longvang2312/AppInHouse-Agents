@@ -12,7 +12,7 @@ This guide explains how to bootstrap a new project with **AppInHouse-Agents**, r
    - New or existing repository: run `scripts\install-harness.ps1 -Target <repo>` from a checkout of the template (see [Section 8](#8-installing--updating-the-harness)).
    - New repository on GitHub: click **Use this template**.
 2. **Fill in project facts** (keep 100% truthful to your codebase):
-   - `.agent/knowledge/01-project-overview.md` — business objective, modules, security boundaries.
+   - `.agent/knowledge/01-project-overview.md` — business objective, modules, security boundaries (keep `<Project Name>` for now).
    - `.agent/knowledge/02-tech-stack.md` — exact runtime, frameworks, database, test stack, and how to install and start the project from scratch (Environment & Startup Readiness).
 3. **Configure the project** in `harness.config.json`:
    ```json

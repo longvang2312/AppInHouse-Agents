@@ -141,29 +141,6 @@ An update does not change the `ask`/`auto` mode in use. To change it, edit the `
 
 > **No migration from 2.x:** `install.ps1` refuses repositories that have harness 2.x installed (`.harness-lock` < `3.0.0` or `scripts/validate-handoff.ps1`) without modifying any file. Install 3.0.0 fresh into a clean repository or remove the old 2.x harness first.
 
-**Updating from 2.11.0 or earlier:** the list of files each role must read is now in one place, the **Read First** section of `.harness/roles/<role>.md`.
-
-- 6 duplicated rule files in `.cursor/rules/` (01 to 03) and `.github/instructions/` are removed, except those you changed.
-- If you changed a role file in `.harness/roles/`, the 8 files in `.claude/agents/`, the Cursor commands, or the Copilot prompts, `check-adapters.ps1` reports an error until you merge the new version: these files only point to the role files and hold no reading list of their own. For entry files such as `CLAUDE.md` and `GEMINI.md` it only warns. Put the project's own rules in `docs/`, for example `docs/domain-rules.md`.
-
-**Updating from 2.10.0 or earlier:** there are two more checks on handoffs in progress:
-
-- **No skipped statuses:** every status change is a commit. If you see `Status jump`, set the status back to the one named in the message, commit, then go on step by step.
-- **Two open tasks do not change the same file:** if you see `File conflict` with a task that was dropped long ago, set that task to `CANCELLED` (with `closed_reason`) and commit on its branch. Old handoffs that were merged while still `REVIEW_PASSED` hold no files, so they need no change.
-
-**Updating from 2.9.0 or earlier:** the checks are stricter, so handoffs in progress may report errors:
-
-- `owned_paths` patterns such as `**` or `**/*.cs`: name the folder, for example `src/orders/**`.
-- High-risk tasks (database, login, security, CI, harness files) must be reviewed by `@sec`: `reviewer: "@qa + @sec"`. The harness update PR is one of them.
-- The reviewer can only be `@qa` or `@sec`.
-- New handoffs without the `requirements_confirmed` line: add the date you agreed.
-
-Handoffs that are finished and merged are not affected.
-
-**Updating from 2.8.0 or earlier:** a project without a `releaseMode` line counts as `ask`. If you changed `.claude/settings.json`, remove the 4 `git push` / `git merge` lines from `permissions.ask` when you merge and add the `release-guard.ps1` hook; if you keep those 4 lines, Claude Code still asks even in `auto` mode.
-
-**Updating from 2.6.1 or earlier:** the project's `.gitignore` still has the three lines `.agents/skills/`, `.claude/skills/`, and `.cursor/skills/`. To commit your own skills in these folders, run `init.ps1` and then delete those three lines.
-
 ## Undo
 
 **Not committed yet:**

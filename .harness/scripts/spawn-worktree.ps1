@@ -85,6 +85,9 @@ foreach ($f in @(Get-ChildItem -Path $handoffsRoot -Recurse -Filter '*.md' | Whe
 }
 if ($null -eq $targetFile) { Stop-Spawn "No task with task_id '$Task' found in $($HarnessPaths.Handoffs)/." }
 $taskId = $targetMeta['task_id']
+if ($taskId -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]*$') {
+    Stop-Spawn "Unsafe task_id '$taskId' in $($targetFile.RelPath): use only letters, digits, '.', '_' and '-'."
+}
 
 # 2. The task file must be committed so the new worktree contains it
 $null = Invoke-GitQuiet -C $repoRoot ls-files --error-unmatch '--' $targetFile.RelPath

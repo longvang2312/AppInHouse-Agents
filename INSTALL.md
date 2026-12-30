@@ -41,13 +41,13 @@ Preview first. This command writes nothing to the project:
 
 ```powershell
 cd D:\Tools\AppInHouse-Agents
-powershell -ExecutionPolicy Bypass -File scripts\install-harness.ps1 -Target D:\Projects\MyApp -DryRun
+powershell -ExecutionPolicy Bypass -File .harness\scripts\install.ps1 -Target D:\Projects\MyApp -DryRun
 ```
 
 If it looks right, run it again without `-DryRun`:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\install-harness.ps1 -Target D:\Projects\MyApp
+powershell -ExecutionPolicy Bypass -File .harness\scripts\install.ps1 -Target D:\Projects\MyApp
 ```
 
 The script asks you to choose the push and merge mode:
@@ -72,13 +72,13 @@ If the project already has a file with the same name, for example `CLAUDE.md`, t
 
 **Existing skills** in `.claude/skills/`, `.agents/skills/`, and `.cursor/skills/` stay as they are. If one has the same name as a harness skill, the script keeps yours and prints `[WARN]`; rename one of the two.
 
-**Old handoffs** in `docs/handoffs/` without a YAML part at the top of the file are skipped by the checks. For a task that is still in progress, add the YAML part following `docs/handoffs/TASK-TEMPLATE.md`, because a handoff without YAML does not allow code changes.
+**Old handoffs** in `.harness/state/tasks/` without a YAML part at the top of the file are skipped by the checks. For a task that is still in progress, add the YAML part following `.harness/state/tasks/_TEMPLATE-STANDARD.md`, because a handoff without YAML does not allow code changes.
 
 ## Step 5: Configure the Project
 
 From this step on, work in the project folder (`cd D:\Projects\MyApp`).
 
-**`harness.config.json`**: set the main branch, the push/merge mode (`releaseMode`), the build command, and the test command. Example for .NET:
+**`.harness/config.json`**: set the main branch, the push/merge mode (`releaseMode`), the build command, and the test command. Example for .NET:
 
 ```json
 {
@@ -90,7 +90,7 @@ From this step on, work in the project folder (`cd D:\Projects\MyApp`).
 }
 ```
 
-**`.github/workflows/ci-pr.yml`**: find `PROJECT TOOLCHAIN` and add the step that installs the tools your build/test commands need, for example `actions/setup-node`. If the main branch is not `main`, also change the `branches:` line in this file and `base_ref` in the two templates in `docs/handoffs/`.
+**`.github/workflows/ci-pr.yml`**: find `PROJECT TOOLCHAIN` and add the step that installs the tools your build/test commands need, for example `actions/setup-node`. If the main branch is not `main`, also change the `branches:` line in this file and `base_ref` in the two templates in `.harness/state/tasks/`.
 
 **`.agent/knowledge/`**: fill in the goal, the modules, and the tech stack of the project. In `02-tech-stack.md`, also fill in **Environment & Startup Readiness**: version pins, the command that installs dependencies from scratch, and the command that starts the dev server.
 
@@ -99,7 +99,7 @@ From this step on, work in the project folder (`cd D:\Projects\MyApp`).
 ## Step 6: Check and Commit
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\init.ps1
+powershell -ExecutionPolicy Bypass -File .harness\scripts\init.ps1
 git add -A
 git status
 git commit -m "chore: install AI agent harness"
@@ -112,17 +112,17 @@ Push the branch, open a PR into the main branch, and merge when CI is green.
 ## Step 7: Turn On Full Control
 
 1. On GitHub, turn on branch protection for the main branch and require the `Enforced Harness` check. Without it, a PR with red CI can still be merged.
-2. Check the 4 readiness points in `.agent/knowledge/02-tech-stack.md`: the environment runs from scratch, at least one sample test passes, `PROGRESS.md` and `handoff-status.ps1` work, and the first task is clear. No script checks this list, but once Template Mode is off, a missing build or test command makes CI fail.
-3. In the first task, replace `<Project Name>` with the real name. This task must use `TASK-TEMPLATE.md` and have `.agent/knowledge/**` in its whitelist. From then on, every PR that changes code needs an `APPROVED` handoff.
+2. Check the 4 readiness points in `.agent/knowledge/02-tech-stack.md`: the environment runs from scratch, at least one sample test passes, `.harness/state/progress.md` and `status.ps1` work, and the first task is clear. No script checks this list, but once Template Mode is off, a missing build or test command makes CI fail.
+3. In the first task, replace `<Project Name>` with the real name. This task must use `_TEMPLATE-STANDARD.md` and have `.agent/knowledge/**` in its whitelist. From then on, every PR that changes code needs an `APPROVED` handoff.
 
-To begin, put your requirement documents in `01_Input/`. This is your folder: add, edit, and delete files at any time, while agents may only read it. Then call `@arch` in your IDE. Daily work is described in [docs/QUICKSTART.md](docs/QUICKSTART.md).
+To begin, put your requirement documents in `docs/inputs/`. This is your folder: add, edit, and delete files at any time, while agents may only read it. Then call `@arch` in your IDE. Daily work is described in [.harness/guide/QUICKSTART.md](.harness/guide/QUICKSTART.md).
 
 ## When Other Members Clone the Project
 
 They do not need the template. Each person runs this once in the project folder to create the skill folders for the IDEs, because those are not stored in Git:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\init.ps1
+powershell -ExecutionPolicy Bypass -File .harness\scripts\init.ps1
 ```
 
 ## Update the Harness Later
@@ -130,18 +130,18 @@ powershell -ExecutionPolicy Bypass -File scripts\init.ps1
 ```powershell
 cd D:\Tools\AppInHouse-Agents
 git pull
-powershell -ExecutionPolicy Bypass -File scripts\install-harness.ps1 -Target D:\Projects\MyApp -DryRun
-powershell -ExecutionPolicy Bypass -File scripts\install-harness.ps1 -Target D:\Projects\MyApp
+powershell -ExecutionPolicy Bypass -File .harness\scripts\install.ps1 -Target D:\Projects\MyApp -DryRun
+powershell -ExecutionPolicy Bypass -File .harness\scripts\install.ps1 -Target D:\Projects\MyApp
 ```
 
-Files you changed are kept. Then do Step 4 and Step 6 again. The update PR needs a handoff; a sample whitelist is in section 8 of [docs/USAGE_GUIDE.md](docs/USAGE_GUIDE.md).
+Files you changed are kept. Then do Step 4 and Step 6 again. The update PR needs a handoff; a sample whitelist is in section 8 of [.harness/guide/USAGE_GUIDE.md](.harness/guide/USAGE_GUIDE.md).
 
-An update does not change the `ask`/`auto` mode in use. To change it, edit the `releaseMode` line in `harness.config.json`, or add `-Mode` to the command above.
+An update does not change the `ask`/`auto` mode in use. To change it, edit the `releaseMode` line in `.harness/config.json`, or add `-Mode` to the command above.
 
 **Updating from 2.20.0 or earlier:** `AGENTS.md` and the entry files of the AI tools are short now, and each rule is in one place.
 
 - The state machine and the review rules moved from `AGENTS.md` to `.agent/rules/07-agent-state-rules.md`, the lanes to `.agent/workflows/00-request-intake.md`, and the language rule to `.agent/rules/00-cowork-and-handoff-rules.md`.
-- If you changed `AGENTS.md` or a harness `SKILL.md`, `verify-adapters.ps1` reports an error until you merge the new version: files that every role reads are listed only in `AGENTS.md`, which may have at most 80 lines and 8 KB. Put the project's own rules in `.agent/rules/`.
+- If you changed `AGENTS.md` or a harness `SKILL.md`, `check-adapters.ps1` reports an error until you merge the new version: files that every role reads are listed only in `AGENTS.md`, which may have at most 80 lines and 8 KB. Put the project's own rules in `.agent/rules/`.
 - `@qa` is part of every review. A handoff in progress whose review names only `@sec` fails: let `@qa` review it too.
 
 **Updating from 2.17.0 or earlier:** `02-tech-stack.md` has a new section, **Environment & Startup Readiness**. An update never changes the files in `.agent/knowledge/`, so copy the section from the template if you want it.
@@ -155,13 +155,13 @@ An update does not change the `ask`/`auto` mode in use. To change it, edit the `
 
 **Updating from 2.12.0 or earlier:** all harness documents are now in English.
 
-- `docs/QUICKSTART.vi.md` is replaced by `docs/QUICKSTART.md`. The old file is removed unless you changed it; update your own links to it.
+- `docs/QUICKSTART.vi.md` is replaced by `.harness/guide/QUICKSTART.md`. The old file is removed unless you changed it; update your own links to it.
 - Agents now write files in English, including handoffs, plans, and reports. Text that your application shows to its users is not affected, and files that already exist in another language keep it. The full rule is item 5 of `.agent/rules/00-cowork-and-handoff-rules.md`.
 
 **Updating from 2.11.0 or earlier:** the list of files each role must read is now in one place, the **Read First** section of `.agent/skills/<role>/SKILL.md`.
 
 - 6 duplicated rule files in `.cursor/rules/` (01 to 03) and `.github/instructions/` are removed, except those you changed.
-- If you changed a harness `SKILL.md`, the 8 files in `.claude/agents/`, the Cursor commands, or the Copilot prompts, `verify-adapters.ps1` reports an error until you merge the new version: these files only point to `SKILL.md` and hold no reading list of their own. For entry files such as `CLAUDE.md` and `GEMINI.md` it only warns. Put the project's own rules in `.agent/rules/`.
+- If you changed a harness `SKILL.md`, the 8 files in `.claude/agents/`, the Cursor commands, or the Copilot prompts, `check-adapters.ps1` reports an error until you merge the new version: these files only point to `SKILL.md` and hold no reading list of their own. For entry files such as `CLAUDE.md` and `GEMINI.md` it only warns. Put the project's own rules in `.agent/rules/`.
 
 **Updating from 2.10.0 or earlier:** there are two more checks on handoffs in progress:
 
@@ -205,5 +205,5 @@ git clean -fd
 | `Target is not the root of a Git repository` | Point `-Target` to the root folder of the repo, or run `git init` there |
 | `Target already has harness ..., newer than this checkout` | Your template is out of date, run `git pull` in the template folder |
 | `does not reference expected contract pattern 'AGENTS\.md'` | The named file does not mention `AGENTS.md` yet, see Step 4 |
-| `buildCommand is not configured` | Fill in `buildCommand` in `harness.config.json` |
+| `buildCommand is not configured` | Fill in `buildCommand` in `.harness/config.json` |
 | `Diff has ... changed file(s) without any added or modified handoff` | The PR has no handoff. If this is the installation PR, see the note about `<Project Name>` in Step 5 |

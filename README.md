@@ -4,9 +4,9 @@ A clean, tool-agnostic **Development Harness** for running multiple AI coding ag
 
 > **Installation**: See **[INSTALL.md](INSTALL.md)**.
 >
-> **Daily use, quick start**: See **[docs/QUICKSTART.md](docs/QUICKSTART.md)**.
+> **Daily use, quick start**: See **[.harness/guide/QUICKSTART.md](.harness/guide/QUICKSTART.md)**.
 >
-> **Full Step-by-Step Manual**: See **[docs/USAGE_GUIDE.md](docs/USAGE_GUIDE.md)** and **[docs/compatibility/IDE-ADAPTER-MATRIX.md](docs/compatibility/IDE-ADAPTER-MATRIX.md)**.
+> **Full Step-by-Step Manual**: See **[.harness/guide/USAGE_GUIDE.md](.harness/guide/USAGE_GUIDE.md)** and **[.harness/guide/IDE-ADAPTER-MATRIX.md](.harness/guide/IDE-ADAPTER-MATRIX.md)**.
 
 ---
 
@@ -15,8 +15,6 @@ A clean, tool-agnostic **Development Harness** for running multiple AI coding ag
 ```text
 AppInHouse-Agents/
 ├── AGENTS.md                   # [CORE CONTRACT] Start rule, reading list, 8 roles, invariants (max 80 lines)
-├── PROGRESS.md                 # 1-page session summary (read in 30s at session start)
-├── harness.config.json         # Project settings: main branch, build/test commands, extra high-risk paths
 │
 ├── .agent/                     # [SHARED KWSR BRAIN — SINGLE SOURCE OF TRUTH]
 │   ├── knowledge/              # Project overview & tech stack reference
@@ -25,33 +23,35 @@ AppInHouse-Agents/
 │   ├── workflows/              # Request intake (ask first) & end-to-end workflow
 │   └── local.config.example.json # Example for external/temporary skill folders (gitignored)
 │
-├── 01_Input/                   # [USER-OWNED] Source docs: users edit freely, agents only read
-├── 02_Process/                 # [WAVE PLANNING] plans/, audits/ & optional features.json (from features.example.json)
-├── 03_Output/                  # [HUMAN-FACING DELIVERABLES] guides/ & reports/
-│
-├── docs/                       # [ENGINEERING RECORDS IN GIT]
-│   ├── USAGE_GUIDE.md          # Complete setup & daily prompt playbook
-│   ├── QUALITY-TEMPLATE.md     # Module quality scores over time (copy to docs/QUALITY.md)
-│   ├── architecture/           # ADR-TEMPLATE.md & accepted ADRs
-│   ├── compatibility/          # IDE-ADAPTER-MATRIX.md (per-IDE sync & smoke-test matrix)
-│   ├── handoffs/               # TASK-TEMPLATE.md, MINI-TASK-TEMPLATE.md (YAML + implementer + review_history)
+├── docs/                       # [PROJECT RECORDS — WHAT]
+│   ├── inputs/                 # User-owned source docs: users edit freely, agents only read
+│   ├── outputs/                # Human-facing deliverables: guides/, reports/ & audits/
+│   ├── decisions/              # ADR-TEMPLATE.md & accepted ADRs
 │   ├── roles/CODE_REVIEWER.md  # Independent review standard (max 3 rounds → BLOCKED_RESCOPE)
 │   └── runbooks/               # Operations runbooks
 │
-├── scripts/                    # [ENFORCEMENT LAYER — PowerShell 5.1 & pwsh 7+]
+├── .harness/                   # [HARNESS — HOW & STATE]
 │   ├── VERSION                 # Harness version
-│   ├── install-harness.ps1     # Installs or updates the harness in another repository (template repo only)
-│   ├── init.ps1                # One-command workspace bootstrap (sync + verify + preflight)
-│   ├── verify.ps1              # All checks before a review with one command (-Quick: handoff only)
-│   ├── preflight.ps1           # Git status + Handoff + Build/Test
-│   ├── validate-handoff.ps1    # Enforces YAML schema, review_history, commit binding & full Git diff whitelist
-│   ├── handoff-status.ps1      # Scans YAML frontmatter for status, AC progress, stale commit & alerts
-│   ├── verify-features.ps1     # Optional feature list: schema, active limit, owned paths, verify one feature
-│   ├── sync-adapters.ps1       # Validates SKILL.md & syncs (-Sync / -Check; .github/skills/ committed for CI)
-│   ├── verify-adapters.ps1     # Smoke-tests adapter entrypoints, hooks JSON, rules & skill sync
-│   ├── lib/                    # Shared helpers (config loading, Git calls)
-│   ├── tests/                  # Regression tests for the gates and the installer
-│   └── hooks/                  # UserPromptSubmit, PreToolUse & Stop guards
+│   ├── config.json             # Project settings: main branch, build/test commands, extra high-risk paths
+│   ├── state/                  # What is going on
+│   │   ├── progress.md         # 1-page session summary (read in 30s at session start)
+│   │   ├── tasks/              # One file per task; _TEMPLATE-STANDARD.md, _TEMPLATE-FAST.md
+│   │   ├── plans/              # Wave plans
+│   │   └── feature_list.example.json # Copy to feature_list.json (optional)
+│   ├── guide/                  # USAGE_GUIDE, QUICKSTART, QUALITY-TEMPLATE, IDE-ADAPTER-MATRIX
+│   ├── hooks/                  # UserPromptSubmit, PreToolUse & Stop guards
+│   └── scripts/                # [ENFORCEMENT LAYER — PowerShell 5.1 & pwsh 7+]
+│       ├── install.ps1         # Installs or updates the harness in another repository (template repo only)
+│       ├── init.ps1            # One-command workspace bootstrap (sync + verify + preflight)
+│       ├── verify.ps1          # All checks before a review with one command (-Quick: handoff only)
+│       ├── preflight.ps1       # Git status + Handoff + Build/Test
+│       ├── validate-handoff.ps1 # Enforces YAML schema, review_history, commit binding & full Git diff whitelist
+│       ├── status.ps1          # Scans YAML frontmatter for status, AC progress, stale commit & alerts
+│       ├── verify-features.ps1 # Optional feature list: schema, active limit, owned paths, verify one feature
+│       ├── sync-adapters.ps1   # Validates SKILL.md & syncs (-Sync / -Check; .github/skills/ committed for CI)
+│       ├── check-adapters.ps1  # Smoke-tests adapter entrypoints, hooks JSON, rules & skill sync
+│       ├── lib/                # Shared helpers (paths, config loading, Git calls)
+│       └── tests/              # Regression tests for the gates and the installer
 │
 └── [MULTI-IDE ADAPTERS — POINTERS TO CORE]
     ├── GEMINI.md               # Antigravity / Gemini
@@ -67,26 +67,26 @@ AppInHouse-Agents/
 
 1. **Install into your repository** (new or existing), from a checkout of this template:
    ```powershell
-   powershell -ExecutionPolicy Bypass -File scripts\install-harness.ps1 -Target D:\Projects\MyApp
+   powershell -ExecutionPolicy Bypass -File .harness\scripts\install.ps1 -Target D:\Projects\MyApp
    ```
    It asks whether agents may push and merge on their own after you approve a task (`-Mode ask` or `-Mode auto` skips the question). Your existing files are never overwritten. For a brand-new repository you can also click **Use this template** on GitHub.
 2. **Fill in project specifics**:
    - `.agent/knowledge/01-project-overview.md` and `.agent/knowledge/02-tech-stack.md` (keep `<Project Name>` for now)
-   - `buildCommand`, `testCommand` and `mainBranch` in `harness.config.json`
+   - `buildCommand`, `testCommand` and `mainBranch` in `.harness/config.json`
    - Toolchain setup step in `.github/workflows/ci-pr.yml` (and its `branches:` filter if the main branch is not `main`)
 3. **Bootstrap & verify**:
    ```powershell
-   powershell -ExecutionPolicy Bypass -File scripts\init.ps1
+   powershell -ExecutionPolicy Bypass -File .harness\scripts\init.ps1
    ```
    Before you replace `<Project Name>` and leave Template Mode, go through the 4 readiness points at the end of `.agent/knowledge/02-tech-stack.md`.
 
 To update a project later, pull this template and run the same install command again.
 
-See **[docs/USAGE_GUIDE.md](docs/USAGE_GUIDE.md)** for full daily workflows and prompt templates.
+See **[.harness/guide/USAGE_GUIDE.md](.harness/guide/USAGE_GUIDE.md)** for full daily workflows and prompt templates.
 
 ## Advanced Operations (Optional)
 
-- **[Fresh Session Test](docs/USAGE_GUIDE.md#10-fresh-session-test)**: 5 questions that show whether the repository explains itself.
-- **[Feature list](docs/USAGE_GUIDE.md#11-optional-machine-readable-feature-list)**: `02_Process/features.json` with one verification command per feature, checked by `scripts/verify-features.ps1`. It does not replace the review of a task.
-- **[Parallel tasks](docs/USAGE_GUIDE.md#12-parallel-tasks-with-git-worktrees)**: 2–3 tasks at once in separate Git worktrees, never more than you can review.
-- **[Goals and scheduled runs](docs/USAGE_GUIDE.md#13-goal-vs-scheduled-automations)**: which one to use, and 4 risks to check in long-running automation.
+- **[Fresh Session Test](.harness/guide/USAGE_GUIDE.md#10-fresh-session-test)**: 5 questions that show whether the repository explains itself.
+- **[Feature list](.harness/guide/USAGE_GUIDE.md#11-optional-machine-readable-feature-list)**: `.harness/state/feature_list.json` with one verification command per feature, checked by `.harness/scripts/verify-features.ps1`. It does not replace the review of a task.
+- **[Parallel tasks](.harness/guide/USAGE_GUIDE.md#12-parallel-tasks-with-git-worktrees)**: 2–3 tasks at once in separate Git worktrees, never more than you can review.
+- **[Goals and scheduled runs](.harness/guide/USAGE_GUIDE.md#13-goal-vs-scheduled-automations)**: which one to use, and 4 risks to check in long-running automation.

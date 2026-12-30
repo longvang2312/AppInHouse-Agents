@@ -1,6 +1,6 @@
 # AGENTS.md — Entry Point for All AI Agents & IDEs
 
-One contract for every AI tool. This file holds the start rule, the reading list, the roles, and the invariants; every detail lives in exactly one other file, named here. Keep it below 80 lines and 8 KB: `scripts/verify-adapters.ps1` fails above that.
+One contract for every AI tool. This file holds the start rule, the reading list, the roles, and the invariants; every detail lives in exactly one other file, named here. Keep it below 80 lines and 8 KB: `.harness/scripts/check-adapters.ps1` fails above that.
 
 ## 1. STOP Before You Edit
 
@@ -12,7 +12,7 @@ One contract for every AI tool. This file holds the start rule, the reading list
 
 At the start of every session, whatever your role, read these files; then your role's `SKILL.md` (Section 3) and what its own **Read First** section adds:
 
-- `PROGRESS.md`, then run `scripts/handoff-status.ps1`
+- `.harness/state/progress.md`, then run `.harness/scripts/status.ps1`
 - `.agent/knowledge/01-project-overview.md` and `.agent/knowledge/02-tech-stack.md`
 - `.agent/rules/00-cowork-and-handoff-rules.md` — folders, file ownership, language
 - `.agent/rules/01-architecture-and-code-rules.md` — code and module boundaries
@@ -33,7 +33,7 @@ Called by an alias, adopt that role. Without an alias, pick the role from this t
 | `@db` | `03-data-engineer` | Schema, migrations, indexes, seed data, with their tests | — |
 | `@qa` | `04-qa-engineer` | **Every** review: re-runs the checks, tries the main flow, grades the tests. Writes no code and no tests | Section 5 of the handoff |
 | `@sec` | `05-security-reviewer` | Security review next to `@qa`: always for high-risk work, else when `@qa` sees a security sign | Security findings |
-| `@doc` | `06-documentation-engineer` | Documentation that matches the code | `README.md`, API contract, `03_Output/` |
+| `@doc` | `06-documentation-engineer` | Documentation that matches the code | `README.md`, API contract, `docs/outputs/` |
 | `@fe` | `07-frontend-ui-ux` | UI, with unit, component, and E2E tests | — |
 | `@ops` | `08-devops-deployment` | Git, PRs, CI, packaging, releases | Runbooks, CI, Docker |
 
@@ -43,15 +43,15 @@ Called by an alias, adopt that role. Without an alias, pick the role from this t
 
 ## 4. Invariants
 
-1. **Only the user writes to `01_Input/`.** Agents read it and never create, change, or delete files there, also when no hook stops them.
-2. **The handoff is the only source of task status**: `docs/handoffs/<module>/TASK-*.md`. `PROGRESS.md` and `03_Output/reports/` only summarize it.
+1. **Only the user writes to `docs/inputs/`.** Agents read it and never create, change, or delete files there, also when no hook stops them.
+2. **The handoff is the only source of task status**: `.harness/state/tasks/<module>/TASK-*.md`. `.harness/state/progress.md` and `docs/outputs/reports/` only summarize it.
 3. **Whitelist**: change only files matched by the `whitelist` of the active handoff.
-4. **One status change = one commit**, one step at a time, and only when `scripts/validate-handoff.ps1` passes.
+4. **One status change = one commit**, one step at a time, and only when `.harness/scripts/validate-handoff.ps1` passes.
 5. **At most 3 review rounds**, then `BLOCKED_RESCOPE`: stop and reconsider with the user.
 6. **High-risk work** (database, login, access, security, secrets, CI, harness files) is never Fast Lane and needs `@qa + @sec`.
 7. **Real tools and real evidence**: install nothing without the user's yes, invent no tool or result, and report what could not run as `NOT VERIFIED`.
 8. **Codebase truth**: never document something as live that the code does not do.
-9. **Ask again** before anything outside the confirmed summary (a new file, behavior, or dependency; never just widen the whitelist), and before `APPROVED`, deployment, production or infrastructure changes, and deletion. Push and merge follow `releaseMode` in `harness.config.json`: `ask` (default) = ask every time; `auto` = no extra question once the user approved the task and CI passed.
+9. **Ask again** before anything outside the confirmed summary (a new file, behavior, or dependency; never just widen the whitelist), and before `APPROVED`, deployment, production or infrastructure changes, and deletion. Push and merge follow `releaseMode` in `.harness/config.json`: `ask` (default) = ask every time; `auto` = no extra question once the user approved the task and CI passed.
 10. **Every file in English**, chat in the user's language (default: Vietnamese with English technical terms). Exceptions: Rule 00, item 5.
 11. **Runtime agents of the product never inherit these rights** (shell, repository, file system): Rule 01, item 9.
 12. **The harness template repository itself** gets no handoff, plan, ADR, or report files: "The Template Repository Itself" in `00-request-intake.md`.
@@ -59,10 +59,10 @@ Called by an alias, adopt that role. Without an alias, pick the role from this t
 ## 5. Commands
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\init.ps1            # set up the workspace, sync skills
-powershell -ExecutionPolicy Bypass -File scripts\handoff-status.ps1  # status of all tasks
-powershell -ExecutionPolicy Bypass -File scripts\verify.ps1          # all checks before a review
-powershell -ExecutionPolicy Bypass -File scripts\verify.ps1 -Quick   # handoff, whitelist and commits only
+powershell -ExecutionPolicy Bypass -File .harness\scripts\init.ps1            # set up the workspace, sync skills
+powershell -ExecutionPolicy Bypass -File .harness\scripts\status.ps1          # status of all tasks
+powershell -ExecutionPolicy Bypass -File .harness\scripts\verify.ps1          # all checks before a review
+powershell -ExecutionPolicy Bypass -File .harness\scripts\verify.ps1 -Quick   # handoff, whitelist and commits only
 ```
 
-Every script and its options: `docs/USAGE_GUIDE.md`, Section 6. How each AI tool loads this contract: `docs/compatibility/IDE-ADAPTER-MATRIX.md`.
+Every script and its options: `.harness/guide/USAGE_GUIDE.md`, Section 6. How each AI tool loads this contract: `.harness/guide/IDE-ADAPTER-MATRIX.md`.

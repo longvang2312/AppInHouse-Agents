@@ -1,0 +1,20 @@
+[
+  {
+    "id": "F01",
+    "behavior": "A manager can download the filtered order list as a CSV file",
+    "verification": "npm test -- orders-export",
+    "state": "active",
+    "handoff": ".harness/state/tasks/orders/TASK-001-orders-export.md",
+    "owned_paths": ["src/orders/"],
+    "evidence": ""
+  },
+  {
+    "id": "F02",
+    "behavior": "An invoice shows the VAT amount for each line",
+    "verification": "npm test -- invoice-vat",
+    "state": "not_started",
+    "handoff": "",
+    "owned_paths": ["src/billing/"],
+    "evidence": ""
+  }
+]

@@ -32,7 +32,7 @@ Applies to every AI agent and IDE. Users often state a wish in one sentence ("I 
 A subagent cannot talk to the user: it returns its open questions to the agent that started it.
 
 ## Step 1 — Look Before Asking (read-only)
-Read `PROGRESS.md`, the relevant files in `01_Input/`, and the code involved. Never ask the user something the repository already answers (for example whether code exists or which framework it uses); say what you found in one line instead.
+Read `.harness/state/progress.md`, the relevant files in `docs/inputs/`, and the code involved. Never ask the user something the repository already answers (for example whether code exists or which framework it uses); say what you found in one line instead.
 
 ## Step 2 — Ask What Is Still Unclear
 Ask only questions whose answer would change the result:
@@ -50,7 +50,7 @@ How to ask:
 - Tests, independent review, and the security gates are always part of the work: never ask whether to include them and never list them under "will not do". For access and personal data, recommend the safer choice (sign-in required, least access).
 - An answer, including "use your recommendations", is not yet permission to start: continue with Step 3.
 - If an answer opens a new question, ask again. Stop when the remaining unknowns would not change the result; list those as assumptions in Step 3.
-- If two statements conflict (chat, `01_Input/`, existing code), show the conflict and let the user decide.
+- If two statements conflict (chat, `docs/inputs/`, existing code), show the conflict and let the user decide.
 
 ## Choose the Lane
 
@@ -58,12 +58,12 @@ Decide by risk, not by the number of files alone:
 
 | Risk | Lane | Template |
 | :--- | :--- | :--- |
-| Low-risk, isolated change (CSS or copy fix, small non-security bug, at most 3 files) | **Fast Lane** | `MINI-TASK-TEMPLATE.md` |
-| New feature, several modules, or a change to a public API contract | **Standard Lane** | `TASK-TEMPLATE.md` |
-| **Any** change to the database or entity schema, login or access, security, secrets, or production CI/CD, even 1 file | **Standard Lane (mandatory)** | `TASK-TEMPLATE.md` |
-| Unclear scope or effect | **Standard Lane**, or clarify with `@arch` first | `TASK-TEMPLATE.md` |
+| Low-risk, isolated change (CSS or copy fix, small non-security bug, at most 3 files) | **Fast Lane** | `_TEMPLATE-FAST.md` |
+| New feature, several modules, or a change to a public API contract | **Standard Lane** | `_TEMPLATE-STANDARD.md` |
+| **Any** change to the database or entity schema, login or access, security, secrets, or production CI/CD, even 1 file | **Standard Lane (mandatory)** | `_TEMPLATE-STANDARD.md` |
+| Unclear scope or effect | **Standard Lane**, or clarify with `@arch` first | `_TEMPLATE-STANDARD.md` |
 
-The Fast Lane skips the planning in `01_Input/` and `02_Process/`, **never** the quality gates: whitelist, AC, preflight, commit-bound verification, and independent review still apply.
+The Fast Lane skips the planning in `docs/inputs/` and `.harness/state/plans/`, **never** the quality gates: whitelist, AC, preflight, commit-bound verification, and independent review still apply.
 
 ## Step 3 — Summarize and Wait
 Send this summary with every label translated into the user's language (no English labels for a Vietnamese user), end with one clear question, then **stop**:
@@ -89,7 +89,7 @@ After the yes, work through `.agent/workflows/01-end-to-end-workflow.md` without
 
 This also holds for a one-line change: use the Fast Lane handoff, but do not edit the file and stop there. If a step cannot run (no test command, a missing tool, a command was denied), tell the user which one and why. Commit every status change on its own (`.agent/rules/07-agent-state-rules.md`).
 
-Record the agreement in the handoff: YAML `requirements_confirmed: YYYY-MM-DD`, and the summary with the user's answers in Section 1. `scripts/validate-handoff.ps1` rejects a handoff that leaves `PENDING` while this field is still `null`. For several tasks agreed in one summary, record the same agreement in each handoff.
+Record the agreement in the handoff: YAML `requirements_confirmed: YYYY-MM-DD`, and the summary with the user's answers in Section 1. `.harness/scripts/validate-handoff.ps1` rejects a handoff that leaves `PENDING` while this field is still `null`. For several tasks agreed in one summary, record the same agreement in each handoff.
 
 Start the independent review in a subagent or a new session. If the tool has neither, stop at `READY_FOR_REVIEW` and tell the user what to type next.
 
@@ -119,11 +119,11 @@ A closed handoff stays in the repository as history and never authorizes changes
 
 ## The Template Repository Itself
 
-Applies only to the harness template repository: it contains `scripts/install-harness.ps1`, and `.agent/knowledge/01-project-overview.md` still has `<Project Name>`. Everything in it is copied into projects, so create no handoff, plan, ADR, or report files there. The rest stays: summary and yes, a branch, tests, commits, and an independent review by a subagent. Report the results in the chat and the commit message.
+Applies only to the harness template repository: it contains `.harness/scripts/install.ps1`, and `.agent/knowledge/01-project-overview.md` still has `<Project Name>`. Everything in it is copied into projects, so create no handoff, plan, ADR, or report files there. The rest stays: summary and yes, a branch, tests, commits, and an independent review by a subagent. Report the results in the chat and the commit message.
 
 ## Release Mode — Push and Merge
 
-The user chooses this per project: `releaseMode` in `harness.config.json` (missing = `ask`). Never change it unless the user asks for exactly that.
+The user chooses this per project: `releaseMode` in `.harness/config.json` (missing = `ask`). Never change it unless the user asks for exactly that.
 
 | Mode | What agents do |
 | :--- | :--- |
@@ -131,7 +131,7 @@ The user chooses this per project: `releaseMode` in `harness.config.json` (missi
 | `auto` | The user's yes to `APPROVED` also covers releasing that task: follow the steps below without asking again |
 
 Steps in `auto`, only for work done in the task itself:
-1. **Push the task branch and open the pull request** when the handoff is `APPROVED`, `scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit -RequireApproved` passes, and the diff holds no secrets and no files from outside the task.
+1. **Push the task branch and open the pull request** when the handoff is `APPROVED`, `.harness/scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit -RequireApproved` passes, and the diff holds no secrets and no files from outside the task.
 2. **Merge the pull request** when CI has finished and passed on its exact latest commit and there is no conflict. CI that is missing, paused, skipped, still running, or red is not a pass.
 
 In both modes, always ask before: a force push, pushing or merging straight into the main branch without a pull request, bypassing checks or branch protection, a change to `.github/workflows/` or secrets, deleting a remote branch, and any merge that would deploy to production. If a step in `auto` cannot be met, stop and tell the user which one.

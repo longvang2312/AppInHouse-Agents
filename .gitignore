@@ -1,5 +1,5 @@
 # Generated skills in .agents/skills/, .claude/skills/ and .cursor/skills/ are ignored by a .gitignore that
-# scripts/sync-adapters.ps1 writes inside each folder, so skills the project adds there can be committed.
+# .harness/scripts/sync-adapters.ps1 writes inside each folder, so skills the project adds there can be committed.
 
 # Local developer-only skill paths and personal MCP overrides
 .agent/local.config.json

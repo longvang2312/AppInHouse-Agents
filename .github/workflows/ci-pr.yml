@@ -2,7 +2,7 @@ name: PR Quality & Harness Gate
 
 on:
   pull_request:
-    branches: [main] # keep in sync with mainBranch in harness.config.json
+    branches: [main] # keep in sync with mainBranch in .harness/config.json
 
 permissions:
   contents: read
@@ -21,37 +21,37 @@ jobs:
       - name: Verify Committed Adapters & Zero Drift (.github/skills/)
         shell: pwsh
         run: |
-          ./scripts/verify-adapters.ps1 -CiOnly
+          ./.harness/scripts/check-adapters.ps1 -CiOnly
 
       - name: Validate Handoff Schema, Whitelist, Commit Binding, Maker-Checker & Fast Lane
         shell: pwsh
         run: |
-          ./scripts/validate-handoff.ps1 -BaseRef "origin/${{ github.base_ref }}" -CheckGitDiff -CheckCommit -RequireApproved
+          ./.harness/scripts/validate-handoff.ps1 -BaseRef "origin/${{ github.base_ref }}" -CheckGitDiff -CheckCommit -RequireApproved
 
       # One harness script per step: a later script would overwrite the exit code of an earlier one
       - name: Show Handoff Status
         if: always()
         shell: pwsh
         run: |
-          ./scripts/handoff-status.ps1
+          ./.harness/scripts/status.ps1
 
       - name: Run Harness Regression Tests
         shell: pwsh
         run: |
-          ./scripts/tests/run-tests.ps1
+          ./.harness/scripts/tests/run-tests.ps1
 
-      - name: Test 01_Input/ Agent Guard
+      - name: Test docs/inputs/ Agent Guard
         shell: pwsh
         run: |
-          ./scripts/tests/input-guard-tests.ps1
+          ./.harness/scripts/tests/input-guard-tests.ps1
 
       - name: Test Harness Installer (template repository only)
-        if: ${{ hashFiles('scripts/install-harness.ps1') != '' }}
+        if: ${{ hashFiles('.harness/scripts/install.ps1') != '' }}
         shell: pwsh
         run: |
-          ./scripts/tests/install-tests.ps1
+          ./.harness/scripts/tests/install-tests.ps1
 
-      # PROJECT TOOLCHAIN: install what buildCommand/testCommand in harness.config.json need, e.g.
+      # PROJECT TOOLCHAIN: install what buildCommand/testCommand in .harness/config.json need, e.g.
       # - uses: actions/setup-node@v4
       #   with:
       #     node-version: 22
@@ -59,4 +59,4 @@ jobs:
       - name: Run Preflight Check
         shell: pwsh
         run: |
-          ./scripts/preflight.ps1 -Test -RequireCleanWorkingTree -BaseRef "origin/${{ github.base_ref }}"
+          ./.harness/scripts/preflight.ps1 -Test -RequireCleanWorkingTree -BaseRef "origin/${{ github.base_ref }}"

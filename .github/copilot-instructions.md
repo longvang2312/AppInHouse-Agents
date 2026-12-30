@@ -4,4 +4,4 @@
 
 **Then read** `AGENTS.md` with every file in its Section 2, and the `SKILL.md` of your role (`.agent/skills/<role>/SKILL.md`) with every file in its **Read First** section. Rules live only there; add none here.
 
-**No hooks run in this tool**: `01_Input/` stays read-only and the whitelist holds even when nothing stops you.
+**No hooks run in this tool**: `docs/inputs/` stays read-only and the whitelist holds even when nothing stops you.

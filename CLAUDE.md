@@ -4,4 +4,4 @@
 
 **Then read** `AGENTS.md` with every file in its Section 2, and the `SKILL.md` of your role (`.agent/skills/<role>/SKILL.md`) with every file in its **Read First** section. Rules live only there; add none here.
 
-**Claude Code only**: the subagents in `.claude/agents/` point to the same skills; give each review to a new `qa-agent`. The hooks in `.claude/settings.json` guard `01_Input/`, push, merge, and installs, and hold back a turn that changed code without a valid handoff and review.
+**Claude Code only**: the subagents in `.claude/agents/` point to the same skills; give each review to a new `qa-agent`. The hooks in `.claude/settings.json` guard `docs/inputs/`, push, merge, and installs, and hold back a turn that changed code without a valid handoff and review.

@@ -17,8 +17,8 @@ Applies to any AI agent or IDE invoked as **`@qa`** or **`@sec`**. `@qa` is part
 ## 2. 6-Step Review Protocol
 
 1. **Read spec before code**: Inspect YAML frontmatter and Sections 1–3 before reading Section 4 and the git diff.
-2. **Verify independently**: Never trust Section 4 claims — re-run `scripts/preflight.ps1 -Test` and `scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit`. Evidence for a command or tool that does not exist is a **Blocker**. What you cannot run yourself is `NOT VERIFIED` in Section 5, and its AC stays unchecked; install nothing without the user's yes.
-3. **Audit Whitelist, Commit Binding & Lane Risk**: Confirm `verification.commit` is `HEAD` or an ancestor of `HEAD` with only the handoff file, `PROGRESS.md`, unverified handoffs of other tasks, or files merged unchanged from the base branch changed afterward, every changed/added/deleted/renamed file matches `whitelist`, and no DB/Auth/Security/Prod CI change or > 3 files slipped into `lane: FAST`.
+2. **Verify independently**: Never trust Section 4 claims — re-run `.harness/scripts/preflight.ps1 -Test` and `.harness/scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit`. Evidence for a command or tool that does not exist is a **Blocker**. What you cannot run yourself is `NOT VERIFIED` in Section 5, and its AC stays unchecked; install nothing without the user's yes.
+3. **Audit Whitelist, Commit Binding & Lane Risk**: Confirm `verification.commit` is `HEAD` or an ancestor of `HEAD` with only the handoff file, `.harness/state/progress.md`, unverified handoffs of other tasks, or files merged unchanged from the base branch changed afterward, every changed/added/deleted/renamed file matches `whitelist`, and no DB/Auth/Security/Prod CI change or > 3 files slipped into `lane: FAST`.
 4. **Verify the 5 QA & Security Gates**:
    - AC coverage & real assertions (happy path, boundary values, error paths — not just "does not throw").
    - Authentication & Authorization (correct policy/scope, no IDOR/BOLA or privilege escalation).

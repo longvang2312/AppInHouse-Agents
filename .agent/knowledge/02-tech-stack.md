@@ -23,6 +23,6 @@
 Check all 4 before you replace `<Project Name>` in `01-project-overview.md`. No script checks this list:
 
 - [ ] **(a) The environment runs from scratch**: in a fresh clone, the install and dev server commands above work without extra manual steps.
-- [ ] **(b) At least 1 sample test passes**: `buildCommand` and `testCommand` are set in `harness.config.json`, and `scripts/preflight.ps1 -Test` runs that test and prints `All tests passed`.
-- [ ] **(c) Progress tracking works**: `PROGRESS.md` holds real project data instead of placeholders, and `scripts/handoff-status.ps1` runs without errors.
-- [ ] **(d) The first task is clear**: its goal, scope, and acceptance criteria are agreed with the user, and it is named under Next Actions in `PROGRESS.md`.
+- [ ] **(b) At least 1 sample test passes**: `buildCommand` and `testCommand` are set in `.harness/config.json`, and `.harness/scripts/preflight.ps1 -Test` runs that test and prints `All tests passed`.
+- [ ] **(c) Progress tracking works**: `.harness/state/progress.md` holds real project data instead of placeholders, and `.harness/scripts/status.ps1` runs without errors.
+- [ ] **(d) The first task is clear**: its goal, scope, and acceptance criteria are agreed with the user, and it is named under Next Actions in `.harness/state/progress.md`.

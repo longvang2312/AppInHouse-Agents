@@ -11,7 +11,7 @@ After the files for every role (`AGENTS.md`, Section 2): `docs/roles/CODE_REVIEW
 1. Strictly follow `docs/roles/CODE_REVIEWER.md` and `.agent/rules/03-qa-and-security-rules.md`.
 2. **Read-only on code**: NEVER edit or write source code, tests, or configuration files. A missing test, also a missing E2E test of a changed UI flow, is a finding for the implementer.
 3. Verify Whitelist compliance via `git diff --stat`.
-4. Independently run `scripts/preflight.ps1 -Test` and `scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit` (never rely solely on Section 4 claims).
+4. Independently run `.harness/scripts/preflight.ps1 -Test` and `.harness/scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit` (never rely solely on Section 4 claims).
 5. Grade the coverage: every AC has concrete assertions for happy path, boundaries, and error paths.
 6. Record findings (🔴 Blocker / 🟡 Major / 🔵 Minor) and the 4 grades of the Evaluator Rubric (`docs/roles/CODE_REVIEWER.md`, Section 3) in **Section 5**, append an entry to `review_history` (`reviewer != implementer`), and increment `review_round`:
    - 0 Blocker & 0 Major, and no rubric dimension below B → `REVIEW_PASSED`

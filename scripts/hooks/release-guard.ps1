@@ -7,7 +7,7 @@
              for certain (variables, wildcards, unknown options or folders) also asks.
     Installing a tool or adding a dependency always needs a confirmation (.agent/rules/07-agent-state-rules.md);
     restoring what the project already declares does not.
-    Changing releaseMode itself always needs a confirmation. Best effort, by design: it recognizes the command forms
+    Changing releaseMode itself, or the Claude Code settings that start these hooks, always needs a confirmation. Best effort, by design: it recognizes the command forms
     listed in scripts/tests/run-tests.ps1 and cannot see inside scripts or Git aliases. Any internal error asks.
     Compatible with Windows PowerShell 5.1 and PowerShell 7+ (pwsh).
 #>
@@ -75,11 +75,15 @@ function Get-InstallCommand {
 }
 
 try {
-    $payload = [Console]::In.ReadToEnd() | ConvertFrom-Json
+    . (Join-Path $repoRoot 'scripts/lib/harness-common.ps1')
+    $payload = Read-HookPayload
     if ($null -eq $payload -or $null -eq $payload.tool_input) { exit 0 }
 
     if ($payload.tool_name -in @('Edit', 'Write', 'MultiEdit')) {
         $path = [string]$payload.tool_input.file_path
+        if ($path -match '(^|[\\/])\.claude[\\/]settings(\.local)?\.json$') {
+            Request-Confirmation 'This edit changes the Claude Code settings, which can switch off the harness hooks.'
+        }
         if ($path -match '(^|[\\/])harness\.config\.json$') {
             $text = $payload.tool_input | ConvertTo-Json -Depth 5
             # Write replaces the whole file, so it can also drop the setting
@@ -101,11 +105,15 @@ try {
 
     $install = Get-InstallCommand $command
     if ($install) { Request-Confirmation "This installs a tool or adds a dependency, which needs the user's consent: $install" }
-    if ($command -notmatch 'git|gh|/merge|harness') { exit 0 }
+    if ($command -notmatch 'git|gh|/merge|harness|\.claude') { exit 0 }
 
     $writes = '>|\bsed\s+(-\S+\s+)*(-\S*i|--in-place)|\b(perl|python\d?|py|node|jq|tee|cp|mv|rm|sc|Copy-Item|Move-Item|Remove-Item|Set-Content|Add-Content|Out-File)\b|WriteAll|\bgit\b.*\b(checkout|restore)\b'
     if (($command -match 'harness\.config\.json' -and $command -match $writes) -or $command -match 'install-harness\.ps1\b[^;|\r\n]*\s-M') {
         Request-Confirmation 'This command seems to write to harness.config.json, where releaseMode decides whether agents may push and merge without asking.'
+    }
+
+    if ($command -match '\.claude[\\/]settings(\.local)?\.json' -and $command -match $writes) {
+        Request-Confirmation 'This command seems to write to the Claude Code settings, which can switch off the harness hooks.'
     }
 
     $command = $command -replace '\d?>>?\s*("[^"]*"|''[^'']*''|[^\s;&|()$"'']+)', ' ' # other redirections
@@ -158,7 +166,6 @@ try {
     if ($apiFileWrite) { Request-Confirmation 'This call changes files or starts a workflow on the remote directly.' }
     if ($startsRun) { Request-Confirmation 'This starts a workflow or changes a release on the remote, which may deploy.' }
 
-    . (Join-Path $repoRoot 'scripts/lib/harness-common.ps1')
     $config = Get-HarnessConfig -Root $repoRoot
     $ask = $config.releaseMode -ne 'auto'
     $main = $config.mainBranch

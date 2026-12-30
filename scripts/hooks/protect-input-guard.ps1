@@ -2,14 +2,20 @@
 .SYNOPSIS
     PreToolUse Hook: blocks agent tool calls that write to 01_Input/ (the user's own folder; agents only read it).
     Parses the JSON hook payload from stdin (Claude Code hook format). Exits with code 2 to block.
+    Asks the user when the payload cannot be read, because nothing was checked then.
     This hook is the only automatic guard: users may change 01_Input/ freely, and Git/CI cannot tell who did.
     Compatible with Windows PowerShell 5.1 and PowerShell 7+ (pwsh).
 #>
 $ErrorActionPreference = 'SilentlyContinue'
+. (Join-Path (Split-Path -Parent $PSScriptRoot) 'lib\harness-common.ps1')
 . (Join-Path (Split-Path -Parent $PSScriptRoot) 'lib\input-guard.ps1')
 
 $payload = $null
-try { $payload = [Console]::In.ReadToEnd() | ConvertFrom-Json } catch { exit 0 }
+try { $payload = Read-HookPayload } catch {
+    $decision = @{ hookEventName = 'PreToolUse'; permissionDecision = 'ask'; permissionDecisionReason = '[harness] The guard of 01_Input/ could not read this tool call, so it was not checked.' }
+    [Console]::Out.WriteLine((@{ hookSpecificOutput = $decision } | ConvertTo-Json -Compress))
+    exit 0
+}
 if ($null -eq $payload -or $null -eq $payload.tool_input) { exit 0 }
 
 $blocked = $false
@@ -26,7 +32,6 @@ if ($payload.tool_name -in @('Edit', 'Write', 'NotebookEdit')) {
     $here = -not $cwd -or "$cwd/".StartsWith($root.Replace('\', '/') + '/', [System.StringComparison]::OrdinalIgnoreCase)
     $lost = if ($blocked -or -not $here) { '' } else { Get-CommandDiscards $command }
     if ($lost) {
-        . (Join-Path $root 'scripts/lib/harness-common.ps1')
         $show = @(switch ($lost) { 'tracked' { '-uno' } 'untracked' { '-uall' } default { '-uall'; '--ignored' } })
         if (@(Invoke-GitQuiet -C $root status --porcelain @show '--' 01_Input).Count -gt 0) {
             [Console]::Error.WriteLine('[BLOCKED] 01_Input/ holds documents the user has not committed yet, and this command would remove or hide them. Limit it to other paths (e.g. git clean -fd -e 01_Input), or ask the user to commit them first.')

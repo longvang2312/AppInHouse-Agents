@@ -13,8 +13,8 @@ $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 
 try {
     [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
-    $payload = [Console]::In.ReadToEnd() | ConvertFrom-Json
     . (Join-Path $repoRoot 'scripts/lib/harness-common.ps1')
+    $payload = Read-HookPayload
     . (Join-Path $repoRoot 'scripts/lib/turn-state.ps1')
     $config = Get-HarnessConfig -Root $repoRoot
     if (Test-TemplateMode -Root $repoRoot -BaseRefs @("origin/$($config.mainBranch)", $config.mainBranch)) { exit 0 }
@@ -55,7 +55,8 @@ try {
     foreach ($rel in @(Invoke-GitQuiet -C $repoRoot -c core.quotepath=off diff-tree -r --name-only --no-renames $state.tree $tree)) {
         if ($rel -notmatch '^docs/handoffs/.*\.md$' -or $rel -match 'TEMPLATE\.md$') { continue }
         $full = Join-Path $repoRoot $rel
-        if ((Test-Path $full) -and [System.IO.File]::ReadAllText($full) -match '(?m)^status:\s*([A-Z_]+)') { $statuses[$rel] = $Matches[1] }
+        $status = if (Test-Path $full) { Get-HandoffStatus ([System.IO.File]::ReadAllText($full)) } else { '' }
+        if ($status) { $statuses[$rel] = $status }
     }
 
     # The session that wrote the code may not also be its reviewer

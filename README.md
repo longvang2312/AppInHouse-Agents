@@ -20,7 +20,7 @@ AppInHouse-Agents/
 │
 ├── .agent/                     # [SHARED KWSR BRAIN — SINGLE SOURCE OF TRUTH]
 │   ├── knowledge/              # Project overview & tech stack reference
-│   ├── rules/                  # 7 rule files (Always-On / Contextual / Enforced tiers)
+│   ├── rules/                  # 8 rule files (Always-On / Contextual / Enforced tiers)
 │   ├── skills/                 # 8 role SKILL.md files (single source, validated)
 │   ├── workflows/              # Request intake (ask first) & end-to-end workflow
 │   └── local.config.example.json # Example for external/temporary skill folders (gitignored)

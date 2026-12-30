@@ -31,6 +31,52 @@ function Test-TemplateMode {
     return $true
 }
 
+function Clean-YamlScalar {
+    param([string]$Val)
+    if ($null -eq $Val) { return '' }
+    $v = $Val.Trim()
+    # Quoted scalar: take the content up to the closing quote (a trailing comment may follow)
+    if ($v -match '^"([^"]*)"\s*(#.*)?$' -or $v -match "^'([^']*)'\s*(#.*)?$") {
+        return $Matches[1].Trim()
+    }
+    if ($v.StartsWith('#')) { return '' }
+    $hashIdx = $v.IndexOf(' #')
+    if ($hashIdx -ge 0) { $v = $v.Substring(0, $hashIdx).Trim() }
+    $v = $v.Trim('"').Trim("'")
+    if ($v -ieq 'null' -or $v -eq '~') { return '' }
+    return $v
+}
+
+# The status in the frontmatter of a handoff, quoted or with a comment behind it; '' when there is none
+function Get-HandoffStatus {
+    param([string]$Text)
+    if ($Text -notmatch '(?s)\A---\r?\n(.*?)\r?\n---') { return '' }
+    if ($Matches[1] -notmatch '(?m)^status\s*:\s*(.*)$') { return '' }
+    return (Clean-YamlScalar -Val $Matches[1])
+}
+
+# Checkboxes of a handoff. Done and Open: '- [x] **AC1**' at the start of a line, anywhere in the file.
+# OtherOpen: every other open box inside the Acceptance Criteria section (indented, not bold, another bullet).
+# Outside that section other boxes are notes, e.g. the indented bullets of a session checkpoint.
+function Get-AcCounts {
+    param([string]$Text)
+    $standard = '(?m)^-\s*\[ \]\s*\*\*AC'
+    $section = [regex]::Match($Text, '(?ims)^##[ \t]+[^\r\n]*Acceptance Criteria.*?(?=^##?[ \t]|\z)').Value
+    $anyOpen = [regex]::Matches($section, '(?m)^[ \t]*(?:[-*+]|\d+[.)])[ \t]*\[[ \t]*\]').Count
+    return @{
+        Done      = [regex]::Matches($Text, '(?m)^-\s*\[[xX]\]\s*\*\*AC').Count
+        Open      = [regex]::Matches($Text, $standard).Count
+        OtherOpen = [Math]::Max(0, $anyOpen - [regex]::Matches($section, $standard).Count)
+    }
+}
+
+# The JSON that Claude Code sends to a hook. It is UTF-8, but [Console]::In would decode it with the code page of
+# Windows, so a folder name such as 'Du an' with Vietnamese accents would no longer exist. Throws on invalid JSON.
+function Read-HookPayload {
+    $reader = New-Object System.IO.StreamReader([Console]::OpenStandardInput(), (New-Object System.Text.UTF8Encoding $false))
+    return ($reader.ReadToEnd() | ConvertFrom-Json -ErrorAction Stop)
+}
+
 # Handoff statuses that end a task without approval
 $HarnessClosedStatuses = @('FAILED', 'CANCELLED')
 # Statuses without a verified commit: such a handoff may be added or edited next to a verified task

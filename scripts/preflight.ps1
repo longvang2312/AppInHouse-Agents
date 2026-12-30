@@ -57,7 +57,7 @@ try {
 }
 '@
 
-# Runs lintCommand or e2eCommand in its own PowerShell process and sets $script:commandExitCode. An 'exit', a 'cd',
+# Runs one configured command in its own PowerShell process and sets $script:commandExitCode. An 'exit', a 'cd',
 # or a missing tool in the command can then not stop or change the checks after it.
 # The output is not piped or captured: a pipe would wait for background processes the command leaves behind.
 # -Command with plain text, not -EncodedCommand: that makes Windows PowerShell write CLIXML to a redirected stderr.
@@ -144,10 +144,9 @@ try {
     # 4. Layer 2 - Build
     if (-not [string]::IsNullOrWhiteSpace($BuildCommand)) {
         Write-Host "`n[BUILD] $BuildCommand" -ForegroundColor Cyan
-        $global:LASTEXITCODE = 0
-        Invoke-Expression $BuildCommand
-        if ($LASTEXITCODE -ne 0) {
-            Write-Host "[FAIL] Build failed." -ForegroundColor Red
+        Invoke-IsolatedCommand $BuildCommand
+        if ($commandExitCode -ne 0) {
+            Write-Host "[FAIL] Build failed (exit code $commandExitCode)." -ForegroundColor Red
             $failed = $true
         } else {
             Write-Host "[PASS] Build clean." -ForegroundColor Green
@@ -164,10 +163,9 @@ try {
     if ($Test) {
         if (-not [string]::IsNullOrWhiteSpace($TestCommand)) {
             Write-Host "`n[TEST]  $TestCommand" -ForegroundColor Cyan
-            $global:LASTEXITCODE = 0
-            Invoke-Expression $TestCommand
-            if ($LASTEXITCODE -ne 0) {
-                Write-Host "[FAIL] Tests failed." -ForegroundColor Red
+            Invoke-IsolatedCommand $TestCommand
+            if ($commandExitCode -ne 0) {
+                Write-Host "[FAIL] Tests failed (exit code $commandExitCode)." -ForegroundColor Red
                 $failed = $true
             } else {
                 Write-Host "[PASS] All tests passed." -ForegroundColor Green

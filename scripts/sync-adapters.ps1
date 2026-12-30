@@ -54,6 +54,22 @@ function Get-NormalizedContentHash {
     }
 }
 
+# Differences between a skill folder and its copy, over all files (references, scripts, ...), not only SKILL.md
+function Get-SkillDrift {
+    param([string]$Source, [string]$Copy)
+    $names = @{}
+    foreach ($side in @($Source, $Copy)) {
+        $names[$side] = @(Get-ChildItem -LiteralPath $side -Recurse -File -Force | ForEach-Object { $_.FullName.Substring($side.Length + 1) })
+    }
+    foreach ($name in $names[$Source]) {
+        if ($names[$Copy] -notcontains $name) { "'$name' is missing" }
+        elseif ((Get-NormalizedContentHash -FilePath (Join-Path $Source $name)) -ne (Get-NormalizedContentHash -FilePath (Join-Path $Copy $name))) { "'$name' differs" }
+    }
+    foreach ($name in $names[$Copy]) {
+        if ($names[$Source] -notcontains $name) { "'$name' is not in the source (a sync deletes it)" }
+    }
+}
+
 function Test-ValidSkillDir {
     param([string]$DirPath)
     $skillFile = Join-Path $DirPath 'SKILL.md'
@@ -241,19 +257,17 @@ if ($Check) {
             Write-Host "[INFO] Project's own skills in $dest, left alone: $($ownSkills -join ', ')" -ForegroundColor DarkGray
         }
         foreach ($sName in $expectedMap.Keys) {
-            $srcFile = Join-Path $expectedMap[$sName] 'SKILL.md'
             $dstFile = Join-Path (Join-Path $dest $sName) 'SKILL.md'
             if (-not (Test-Path $dstFile)) {
                 Write-Host "[DRIFT] Missing '$sName/SKILL.md' in $dest." -ForegroundColor Red
                 $driftCount++
                 $targetDrift++
             } else {
-                $srcHash = Get-NormalizedContentHash -FilePath $srcFile
-                $dstHash = Get-NormalizedContentHash -FilePath $dstFile
-                if ($srcHash -ne $dstHash -and -not (Test-ReplaceableSkill -Target $t -Name $sName -Source $expectedMap[$sName] -Managed $managedNames)) {
+                $differences = @(Get-SkillDrift -Source $expectedMap[$sName] -Copy (Join-Path $dest $sName))
+                if ($differences.Count -gt 0 -and -not (Test-ReplaceableSkill -Target $t -Name $sName -Source $expectedMap[$sName] -Managed $managedNames)) {
                     Write-Host "[WARN] '$sName' in $dest is the project's own skill with the same name as a harness skill; rename one of them." -ForegroundColor Yellow
-                } elseif ($srcHash -ne $dstHash) {
-                    Write-Host "[DRIFT] Content mismatch for '$sName/SKILL.md' in $dest." -ForegroundColor Red
+                } elseif ($differences.Count -gt 0) {
+                    Write-Host "[DRIFT] Content mismatch for '$sName' in ${dest}: $($differences -join ', ')." -ForegroundColor Red
                     $driftCount++
                     $targetDrift++
                 }

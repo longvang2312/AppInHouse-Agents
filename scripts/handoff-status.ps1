@@ -46,7 +46,7 @@ $unverified = @()
 if ($headSha) {
     $compareRef = Resolve-BranchCompareRef -Root $repoRoot -Branch (Get-HarnessConfig -Root $repoRoot).mainBranch
     $unverified = @(Get-ChildItem -Path $handoffsRoot -Recurse -Filter '*.md' | Where-Object {
-        $_.Name -notmatch 'TEMPLATE\.md$' -and [System.IO.File]::ReadAllText($_.FullName) -match '(?m)^status:\s*["'']?([A-Z_]+)' -and $Matches[1] -in $HarnessUnverifiedStatuses
+        $_.Name -notmatch 'TEMPLATE\.md$' -and (Get-HandoffStatus ([System.IO.File]::ReadAllText($_.FullName))) -in $HarnessUnverifiedStatuses
     } | ForEach-Object { $_.FullName.Substring($repoRoot.Length + 1).Replace('\', '/') })
 }
 
@@ -65,29 +65,28 @@ foreach ($f in $files) {
 
     if ($raw -match '(?s)\A---\r?\n(.*?)\r?\n---') {
         $yaml = $Matches[1]
-        if ($yaml -match '(?m)^task_id\s*:\s*(.+)$')      { $taskId    = $Matches[1].Trim().Trim('"').Trim("'") }
-        if ($yaml -match '(?m)^module\s*:\s*(.+)$')       { $mod       = $Matches[1].Trim().Trim('"').Trim("'") }
-        if ($yaml -match '(?m)^lane\s*:\s*(.+)$')         { $lane      = $Matches[1].Trim().Trim('"').Trim("'") }
-        if ($yaml -match '(?m)^status\s*:\s*(.+)$')       { $status    = $Matches[1].Trim().Trim('"').Trim("'") }
+        if ($yaml -match '(?m)^task_id\s*:\s*(.+)$')      { $taskId    = Clean-YamlScalar -Val $Matches[1] }
+        if ($yaml -match '(?m)^module\s*:\s*(.+)$')       { $mod       = Clean-YamlScalar -Val $Matches[1] }
+        if ($yaml -match '(?m)^lane\s*:\s*(.+)$')         { $lane      = Clean-YamlScalar -Val $Matches[1] }
+        if ($yaml -match '(?m)^status\s*:\s*(.+)$')       { $status    = Clean-YamlScalar -Val $Matches[1] }
         if ($yaml -match '(?m)^review_round\s*:\s*(\d+)') { $maxReview = [int]$Matches[1] }
 
         # v2.2 nested verification block (with legacy fallback)
         if ($yaml -match '(?m)^\s+preflight\s*:\s*(.+)$') {
-            $preflight = $Matches[1].Trim().Trim('"').Trim("'")
+            $preflight = Clean-YamlScalar -Val $Matches[1]
         } elseif ($yaml -match '(?m)^preflight\s*:\s*(.+)$') {
-            $preflight = $Matches[1].Trim().Trim('"').Trim("'")
+            $preflight = Clean-YamlScalar -Val $Matches[1]
         }
         if ($yaml -match '(?m)^\s+commit\s*:\s*(.+)$') {
-            $c = $Matches[1].Trim().Trim('"').Trim("'")
-            if ($c -ine 'null' -and $c -ne '~') { $verCommit = $c }
+            $verCommit = Clean-YamlScalar -Val $Matches[1]
         }
     } else {
         $status = 'NO_YAML'
     }
 
-    $acDone  = ([regex]::Matches($raw, '(?m)^-\s*\[x\]\s*\*\*AC')).Count
-    $acOpen  = ([regex]::Matches($raw, '(?m)^-\s*\[ \]\s*\*\*AC')).Count
-    $acTotal = $acDone + $acOpen
+    $ac      = Get-AcCounts $raw
+    $acDone  = $ac.Done
+    $acTotal = $acDone + $ac.Open + $ac.OtherOpen
 
     $alerts = New-Object System.Collections.Generic.List[string]
     if ($status -eq 'BLOCKED_RESCOPE') {

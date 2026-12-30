@@ -29,22 +29,6 @@ $handoffsRoot = Join-Path $repoRoot 'docs\handoffs'
 . (Join-Path $PSScriptRoot 'lib\harness-common.ps1')
 $config = Get-HarnessConfig -Root $repoRoot
 
-function Clean-YamlScalar {
-    param([string]$Val)
-    if ($null -eq $Val) { return '' }
-    $v = $Val.Trim()
-    # Quoted scalar: take the content up to the closing quote (a trailing comment may follow)
-    if ($v -match '^"([^"]*)"\s*(#.*)?$' -or $v -match "^'([^']*)'\s*(#.*)?$") {
-        return $Matches[1].Trim()
-    }
-    if ($v.StartsWith('#')) { return '' }
-    $hashIdx = $v.IndexOf(' #')
-    if ($hashIdx -ge 0) { $v = $v.Substring(0, $hashIdx).Trim() }
-    $v = $v.Trim('"').Trim("'")
-    if ($v -ieq 'null' -or $v -eq '~') { return '' }
-    return $v
-}
-
 # Maps the aliases used before one-alias-per-role to the standard one, so old handoffs stay valid and '@coder' cannot review '@be'.
 # Accepts several identities in one value (e.g. "@be / @db"); unknown names are kept as written.
 function Get-RoleIdentities {
@@ -545,8 +529,9 @@ foreach ($ph in $parsedHandoffs) {
     }
 
     # AC checkbox counts
-    $acDone = ([regex]::Matches($raw, '(?m)^-\s*\[x\]\s*\*\*AC')).Count
-    $acOpen = ([regex]::Matches($raw, '(?m)^-\s*\[ \]\s*\*\*AC')).Count
+    $ac = Get-AcCounts $raw
+    $acDone = $ac.Done
+    $acOpen = $ac.Open
     if (($acDone + $acOpen) -eq 0) {
         $errors.Add("No Acceptance Criteria (- [ ] **AC1**...) found.")
     }
@@ -619,6 +604,9 @@ foreach ($ph in $parsedHandoffs) {
         }
         if ($acOpen -gt 0) {
             $errors.Add("Status '$status' cannot have $acOpen unchecked Acceptance Criteria.")
+        }
+        if ($isActive -and $ac.OtherOpen -gt 0) {
+            $errors.Add("Status '$status' cannot have $($ac.OtherOpen) unchecked item(s) in the Acceptance Criteria section that are not written as '- [ ] **AC1**: ...'. Every open box there counts as unfinished work. Verify the item and check it, or write it in that form and review again.")
         }
     }
 

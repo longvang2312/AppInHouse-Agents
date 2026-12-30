@@ -95,10 +95,14 @@ foreach ($c in $keeps) { Assert "should not count as discarding: $c" (-not (Get-
 
 # The hook itself, as Claude Code calls it
 $psExe = (Get-Process -Id $PID).Path
-function Invoke-Hook { param([string]$Tool, [hashtable]$ToolInput, [string]$Hooks = (Join-Path $scripts 'hooks'))
+function Invoke-Hook { param([string]$Tool, [hashtable]$ToolInput, [string]$Hooks = (Join-Path $scripts 'hooks'), [string]$Cwd = '')
     $ErrorActionPreference = 'Continue'
-    $null = (@{ tool_name = $Tool; tool_input = $ToolInput } | ConvertTo-Json -Compress) |
+    # UTF-8, as Claude Code sends it; Windows PowerShell only looks at the global variable
+    $previous = $global:OutputEncoding
+    $global:OutputEncoding = New-Object System.Text.UTF8Encoding $false
+    $null = (@{ tool_name = $Tool; tool_input = $ToolInput; cwd = $Cwd } | ConvertTo-Json -Compress) |
         & $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Hooks 'protect-input-guard.ps1') 2>&1
+    $global:OutputEncoding = $previous
     return $LASTEXITCODE
 }
 Assert 'hook blocks Write into the folder' ((Invoke-Hook 'Write' @{ file_path = 'D:\app\01_Input\a.md'; content = 'x' }) -eq 2)
@@ -106,8 +110,11 @@ Assert 'hook ignores file content' ((Invoke-Hook 'Write' @{ file_path = 'docs/a.
 Assert 'hook blocks a shell write' ((Invoke-Hook 'Bash' @{ command = 'rm 01_Input/a.md' }) -eq 2)
 Assert 'hook allows a shell read' ((Invoke-Hook 'Bash' @{ command = 'cat 01_Input/a.md' }) -eq 0)
 
+$answer = '{broken' | & $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $scripts 'hooks/protect-input-guard.ps1') | Out-String
+Assert 'hook asks when it cannot read the call' ($LASTEXITCODE -eq 0 -and $answer -match '"permissionDecision":"ask"')
+
 # Commands that discard everything are blocked only while 01_Input/ has uncommitted documents
-$app = Join-Path ([System.IO.Path]::GetTempPath()) ("input-guard-" + [guid]::NewGuid().ToString('N'))
+$app = Join-Path ([System.IO.Path]::GetTempPath()) ("input-guard-D$([char]0x1EF1) $([char]0xE1)n-" + [guid]::NewGuid().ToString('N')) # a Vietnamese folder name
 try {
     $null = New-Item -ItemType Directory -Force -Path (Join-Path $app 'scripts'), (Join-Path $app '01_Input')
     Copy-Item (Join-Path $scripts 'hooks'), (Join-Path $scripts 'lib') -Destination (Join-Path $app 'scripts') -Recurse
@@ -116,6 +123,8 @@ try {
     Assert 'hook allows git clean while 01_Input/ has nothing new' ((Invoke-Hook 'Bash' @{ command = 'git clean -fdx' } $appHooks) -eq 0)
     [System.IO.File]::WriteAllText((Join-Path $app '01_Input/new.md'), 'x')
     Assert 'hook blocks git clean while 01_Input/ has a new document' ((Invoke-Hook 'Bash' @{ command = 'git clean -fdx' } $appHooks) -eq 2)
+    Assert 'hook blocks it as well when Claude Code names the folder' ((Invoke-Hook 'Bash' @{ command = 'git clean -fdx' } $appHooks $app) -eq 2)
+    Assert 'hook allows git clean in another folder' ((Invoke-Hook 'Bash' @{ command = 'git clean -fdx' } $appHooks (Split-Path -Parent $app)) -eq 0)
     Assert 'hook allows commands that keep new documents' ((Invoke-Hook 'Bash' @{ command = 'git reset --hard; git stash' } $appHooks) -eq 0)
     foreach ($c in @('git add -A && git stash', '{ git add -A; git stash; }', 'git add . && git reset --hard', 'git stash -um "wip"')) {
         Assert "hook blocks a new document being lost: $c" ((Invoke-Hook 'Bash' @{ command = $c } $appHooks) -eq 2)

@@ -518,6 +518,26 @@ try {
     $null = Invoke-GitQuiet mv $old docs/handoffs/core/OLD-moved.md
     Assert-Run 'a moved old handoff is still an old one' 1 '1 old handoff[\s\S]*Whitelist violation' $validator $oldBase
 
+    # --- Open boxes in the Acceptance Criteria section count in every notation ---
+    foreach ($template in @('TASK-TEMPLATE.md', 'MINI-TASK-TEMPLATE.md')) {
+        Start-Case
+        Write-RepoFile 'src/core/a.txt' 'a'; $sha = Save-Commit 'code'
+        Write-Handoff -Status REVIEW_PASSED -Commit $sha -Template $template -ExtraWhitelist 'src/core/**'; $null = Save-Commit 'review'
+        Assert-Run "${template}: all ACs checked passes" 0 'PASSED validation' $validator $localArgs
+        $filled = [System.IO.File]::ReadAllText((Join-Path $work $handoff))
+        foreach ($line in @('- [ ] AC9: not bold', '  - [ ] **AC9**: indented', '* [ ] **AC9**: star', '1. [ ] AC9: numbered', '- [] AC9: no space')) {
+            Write-RepoFile $handoff ($filled -replace '(?m)^(- \[x\] \*\*AC2)', "$line`n`$1")
+            Assert-Run "${template}: an open box fails: $line" 1 '1 unchecked item\(s\) in the Acceptance Criteria section' $validator $localArgs
+        }
+        Write-RepoFile $handoff ($filled -replace '(?m)^- \[x\] \*\*AC2', '- [X] **AC2')
+        Assert-Run "${template}: a capital X counts as checked" 0 'PASSED validation' $validator $localArgs
+        Write-RepoFile $handoff "$filled`n## 9. Notes`n  - [ ] **AC1**: bullet of a checkpoint`n"
+        Assert-Run "${template}: an indented box in another section is a note" 0 'PASSED validation' $validator $localArgs
+    }
+    Start-Case
+    Write-Handoff; Edit-RepoFile $handoff '(?m)^status: .*$' 'status: "BLOCKED_RESCOPE" # waiting for the user'
+    Assert-Run 'handoff status reads a quoted status with a comment' 0 '"BLOCKED_RESCOPE",[\s\S]*RESCOPE_REQUIRED' 'handoff-status.ps1' @('-Json')
+
     # --- Skills of the project next to generated ones ---
     Start-Case
     $sync = 'sync-adapters.ps1'
@@ -543,6 +563,18 @@ try {
     Assert-Run 'check reports a generated skill that left the source' 1 "Stale skill 'shared'" $sync @('-Check')
     Assert-Run 'sync removes a generated skill that left the source' 0 "\[REMOVE\] 'shared'" $sync @('-Sync')
     Assert-That 'only the generated skill is removed' (-not (Test-Path "$claude/shared") -and (Test-Path "$claude/later/SKILL.md") -and (Test-Path "$claude/brand/SKILL.md"))
+
+    Start-Case
+    $github = @('-Check', '-Targets', 'github')
+    Assert-Run 'check passes for the committed skills' 0 'in sync' $sync $github
+    Write-RepoFile ".agent/skills/$($core[0])/references/a.md" 'v1'
+    Assert-Run 'check reports a file missing next to SKILL.md' 1 "Content mismatch[\s\S]*a\.md' is missing" $sync $github
+    Assert-Run 'sync copies it' 0 'SYNC' $sync @('-Sync', '-Targets', 'github')
+    Assert-Run 'check passes after the sync' 0 'in sync' $sync $github
+    Write-RepoFile ".agent/skills/$($core[0])/references/a.md" 'v2'
+    Assert-Run 'check reports a changed file next to SKILL.md' 1 "a\.md' differs" $sync $github
+    Remove-Item (Join-Path $work ".agent/skills/$($core[0])/references") -Recurse -Force
+    Assert-Run 'check reports a file that left the source' 1 "a\.md' is not in the source" $sync $github
 
     # --- One reading list per role: adapters only point to the skill ---
     Start-Case
@@ -622,6 +654,9 @@ try {
     $sha = Save-Commit 'code'
     Write-Handoff -Status REVIEW_PASSED -Commit $sha; $null = Save-Commit 'review'
     Assert-Stop 'stop: a self-written review is blocked, also when committed' 2 'reviewed your own code'
+    Edit-RepoFile $handoff '(?m)^status: REVIEW_PASSED' 'status: "REVIEW_PASSED"'
+    Assert-Stop 'stop: a self-written review with a quoted status is blocked too' 2 'reviewed your own code'
+    $null = Invoke-GitQuiet checkout -q '--' $handoff
     [System.IO.File]::WriteAllText($transcript, '{"type":"tool_use","name":"Agent","input":{}}' + "`n")
     Assert-Stop 'stop: a finished task with a subagent review passes' 0
 
@@ -701,6 +736,10 @@ try {
     Assert-Guard 'auto' '(rewrite without the key)' $true @{ tool_name = 'Write'; tool_input = @{ file_path = (Join-Path $work 'harness.config.json'); content = '{}' } }
     Assert-Guard 'auto' '(edit releaseMode)' $true @{ tool_name = 'Edit'; tool_input = @{ file_path = 'C:\x\harness.config.json'; old_string = '"releaseMode": "ask"'; new_string = '"releaseMode": "auto"' } }
     Assert-Guard 'auto' '(edit buildCommand)' $false @{ tool_name = 'Edit'; tool_input = @{ file_path = 'C:\x\harness.config.json'; old_string = 'a'; new_string = 'b' } }
+    foreach ($file in @('C:\x\.claude\settings.json', '/x/.claude/settings.local.json')) { Assert-Guard 'auto' "(edit $file)" $true @{ tool_name = 'Edit'; tool_input = @{ file_path = $file; old_string = 'a'; new_string = 'b' } } }
+    foreach ($command in @('rm .claude/settings.json', 'echo {} > .claude/settings.local.json', "Set-Content .claude\settings.json '{}'")) { Assert-Guard 'auto' $command $true }
+    foreach ($command in @('cat .claude/settings.json', 'git add .claude/settings.json', 'ls .claude')) { Assert-Guard 'auto' $command $false }
+    Assert-Guard 'auto' '(edit another settings.json)' $false @{ tool_name = 'Edit'; tool_input = @{ file_path = 'C:\x\src\settings.json'; old_string = 'a'; new_string = 'b' } }
     Invoke-Hook 'request-intake.ps1'
     Assert-That 'the intake hook states the release mode' ($script:hookOutput -match "releaseMode is 'auto'")
     Write-RepoFile 'harness.config.json' '{ "mainBranch": "main", "releaseMode": "always" }'
@@ -801,6 +840,12 @@ try {
     Assert-Run 'e2e is skipped when the build failed' 1 '(?s)^(?!.*\[E2E\]).*Build failed.*End-to-end tests were not run' 'preflight.ps1' @('-E2E')
     Write-RepoFile 'harness.config.json' ($layers -f $ok, $ok, $bad)
     Assert-Run 'preflight fails when e2eCommand fails' 1 '(?s)End-to-end tests failed.*Preflight FAILED' 'preflight.ps1' @('-Test', '-E2E')
+    foreach ($case in @(@('exit 0', 'git no-such-command', '(?s)Build clean.*Tests failed.*Preflight FAILED'), @('exit 4', 'git --version', '(?s)Build failed \(exit code 4\).*All tests passed.*Preflight FAILED'), @("throw 'stop'", 'exit 3', '(?s)Build failed.*Tests failed \(exit code 3\).*Preflight FAILED'))) {
+        Write-RepoFile 'harness.config.json' (@{ buildCommand = $case[0]; testCommand = $case[1] } | ConvertTo-Json)
+        Assert-Run "an exit or throw does not hide other checks: build '$($case[0])', test '$($case[1])'" 1 $case[2] 'preflight.ps1' @('-Test')
+    }
+    Write-RepoFile 'harness.config.json' '{ "buildCommand": "cd docs; git --version", "testCommand": "git ls-files --error-unmatch AGENTS.md" }'
+    Assert-Run 'a cd in buildCommand does not move the tests' 0 'Preflight PASSED\.' 'preflight.ps1' @('-Test')
     # The base ref decides about Template Mode, so the placeholder must be in the commit it points to
     Write-RepoFile $overview "# <Project Name>`n"
     Write-RepoFile 'harness.config.json' '{ "buildCommand": "" }'

@@ -9,11 +9,13 @@ $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 
 $payload = $null
-try { $payload = [Console]::In.ReadToEnd() | ConvertFrom-Json } catch { }
+try {
+    . (Join-Path $repoRoot 'scripts/lib/harness-common.ps1')
+    $payload = Read-HookPayload
+} catch { }
 [Console]::Out.WriteLine([System.IO.File]::ReadAllText((Join-Path $repoRoot '.agent/workflows/intake-reminder.txt')))
 
 try {
-    . (Join-Path $repoRoot 'scripts/lib/harness-common.ps1')
     $releaseMode = 'ask'
     try { $releaseMode = (Get-HarnessConfig -Root $repoRoot).releaseMode } catch { }
     [Console]::Out.WriteLine("Push and merge in this project: releaseMode is '$releaseMode' (see 'Release Mode' in the same file).")

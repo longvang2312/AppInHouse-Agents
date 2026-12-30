@@ -83,15 +83,14 @@ The reviewer must not be the agent that wrote the code. If the tool has subagent
 
 `@qa` is part of every review and `@sec` joins for high-risk work, so for a low-risk task you can leave `@sec` out. To review a large task faster, add `Run @qa and @sec as parallel workers`: at most 4 at the same time, still one round, and only `@qa` records the result. Each worker reads the context again, so this costs more tokens. Rules: [`review.md`](../../.harness/rules/review.md), Section 4.
 
-- **Right after each review, before anyone fixes the findings**: check with `git status --short` and `git log --stat` that the commits made after the latest `READY_FOR_REVIEW` commit changed only the handoff file. The validator does not catch every edit by a reviewer (see the matrix above).
+- **Right after each review, before anyone fixes the findings**: check with `git status --short` and `git log --stat` that the commits made after the latest `READY_FOR_REVIEW` commit changed only the handoff file and `.harness/state/progress.md`. The validator does not catch every edit by a reviewer (see the matrix above).
 - **If `CHANGES_REQUESTED` (Rounds 1–2)**: Send the findings back to `@be` / `@fe` to fix, re-run preflight, and re-submit for review.
 - **If Round 3 still has Blocker/Major**: Reviewer sets `status: BLOCKED_RESCOPE`. Stop coding; there is no 4th round. Reconsider the task with `@arch`:
   > `@arch TASK-001 hit BLOCKED_RESCOPE after 3 review rounds. Explain why each round failed, check the requirement and the approach with me, and propose options. After my yes, create a new handoff (supersedes: TASK-001) and close TASK-001 as FAILED, or as CANCELLED if I drop it.`
 
 ### Step D — Document, Approve & Release
 Once `status: REVIEW_PASSED` (only the handoff and `.harness/state/progress.md` may change from here, apart from merging the main branch into the task branch; `README.md` belongs in Step B):
-> `@doc Update .harness/state/progress.md truthfully against the codebase.`  
-> `@arch Verify all ACs and sign APPROVED in Section 6 (update YAML status: APPROVED).`  
+> `@arch Verify all ACs, sign APPROVED in Section 6 (update YAML status: APPROVED), and run .harness/scripts/status.ps1 -UpdateProgress.`  
 > `@ops Run .harness/scripts/preflight.ps1 -Test -RequireCleanWorkingTree and .harness/scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit, verify zero leaked secrets, push the feature branch, and open a PR. Follow releaseMode for push and merge.`
 
 After a full Wave is `APPROVED`, ask `@doc` to publish human-facing guides or summary reports into `docs/outputs/guides/` or `docs/outputs/reports/`.
@@ -255,7 +254,7 @@ Every rule costs context in each session, and a rule that helped an older model 
 1. **Find candidates**: rules that repeat another rule, rules that a script, test, or lint already enforces, lessons in `failure-log.md` that became a check, and advice the model follows anyway. Look first at the files in `AGENTS.md` Section 2, because every role reads them.
 2. **Try without one rule at a time**: its own branch and task, with the reason in the commit message. Shorten the text inside a file; do not delete rule files or their entries in `AGENTS.md` Section 2 or a **Read First** section, because `.harness/scripts/check-adapters.ps1` then fails. After changing a role file, run `.harness/scripts/sync-adapters.ps1 -Sync` and commit `.github/skills/` too.
 3. **Watch the next 3 to 5 tasks**: did review findings, review rounds, or corrections by the user go up?
-4. **Decide**: worse → bring the rule back with `git revert <commit that removed it>`, as a task of its own. Not worse → keep it out. Note the result in "Small Project-Wide Decisions" in `.harness/state/progress.md`, so nobody repeats the trial.
+4. **Decide**: worse → bring the rule back with `git revert <commit that removed it>`, as a task of its own. Not worse → keep it out. Note the result in "Small Project-Wide Decisions" in `docs/decisions/README.md`, so nobody repeats the trial.
 
 **Never switch off a safety gate, not even as a trial.** When in doubt, a rule is a safety gate. They include:
 - asking before any change (Step 0), and before deploying, deleting, signing `APPROVED`, or installing something;

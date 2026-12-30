@@ -40,7 +40,7 @@ When a task touches an API, UI, DB, or background service, mocked unit tests alo
 
 ## 4. State Changes Follow ACID
 
-- **Atomic — all or nothing**: One status change = one commit that contains the new `status` and every field that belongs to it (e.g. `REVIEW_PASSED` + `review_round` + `review_verdict` + `review_history` + checked ACs). Do not mix it with code changes. If something fails halfway, restore the handoff from the last commit (`git restore <handoff>`); never leave half a change behind.
+- **Atomic — all or nothing**: One status change = one commit that contains the new `status`, every field that belongs to it (e.g. `REVIEW_PASSED` + `review_round` + `review_verdict` + `review_history` + checked ACs), and `.harness/state/progress.md` regenerated with `.harness/scripts/status.ps1 -UpdateProgress`. Do not mix it with code changes. If something fails halfway, restore the handoff from the last commit (`git restore <handoff>`); never leave half a change behind.
 - **Consistent — valid to valid**: Only the changes drawn in Section 6 are allowed, one step at a time. Before committing any status from `IN_PROGRESS` on, run `.harness/scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit` and commit only when it passes. If it fails, stay in the previous status and fix the cause; never edit fields just to make the check pass.
 - **Isolated — one task, one branch, its own files**: Commit `IN_PROGRESS` before editing code: from then until `APPROVED`, `FAILED` or `CANCELLED` the task holds the files of its whitelist. A file held by a task that started earlier, also on another branch, is off limits: wait for that task, or agree on other whitelists with the user. Going back to `PENDING` gives the files back; resuming later counts as a new start. Agents working at the same time use separate branches and separate worktrees. Never switch branches, stash, or commit over someone else's unfinished changes.
 - **Durable — committed or it did not happen**: Commit the state before you stop, hand over, or start a subagent. A new session continues from the handoff and Git (`.harness/scripts/status.ps1`), never from chat memory. If the chat and the handoff disagree, the handoff counts.
@@ -49,7 +49,7 @@ When a task touches an API, UI, DB, or background service, mocked unit tests alo
 | :--- | :--- |
 | `@arch` | `PENDING`, `APPROVED`, `FAILED`, `CANCELLED` |
 | Implementer | `IN_PROGRESS`, `READY_FOR_REVIEW` |
-| `@qa` (one agent that acts as `@qa + @sec` counts as `@qa`) | `REVIEW_PASSED`, `CHANGES_REQUESTED`, `BLOCKED_RESCOPE` (only the handoff file) |
+| `@qa` (one agent that acts as `@qa + @sec` counts as `@qa`) | `REVIEW_PASSED`, `CHANGES_REQUESTED`, `BLOCKED_RESCOPE` (handoff + auto-generated `.harness/state/progress.md`) |
 
 **Verification became stale after `REVIEW_PASSED` or `APPROVED`**: go back to `READY_FOR_REVIEW` with a new verified commit and get a new review. This needs a free round. If 3 rounds are used, tell the user, close the task as `CANCELLED` (not `FAILED`: it did pass), and continue in a new handoff.
 

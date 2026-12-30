@@ -121,7 +121,7 @@ For a large task you can add `Run @qa and @sec as parallel workers.` It is faste
 "Must not change code" is an instruction, not a lock. The validation script catches only a part: a reviewer who changes code and also records the new commit in the handoff still passes. So check 2 things **right after each review**, before anyone starts fixing:
 
 1. `git status --short`: no file is left half-edited.
-2. `git log --stat` (newest commit on top): look only at the commits **above** the latest commit that set `READY_FOR_REVIEW`. Those are the reviewer's commits and may contain only the handoff file. Code commits below it belong to whoever wrote the code and do not count.
+2. `git log --stat` (newest commit on top): look only at the commits **above** the latest commit that set `READY_FOR_REVIEW`. Those are the reviewer's commits and may contain only the handoff file and `.harness/state/progress.md`. Code commits below it belong to whoever wrote the code and do not count.
 
 If the commit messages do not tell you which commit set `READY_FOR_REVIEW`, run `git log -p -- .harness/state/tasks/` and look for the line `+status: READY_FOR_REVIEW`, or ask the AI.
 
@@ -150,7 +150,7 @@ After the review passed, do not change code or `README.md` any more. If you do, 
 
 Try the feature yourself. If it is what you wanted, type one after the other:
 
-> @doc Update .harness/state/progress.md.
+> `@arch` Verify all ACs, sign `APPROVED` in Section 6, run `.harness/scripts/status.ps1 -UpdateProgress`, and commit both.
 
 > @arch Check the acceptance criteria and sign APPROVED for TASK-001, then commit.
 
@@ -186,7 +186,7 @@ Stop at once and tell me if: the status is BLOCKED_RESCOPE, a requirement is unc
 Do not: write to docs/inputs/, sign APPROVED, push, merge, lower the criteria, or skip tests to pass.
 ```
 
-4. When the goal is done, check the reviewer's commits as in Step 4. If there were several rounds, check each one: from every commit that set `READY_FOR_REVIEW` up to and including the commit with the result of that round, only the handoff file may change. Then do Step 5: try the feature, approve, open the PR. If you are not happy yet, say so before the approval, so the AI can fix it and get a new review.
+4. When the goal is done, check the reviewer's commits as in Step 4. If there were several rounds, check each one: from every commit that set `READY_FOR_REVIEW` up to and including the commit with the result of that round, only the handoff file and `.harness/state/progress.md` may change. Then do Step 5: try the feature, approve, open the PR. If you are not happy yet, say so before the approval, so the AI can fix it and get a new review.
 
 One goal does one task on one branch. A goal runs many turns in a row, so it uses more tokens than working step by step.
 

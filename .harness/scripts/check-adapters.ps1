@@ -172,7 +172,7 @@ $entryFiles = @('CLAUDE.md', 'GEMINI.md', '.windsurfrules', '.github/copilot-ins
 foreach ($rel in $entryFiles) { $pointers[$rel] = '<role>' }
 $commandRoles = [ordered]@{
     'plan-wave' = @('01-arch'); 'implement-task' = @('02-be', '03-db', '07-fe')
-    'review-task' = @('04-qa', '05-sec'); 'release-task' = @('06-doc', '01-arch', '08-ops')
+    'review-task' = @('04-qa', '05-sec'); 'release-task' = @('01-arch', '08-ops')
 }
 foreach ($name in $commandRoles.Keys) {
     $pointers[".cursor/commands/$name.md"] = $commandRoles[$name]

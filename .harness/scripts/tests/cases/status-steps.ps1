@@ -26,3 +26,20 @@ $null = Invoke-GitQuiet branch -f with-old-task
 Write-RepoFile 'src/core/a.txt' 'a'; $sha = Save-Commit 'code'
 Write-Handoff -Status REVIEW_PASSED -Commit $sha -Jump
 Assert-Run 'an old handoff keeps its status when it gets YAML' 0 '' $validator @('-BaseRef', 'with-old-task', '-CheckGitDiff', '-CheckCommit')
+
+# --- Auto-generated progress.md ---
+Start-Case
+$progressFile = Join-Path $work '.harness/state/progress.md'
+Assert-Run 'shipped progress.md matches empty task folder strictly' 0 'is up to date' 'status.ps1' @('-CheckProgress', '-Strict')
+Write-Handoff -Id T-002 -Status PENDING -Confirmed ''
+Write-Handoff -Id T-001 -Feature 'F01'
+Assert-Run 'drifted progress.md warns locally' 0 '\[WARN\].*out of sync.*status\.ps1 -UpdateProgress' 'status.ps1' @('-CheckProgress')
+Assert-Run 'drifted progress.md fails with -Strict' 1 '\[FAIL\].*out of sync.*status\.ps1 -UpdateProgress' 'status.ps1' @('-CheckProgress', '-Strict')
+Assert-Run 'status.ps1 -UpdateProgress regenerates progress.md' 0 '\[UPDATE\] Wrote \.harness/state/progress\.md \(2 task\(s\)\)' 'status.ps1' @('-UpdateProgress')
+$firstBytes = [System.IO.File]::ReadAllBytes($progressFile)
+Assert-Run 'status.ps1 -CheckProgress -Strict passes after update' 0 'is up to date' 'status.ps1' @('-CheckProgress', '-Strict')
+Assert-Run 'second -UpdateProgress run is idempotent' 0 '\[UPDATE\]' 'status.ps1' @('-UpdateProgress')
+$secondBytes = [System.IO.File]::ReadAllBytes($progressFile)
+Assert-That 'two -UpdateProgress runs produce byte-for-byte identical output' (($firstBytes.Length -eq $secondBytes.Length) -and (-not (Compare-Object $firstBytes $secondBytes)))
+$progText = [System.IO.File]::ReadAllText($progressFile)
+Assert-That 'progress.md lists tasks sorted by ID without timestamps' ($progText.IndexOf('| T-001 |') -gt 0 -and $progText.IndexOf('| T-001 |') -lt $progText.IndexOf('| T-002 |') -and $progText -match '\| T-001 \|.*\| F01 \| @be \| IN_PROGRESS \|')

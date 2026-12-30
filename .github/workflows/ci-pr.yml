@@ -28,6 +28,11 @@ jobs:
         run: |
           ./.harness/scripts/validate-handoff.ps1 -BaseRef "origin/${{ github.base_ref }}" -CheckGitDiff -CheckCommit -RequireApproved
 
+      - name: Check progress.md Is Up to Date
+        shell: pwsh
+        run: |
+          ./.harness/scripts/status.ps1 -CheckProgress -Strict
+
       # One harness script per step: a later script would overwrite the exit code of an earlier one
       - name: Show Handoff Status
         if: always()

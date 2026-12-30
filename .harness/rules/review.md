@@ -35,7 +35,7 @@ Applies to any AI agent or IDE invoked as **`@qa`** or **`@sec`**. `@qa` is part
    - **≥ 1 Blocker or Major on Review Round 1 or 2** → set `review_verdict: CHANGES_REQUESTED`, `status: CHANGES_REQUESTED`.
    - **≥ 1 Blocker or Major on Review Round 3** → set `review_verdict: BLOCKED_RESCOPE`, `status: BLOCKED_RESCOPE` (halt loop; there is no 4th round). Tell the user why the 3 rounds failed; `@arch` then follows "After 3 Failed Review Rounds" in `.harness/workflows/intake.md`.
    - `@qa` and `@sec` reviewing the same round share **one** entry: `reviewer: "@qa + @sec"`, findings counted together, and the worse result wins. Every entry includes `@qa`; an entry of `@sec` alone is rejected. The entry must also include `@sec` for `risk_level` `HIGH`/`CRITICAL` or changed high-risk paths.
-   - Change all these fields together, run the validator, and commit only the handoff file (`.harness/rules/core.md`).
+   - Change all these fields together, run `.harness/scripts/status.ps1 -UpdateProgress` and the validator, and commit only the handoff file and `.harness/state/progress.md` (`.harness/rules/core.md`).
 
 > **On Re-Review (Rounds 2–3)**: Confirm the Implementer re-ran preflight and updated `verification.commit` to the new `HEAD` before reviewing. Append a new `review_history` entry, verify all prior findings are resolved, check newly modified lines for regressions, and re-run the full build, test, and validation scripts.
 

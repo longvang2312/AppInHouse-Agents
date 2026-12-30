@@ -555,7 +555,9 @@ foreach ($ph in $parsedHandoffs) {
         }
         $notReviewers = @(Get-RoleIdentities $entry['reviewer'] | Where-Object { $_ -notin @('@qa', '@sec') })
         if ($isActive -and $notReviewers.Count -gt 0) {
-            $errors.Add("review_history round $expectedRound reviewer must be '@qa', '@sec' or '@qa + @sec', not '$($entry['reviewer'])'.")
+            $errors.Add("review_history round $expectedRound reviewer must be '@qa' or '@qa + @sec', not '$($entry['reviewer'])'.")
+        } elseif ($isActive -and -not [string]::IsNullOrWhiteSpace($entry['reviewer']) -and @(Get-RoleIdentities $entry['reviewer']) -notcontains '@qa') {
+            $errors.Add("review_history round $expectedRound was reviewed by '$($entry['reviewer'])' alone. '@qa' is part of every review; '@sec' only adds the security review. Let '@qa' review too and write reviewer: `"@qa + @sec`".")
         }
         if (-not $entry.ContainsKey('commit') -or [string]::IsNullOrWhiteSpace($entry['commit'])) {
             $errors.Add("review_history round $expectedRound is missing 'commit'.")

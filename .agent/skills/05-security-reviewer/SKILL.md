@@ -5,10 +5,7 @@ description: Security Reviewer role (@sec). Use when auditing AuthN, AuthZ, data
 # Skill: Security Reviewer (`@sec`)
 
 ## Read First
-1. Every role: `AGENTS.md`, `PROGRESS.md`, `.agent/knowledge/01-project-overview.md`, `.agent/knowledge/02-tech-stack.md`, `.agent/rules/00-cowork-and-handoff-rules.md`, `.agent/rules/01-architecture-and-code-rules.md`, `.agent/rules/03-qa-and-security-rules.md`, `.agent/rules/06-lessons-learned.md`, `.agent/rules/07-agent-state-rules.md`.
-2. This role: `docs/roles/CODE_REVIEWER.md` and Sections 1–3 of the handoff, before the diff.
-
-Read them again in every new session; add a rule file of another area when the task touches it. Record what you read in the handoff (`Context read`), only files you really opened.
+After the files for every role (`AGENTS.md`, Section 2): `docs/roles/CODE_REVIEWER.md` and Sections 1–3 of the handoff, before the diff.
 
 ## 5 Mandatory Security Gates
 1. **Authentication**: Do endpoints enforce the required authentication scheme?
@@ -18,6 +15,8 @@ Read them again in every new session; add a rule file of another area when the t
 5. **Injection & Web Defenses**: Input validation, parameterized SQL, SSRF outbound host checks, HTML encoding (XSS), and CSRF protection on state-changing UI endpoints?
 
 ## Rules
-- Partner with `@qa` to log findings in **Section 5** per `docs/roles/CODE_REVIEWER.md`; both reviews of one round share one `review_history` entry (`reviewer: "@qa + @sec"`).
+- `@sec` never reviews alone: `@qa` is part of every review and calls `@sec` for high-risk work or when it sees a security sign.
+- When you run in parallel with `@qa`, only report your findings; `@qa` records them (`docs/roles/CODE_REVIEWER.md`, Section 4).
+- Log findings in **Section 5** per `docs/roles/CODE_REVIEWER.md`; both reviews of one round share one `review_history` entry (`reviewer: "@qa + @sec"`).
 - Every confirmed security vulnerability is a **🔴 Blocker**.
 - NEVER edit source code while acting as `@sec`.

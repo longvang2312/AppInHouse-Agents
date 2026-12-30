@@ -111,10 +111,11 @@ foreach ($rel in @('AGENTS.md', 'CLAUDE.md', 'GEMINI.md', '.windsurfrules', '.gi
     }
 }
 
-# 7. One reading list per role: the 'Read First' section of its SKILL.md. Adapters only point there.
+# 7. Reading lists: AGENTS.md lists the files for every role, the 'Read First' section of a SKILL.md what this role reads
+# on top of them. Adapters only point there.
 # Only the files shipped by the harness are checked; agents, commands and skills the project adds are its own.
 $rules = $HarnessPaths.Rules
-$sharedReading = @('AGENTS.md', $HarnessPaths.Progress, $HarnessPaths.Overview, $HarnessPaths.TechStack, "$rules/00-cowork-and-handoff-rules.md", "$rules/01-architecture-and-code-rules.md", "$rules/03-qa-and-security-rules.md", $HarnessPaths.Lessons, "$rules/07-agent-state-rules.md")
+$sharedReading = @($HarnessPaths.Progress, $HarnessPaths.Overview, $HarnessPaths.TechStack, "$rules/00-cowork-and-handoff-rules.md", "$rules/01-architecture-and-code-rules.md", "$rules/03-qa-and-security-rules.md", $HarnessPaths.Lessons, "$rules/07-agent-state-rules.md")
 $roleSkills = @('01-orchestrator-architect', '02-implementation-backend', '03-data-engineer', '04-qa-engineer', '05-security-reviewer', '06-documentation-engineer', '07-frontend-ui-ux', '08-devops-deployment')
 
 # What a role reads on top of that
@@ -131,13 +132,30 @@ function Get-MissingLinks {
     }
 }
 
+function Get-ReadFirst {
+    param([string]$Text)
+    return [regex]::Match($Text, '(?ms)^## (?:\d+\. )?Read First\b[^\n]*$(.*?)(?=^## |\z)').Groups[1].Value
+}
+
+$contractPath = Join-Path $repoRoot 'AGENTS.md'
+if (Test-Path $contractPath) { # reported as missing above
+    $section = Get-ReadFirst (Get-Content -Path $contractPath -Raw -Encoding UTF8)
+    foreach ($file in $sharedReading) {
+        if (-not $section.Contains("``$file``")) { $errors.Add("[Read First] 'AGENTS.md' does not list $file in its Read First section.") }
+        elseif (-not (Test-Path (Join-Path $repoRoot $file))) { $errors.Add("[Read First] 'AGENTS.md' names a file that does not exist: $file") }
+    }
+}
+
 foreach ($skill in $roleSkills) {
     $rel = "$($HarnessPaths.Skills)/$skill/SKILL.md"
     if (-not (Test-Path (Join-Path $repoRoot $rel))) { $errors.Add("[Read First] Missing role skill: $rel"); continue }
     $text = Get-Content -Path (Join-Path $repoRoot $rel) -Raw -Encoding UTF8
-    $section = [regex]::Match($text, '(?ms)^## Read First\s*$(.*?)(?=^## |\z)').Groups[1].Value
-    foreach ($file in $sharedReading + @($roleReading[$skill] | Where-Object { $_ })) {
+    $section = Get-ReadFirst $text
+    foreach ($file in @('AGENTS.md') + @($roleReading[$skill] | Where-Object { $_ })) {
         if (-not $section.Contains("``$file``")) { $errors.Add("[Read First] '$rel' does not list $file in its Read First section.") }
+    }
+    foreach ($file in $sharedReading) {
+        if ($section.Contains("``$file``")) { $errors.Add("[Read First] '$rel' repeats $file, which AGENTS.md already lists for every role. Remove it from the skill.") }
     }
     foreach ($message in @(Get-MissingLinks $rel $text)) { $errors.Add($message) }
 }
@@ -172,7 +190,21 @@ foreach ($rel in $pointers.Keys) {
     }
 }
 
-# 8. Skill Sync Check (CI checks committed 'github' mirror; local checks all 4 mirrors)
+# 8. Length: every agent loads these files in every session, so details belong in the rules they point to.
+# Counted as in Git (LF), without the front matter. Entry files often belong to the project: a warning there.
+$limits = [ordered]@{ 'AGENTS.md' = @(80, 8192) }
+foreach ($rel in $entryFiles) { $limits[$rel] = @(10, 2048) }
+foreach ($rel in $limits.Keys) {
+    if (-not (Test-Path (Join-Path $repoRoot $rel))) { continue }
+    $text = (Get-Content -Path (Join-Path $repoRoot $rel) -Raw -Encoding UTF8) -replace "`r`n", "`n" -replace '\A---\n[\s\S]*?\n---\n', ''
+    $lines = $text.TrimEnd().Split("`n").Count
+    $bytes = [System.Text.Encoding]::UTF8.GetByteCount($text)
+    if ($lines -le $limits[$rel][0] -and $bytes -le $limits[$rel][1]) { continue }
+    $message = "[Length] '$rel' has $lines lines and $bytes bytes (limit: $($limits[$rel][0]) lines, $($limits[$rel][1]) bytes). Every agent loads it in every session. Move details to $($HarnessPaths.Rules)/ and point to them."
+    if ($entryFiles -contains $rel) { Write-Host "[WARN] $message" -ForegroundColor Yellow } else { $errors.Add($message) }
+}
+
+# 9. Skill Sync Check (CI checks committed 'github' mirror; local checks all 4 mirrors)
 $syncScript = Join-Path $PSScriptRoot 'sync-adapters.ps1'
 if ($CiOnly) {
     & $syncScript -Check -Targets github

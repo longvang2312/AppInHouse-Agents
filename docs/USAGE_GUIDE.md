@@ -51,13 +51,7 @@ This guide explains how to bootstrap a new project with **AppInHouse-Agents**, r
 
 ## 2. Choosing the Right Execution Lane
 
-Before creating a task, classify it by **risk** (not just file count):
-
-| Change Type | Lane | Template |
-| :--- | :--- | :--- |
-| Low-risk, isolated fix (CSS, copy, small non-security bug, ≤ 3 files) | **Fast Lane** | `docs/handoffs/MINI-TASK-TEMPLATE.md` |
-| New feature, multi-module change, or API contract change | **Standard Lane** | `docs/handoffs/TASK-TEMPLATE.md` |
-| **ANY** DB migration/schema, AuthN/AuthZ, Security, Secrets, or Prod CI/CD change *(even 1 file)* | **Standard Lane (Mandatory)** | `docs/handoffs/TASK-TEMPLATE.md` |
+A task runs in the **Fast Lane** (short handoff, no plan) or the **Standard Lane**. Risk decides, not only the number of files: at most 3 low-risk files may be Fast Lane; the database, login, access, security, secrets, and production CI never are. The table agents follow: "Choose the Lane" in [`00-request-intake.md`](../.agent/workflows/00-request-intake.md).
 
 > `scripts/validate-handoff.ps1` automatically rejects `lane: FAST` if `risk_level` is `HIGH`/`CRITICAL`, if actual diff exceeds 3 changed files (excluding handoff & `PROGRESS.md`), or if whitelist/actual changed files touch `migration`, `schema`, `auth`, `security`, `secret`, `.github/workflows`, the harness itself (`scripts/`, `.agent/`, IDE adapter files, `AGENTS.md`, handoff templates, `harness.config.json`, `.harness-lock`), or a pattern in `extraHighRiskPatterns`.
 
@@ -87,6 +81,8 @@ Prompt `@be`, `@db`, or `@fe` (or combine them):
 The reviewer must not be the agent that wrote the code. If the tool has subagents, start the prompt below with `Give this to one new subagent, do not review it yourself:`; the subagent has its own context. If not, open a **new session** or switch IDE (e.g., Gemini reviewing Claude's code) and use the prompt as it is. Support per tool: [`IDE-ADAPTER-MATRIX.md`](compatibility/IDE-ADAPTER-MATRIX.md).
 > `@qa @sec Read AGENTS.md, the SKILL.md of both roles and every file in their Read First sections. Independently review docs/handoffs/<module>/TASK-001-*.md per docs/roles/CODE_REVIEWER.md. Stay strictly read-only on source code, re-run preflight and validate-handoff -CheckGitDiff -CheckCommit, append review_history (reviewer != implementer), update review_round, review_verdict, and status in YAML frontmatter, and log findings in Section 5.`
 
+`@qa` is part of every review and `@sec` joins for high-risk work, so for a low-risk task you can leave `@sec` out. To review a large task faster, add `Run @qa and @sec as parallel workers`: at most 4 at the same time, still one round, and only `@qa` records the result. Each worker reads the context again, so this costs more tokens. Rules: [`CODE_REVIEWER.md`](roles/CODE_REVIEWER.md), Section 4.
+
 - **Right after each review, before anyone fixes the findings**: check with `git status --short` and `git log --stat` that the commits made after the latest `READY_FOR_REVIEW` commit changed only the handoff file. The validator does not catch every edit by a reviewer (see the matrix above).
 - **If `CHANGES_REQUESTED` (Rounds 1–2)**: Send the findings back to `@be` / `@fe` to fix, re-run preflight, and re-submit for review.
 - **If Round 3 still has Blocker/Major**: Reviewer sets `status: BLOCKED_RESCOPE`. Stop coding; there is no 4th round. Reconsider the task with `@arch`:
@@ -104,7 +100,7 @@ After a full Wave is `APPROVED`, ask `@doc` to publish human-facing guides or su
 
 ## 4. Using Multiple AI Tools / IDEs Together
 
-Every tool reads the **same Core** (`AGENTS.md` + `.agent/` + `docs/`). What a role must read is listed once, in the **Read First** section of its `.agent/skills/<role>/SKILL.md`; the files of each tool only point there, and `scripts/verify-adapters.ps1` (also in CI) fails when one keeps its own list, misses the pointer, or names a missing file (a warning for entry files such as `CLAUDE.md`, which a project may own). No script can make a model read a file: agents record what they read under `Context read` in the handoff, which reviewers can question but no script verifies. The gates check the work itself.
+Every tool reads the **same Core** (`AGENTS.md` + `.agent/` + `docs/`). What every role reads is listed once, in `AGENTS.md` Section 2, and what one role reads on top of that in the **Read First** section of its `.agent/skills/<role>/SKILL.md`. The files of each tool only point there, and `scripts/verify-adapters.ps1` (also in CI) fails when one keeps its own list, misses the pointer, or names a missing file, and when `AGENTS.md` has more than 80 lines or 8 KB. For entry files such as `CLAUDE.md`, which a project may own, it only warns, also above 10 lines or 2 KB. No script can make a model read a file: agents record what they read under `Context read` in the handoff, which reviewers can question but no script verifies. The gates check the work itself.
 
 | Tool / IDE | Auto-Discovered Adapter | How to Use |
 | :--- | :--- | :--- |
@@ -143,6 +139,7 @@ Skills the project already has in `.agents/skills/`, `.claude/skills/`, `.cursor
 
 ### MCP Tools
 - **IDE/Plugin Built-in MCPs** (Antigravity Plugins Manager, Cursor Global MCP, VS Code User Settings, Claude Global) work out of the box — no repo config required.
+- **Local MCP configuration** stays outside Git, e.g. in `.agent/mcp.local.json`. A configuration shared in the repository names secrets only as `${ENV_VAR}`.
 - **Guardrail**: `@qa` / `@sec` must only use MCP tools in **read-only** mode, and no MCP tool may modify `01_Input/` or expose secrets/PII.
 
 ---
@@ -152,13 +149,14 @@ Skills the project already has in `.agents/skills/`, `.claude/skills/`, `.cursor
 | Script | Purpose | Key Flags |
 | :--- | :--- | :--- |
 | `scripts/init.ps1` | One-command bootstrap: syncs adapters, verifies adapters, runs preflight, and reminds of open setup steps | `-ExtraSkillDirs` |
+| `scripts/verify.ps1` | All checks before a review with one command: runs `verify-adapters`, `verify-features`, `validate-handoff` with whitelist and commit checks, and `preflight -Test`, also when an earlier one failed. `-Quick` runs only `validate-handoff`; the Claude Code Stop hook uses it. CI runs the scripts as separate steps | `-Quick`, `-E2E`, `-BaseRef <ref>` |
 | `scripts/handoff-status.ps1` | Dashboard of all tasks, lanes, AC progress, stale verification, and `review_round/3` alerts | `-Module <name>`, `-Json` |
-| `scripts/validate-handoff.ps1` | Enforces YAML schema, `implementer != reviewer`, `@sec` review of high-risk changes, no overly broad whitelist, links between a `FAILED` task and its successor, Fast Lane (≤3 files & risk), State Machine without skipped steps, no file changed by two tasks in progress, Circuit Breaker, ancestor commit-binding, and PR-scoped Whitelist. Skips handoffs without YAML that were already in the base branch | `-Path <file>`, `-BaseRef <ref>`, `-CheckGitDiff`, `-CheckCommit`, `-RequireApproved` (CI) |
+| `scripts/validate-handoff.ps1` | Enforces YAML schema, `implementer != reviewer`, `@qa` in every review, `@sec` review of high-risk changes, no overly broad whitelist, links between a `FAILED` task and its successor, Fast Lane (≤3 files & risk), State Machine without skipped steps, no file changed by two tasks in progress, Circuit Breaker, ancestor commit-binding, and PR-scoped Whitelist. Skips handoffs without YAML that were already in the base branch | `-Path <file>`, `-BaseRef <ref>`, `-CheckGitDiff`, `-CheckCommit`, `-RequireApproved` (CI) |
 | `scripts/preflight.ps1` | Checks Git status, Handoff validity, Lint, Build, Tests, and End-to-End tests | `-Test`, `-E2E`, `-RequireCleanWorkingTree`, `-BaseRef <ref>` |
 | `scripts/verify-features.ps1` | Checks the optional feature list `02_Process/features.json` (Section 11), or runs the verification command of one feature and records the result | `-Path <file>`, `-FeatureId <id>`, `-MaxActive <n>` |
 | `scripts/sync-adapters.ps1` | Validates `SKILL.md` frontmatter and syncs `.agent/skills/` (+ external dirs to local mirrors only); leaves the project's own skills alone | `-Sync`, `-Check`, `-ExtraSkillDirs`, `-Targets` |
-| `scripts/tests/run-tests.ps1` | Regression tests for the gates above, run in a temporary Git repo (also in CI) | — |
-| `scripts/verify-adapters.ps1` | Smoke-tests adapter entrypoints, Claude hooks JSON, rules, prompts, and skill sync | `-CiOnly`, `-ExtraSkillDirs` |
+| `scripts/tests/run-tests.ps1` | Regression tests for the gates above, each group in its own temporary Git repo, several groups at the same time (also in CI) | `-Only <group>`, `-Jobs <n>` (`1`: one after another), `-List` |
+| `scripts/verify-adapters.ps1` | Smoke-tests adapter entrypoints, Claude hooks JSON, rules, prompts, reading lists, the length of `AGENTS.md` and the entry files, and skill sync | `-CiOnly`, `-ExtraSkillDirs` |
 
 ---
 
@@ -255,8 +253,8 @@ Every rule costs context in each session, and a rule that helped an older model 
 
 > `@arch Review the harness for simplification per Section 9 of docs/USAGE_GUIDE.md. Propose at most 3 rules to try without, and change nothing yet.`
 
-1. **Find candidates**: rules that repeat another rule, rules that a script, test, or lint already enforces, lessons in `06-lessons-learned.md` that became a check, and advice the model follows anyway. Look at the Always-On files first, because every role reads them.
-2. **Try without one rule at a time**: its own branch and task, with the reason in the commit message. Shorten the text inside a file; do not delete rule files or their entries in a **Read First** section, because `scripts/verify-adapters.ps1` then fails. After changing a `SKILL.md`, run `scripts/sync-adapters.ps1 -Sync` and commit `.github/skills/` too.
+1. **Find candidates**: rules that repeat another rule, rules that a script, test, or lint already enforces, lessons in `06-lessons-learned.md` that became a check, and advice the model follows anyway. Look first at the files in `AGENTS.md` Section 2, because every role reads them.
+2. **Try without one rule at a time**: its own branch and task, with the reason in the commit message. Shorten the text inside a file; do not delete rule files or their entries in `AGENTS.md` Section 2 or a **Read First** section, because `scripts/verify-adapters.ps1` then fails. After changing a `SKILL.md`, run `scripts/sync-adapters.ps1 -Sync` and commit `.github/skills/` too.
 3. **Watch the next 3 to 5 tasks**: did review findings, review rounds, or corrections by the user go up?
 4. **Decide**: worse → bring the rule back with `git revert <commit that removed it>`, as a task of its own. Not worse → keep it out. Note the result in "Small Project-Wide Decisions" in `PROGRESS.md`, so nobody repeats the trial.
 

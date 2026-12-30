@@ -68,6 +68,11 @@ Assert-Run 'a PENDING Fast Lane task alone still has its limits' 1 'Fast Lane vi
 # --- Reviewers and high-risk work ---
 Write-Handoff -Status APPROVED -Commit $sha -Reviewer '@doc'
 Assert-Run 'only @qa and @sec can review' 1 "reviewer must be '@qa'" $validator $localArgs
+Write-Handoff -Status APPROVED -Commit $sha -Reviewer '@sec'
+Assert-Run '@sec alone is not a review' 1 "'@qa' is part of every review" $validator $localArgs
+Write-Handoff -Status APPROVED -Commit $sha
+Edit-RepoFile $handoff '(?m)^implementer: "[^"]*"' 'implementer: "@be / @db"'
+Assert-Run 'one task for entity and migration names both implementers' 0 '' $validator $localArgs
 Write-Handoff -Status APPROVED -Commit $sha
 Edit-RepoFile $handoff '(?m)^risk_level: .*$' 'risk_level: HIGH'
 Assert-Run 'HIGH risk needs @sec' 1 'Security review missing: risk_level HIGH' $validator $localArgs

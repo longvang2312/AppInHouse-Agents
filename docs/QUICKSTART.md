@@ -112,6 +112,8 @@ Whoever wrote the code must not review it. There are 2 ways:
 
 > Give a new subagent the roles @qa and @sec to independently review TASK-001 per docs/roles/CODE_REVIEWER.md. The subagent must read AGENTS.md, the SKILL.md of both roles and every file in their Read First sections. It must not change code.
 
+For a large task you can add `Run @qa and @sec as parallel workers.` It is faster, costs more tokens, and still counts as one round.
+
 - **Your tool has no subagents**: open a new chat session or use another AI, then type:
 
 > @qa @sec Independently review TASK-001 per docs/roles/CODE_REVIEWER.md.
@@ -229,8 +231,8 @@ You need none of this for daily work. Details are in [USAGE_GUIDE.md](USAGE_GUID
 | `@be` | Write logic, APIs, and tests |
 | `@fe` | Build the user interface |
 | `@db` | Design the database and migrations |
-| `@qa` | Review independently, without changing code |
-| `@sec` | Check security |
+| `@qa` | Review independently, without changing code; part of every review |
+| `@sec` | Check security together with `@qa`; required for the database, login and permissions, security, CI/CD, and harness files |
 | `@doc` | Update documentation |
 | `@ops` | Do the final check, push, open the PR |
 

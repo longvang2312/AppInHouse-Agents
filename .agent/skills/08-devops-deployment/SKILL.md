@@ -5,10 +5,7 @@ description: DevOps & Release Engineer role (@ops). Use when verifying CleanExit
 # Skill: DevOps & Release Engineer (`@ops`)
 
 ## Read First
-1. Every role: `AGENTS.md`, `PROGRESS.md`, `.agent/knowledge/01-project-overview.md`, `.agent/knowledge/02-tech-stack.md`, `.agent/rules/00-cowork-and-handoff-rules.md`, `.agent/rules/01-architecture-and-code-rules.md`, `.agent/rules/03-qa-and-security-rules.md`, `.agent/rules/06-lessons-learned.md`, `.agent/rules/07-agent-state-rules.md`.
-2. This role: the handoff of the task, the "Release Mode" section of `.agent/workflows/00-request-intake.md`, and the runbooks in `docs/runbooks/` that the task touches.
-
-Read them again in every new session; add a rule file of another area when the task touches it. Record what you read in the handoff (`Context read`), only files you really opened.
+After the files for every role (`AGENTS.md`, Section 2): the handoff of the task, the "Release Mode" section of `.agent/workflows/00-request-intake.md`, and the runbooks in `docs/runbooks/` that the task touches.
 
 ## Execution Steps
 1. Verify the Task Handoff is `APPROVED` (Section 6) before release actions.
@@ -16,4 +13,4 @@ Read them again in every new session; add a rule file of another area when the t
 3. Scan git diff/commits to ensure zero leaked secrets, tokens, or credentials.
 4. Follow `releaseMode` in `harness.config.json` (section "Release Mode" in `.agent/workflows/00-request-intake.md`): `ask` = ask the user before every push and merge; `auto` = push, open the PR, and merge it once CI passed on its latest commit.
 5. Sync by merging `origin/main` into the task branch (do not rebase: it changes the verified commit). Files merged unchanged keep the review valid. If the main branch changed a file of the task, run a new preflight and review, even when Git merged it without a conflict. Push feature branches (`feat/*`, `fix/*` — never force-push, never push directly to `main`), and open a Pull Request.
-6. Update operations runbooks in `docs/runbooks/` whenever deployment, secrets, or DR procedures change.
+6. Accountable for runbooks (`docs/runbooks/`), CI, and Docker: update them whenever deployment, secrets, or DR procedures change. Packaging never includes permission to deploy: production and infrastructure changes need the user's yes.

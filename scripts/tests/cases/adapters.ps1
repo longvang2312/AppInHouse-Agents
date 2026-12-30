@@ -68,11 +68,31 @@ $null = Invoke-GitQuiet rm -q docs/runbooks/README.md
 Assert-Run 'an entry file of the project with a missing file only warns; project-owned folders may change' 0 "WARN\] \[Read First\] 'CLAUDE\.md' names a file that does not exist: docs/api\.md" $verify @('-CiOnly')
 Edit-RepoFile '.cursor/commands/review-task.md' '05-security-reviewer' '02-implementation-backend'
 Edit-RepoFile '.agent/skills/07-frontend-ui-ux/SKILL.md' '`\.agent/rules/04-frontend-ui-ux-rules\.md`, ' ''
+Edit-RepoFile '.agent/skills/02-implementation-backend/SKILL.md' '(?m)^After the files for every role' 'After `PROGRESS.md` and the files for every role'
 Edit-RepoFile '.claude/agents/data-agent.md' '\z' "`nRead all of .agent\rules too`n"
-Assert-Run 'a wrong command skill, a missing role rule and a list given as a folder fail' 1 "07-frontend-ui-ux/SKILL\.md' does not list \.agent/rules/04[\s\S]*data-agent\.md' keeps its own reading list[\s\S]*review-task\.md' does not point to '\.agent/skills/05-security-reviewer" $verify @('-CiOnly')
+Assert-Run 'a wrong command skill, a missing role rule, a repeated shared file and a list given as a folder fail' 1 "02-implementation-backend/SKILL\.md' repeats PROGRESS\.md[\s\S]*07-frontend-ui-ux/SKILL\.md' does not list \.agent/rules/04[\s\S]*data-agent\.md' keeps its own reading list[\s\S]*review-task\.md' does not point to '\.agent/skills/05-security-reviewer" $verify @('-CiOnly')
 Start-Case
 Edit-RepoFile '.claude/agents/documentation-agent.md' 'Read First' 'Read'
 Edit-RepoFile '.cursor/commands/plan-wave.md' '01-orchestrator-architect' '01-gone'
-Edit-RepoFile '.agent/skills/08-devops-deployment/SKILL.md' ', `\.agent/rules/07-agent-state-rules\.md`' ''
+Edit-RepoFile '.agent/skills/08-devops-deployment/SKILL.md' 'After the files for every role \(`AGENTS\.md`, Section 2\): ' ''
+Edit-RepoFile 'AGENTS.md' '(?m)^- `\.agent/rules/07-agent-state-rules\.md`.*$' ''
+$null = Invoke-GitQuiet rm -q .agent/rules/01-architecture-and-code-rules.md
 $null = Invoke-GitQuiet rm -q .agent/rules/02-database-rules.md
-Assert-Run 'missing pointers, shared rules and files are reported' 1 "03-data-engineer/SKILL\.md' names a file that does not exist[\s\S]*08-devops-deployment/SKILL\.md' does not list \.agent/rules/07[\s\S]*documentation-agent\.md' does not point to 'Read First'[\s\S]*01-gone" $verify @('-CiOnly')
+Assert-Run 'missing pointers, shared rules and files are reported' 1 "AGENTS\.md' names a file that does not exist: \.agent/rules/01[\s\S]*AGENTS\.md' does not list \.agent/rules/07[\s\S]*03-data-engineer/SKILL\.md' names a file that does not exist[\s\S]*08-devops-deployment/SKILL\.md' does not list AGENTS\.md[\s\S]*documentation-agent\.md' does not point to 'Read First'[\s\S]*01-gone" $verify @('-CiOnly')
+
+# --- Length of the files that every session loads ---
+Start-Case
+$contract = [System.IO.File]::ReadAllText((Join-Path $work 'AGENTS.md')) -replace "`r`n", "`n"
+$room = 80 - $contract.TrimEnd().Split("`n").Count
+Assert-That 'the shipped AGENTS.md is within its limits' ($room -ge 0 -and [System.Text.Encoding]::UTF8.GetByteCount($contract) -le 8192)
+Write-RepoFile 'AGENTS.md' (($contract.TrimEnd() + ("`n-" * $room) + "`n") -replace "`n", "`r`n")
+Assert-Run 'AGENTS.md with exactly 80 lines passes, also with CRLF' 0 '\A(?![\s\S]*\[Length\])' $verify @('-CiOnly')
+Write-RepoFile 'AGENTS.md' ($contract.TrimEnd() + ("`n-" * ($room + 1)) + "`n")
+Assert-Run 'AGENTS.md with 81 lines fails' 1 "\[Length\] 'AGENTS\.md' has 81 lines" $verify @('-CiOnly')
+Write-RepoFile 'AGENTS.md' ($contract.TrimEnd() + ('x' * 8192) + "`n")
+Assert-Run 'AGENTS.md above 8 KB fails' 1 "\[Length\] 'AGENTS\.md' has \d+ lines and \d+ bytes" $verify @('-CiOnly')
+foreach ($rel in @('CLAUDE.md', 'GEMINI.md', '.windsurfrules', '.cursor/rules/00-core-agents.mdc', '.github/copilot-instructions.md')) {
+    Start-Case
+    Edit-RepoFile $rel '\z' ("more`n" * 11)
+    Assert-Run "a long $rel only warns" 0 "WARN\] \[Length\] '$([regex]::Escape($rel))' has 1\d lines" $verify @('-CiOnly')
+}

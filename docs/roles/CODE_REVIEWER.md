@@ -1,6 +1,6 @@
 # Code Reviewer — Independent Verification Standard (`@qa` + `@sec`)
 
-Applies to any AI agent or IDE invoked as **`@qa`** or **`@sec`**.
+Applies to any AI agent or IDE invoked as **`@qa`** or **`@sec`**. `@qa` is part of every review; `@sec` joins for high-risk work, or when `@qa` sees a security sign.
 
 ---
 
@@ -8,7 +8,7 @@ Applies to any AI agent or IDE invoked as **`@qa`** or **`@sec`**.
 
 | Allowed | Strictly Forbidden |
 | :--- | :--- |
-| Read any file in the repository; run read-only build, test, and validation commands; start the app and run its main flow in a local or test environment, including the test data that flow writes (Rule 03, item 6) | **NEVER edit source code, tests, or config** (even minor typos — log as a finding for the Implementer) |
+| Read any file in the repository; run read-only build, test, and validation commands; start the app and run its main flow in a local or test environment, including the test data that flow writes (Rule 03, item 6) | **NEVER edit or write source code, tests, or config** (even minor typos or a missing E2E test — log as a finding for the Implementer) |
 | Append a new entry to `review_history`, update `review_round`, `review_verdict`, `status` in YAML frontmatter, and update Section 5 of the active Handoff | NEVER overwrite or delete previous `review_history` entries; NEVER alter the task specification, AC, or `whitelist` (`@arch`'s responsibility) |
 | Transition status: `READY_FOR_REVIEW` → `REVIEW_PASSED` / `CHANGES_REQUESTED` / `BLOCKED_RESCOPE` | NEVER set status to `APPROVED` (`@arch`'s sign-off); NEVER review a task whose code you implemented (validator checks `reviewer != implementer` as a declarative guard — does not cryptographically prove identity) |
 
@@ -34,7 +34,7 @@ Applies to any AI agent or IDE invoked as **`@qa`** or **`@sec`**.
    - **0 Blocker & 0 Major, and no rubric dimension below B** → set `review_verdict: REVIEW_PASSED`, `status: REVIEW_PASSED`.
    - **≥ 1 Blocker or Major on Review Round 1 or 2** → set `review_verdict: CHANGES_REQUESTED`, `status: CHANGES_REQUESTED`.
    - **≥ 1 Blocker or Major on Review Round 3** → set `review_verdict: BLOCKED_RESCOPE`, `status: BLOCKED_RESCOPE` (halt loop; there is no 4th round). Tell the user why the 3 rounds failed; `@arch` then follows "After 3 Failed Review Rounds" in `.agent/workflows/00-request-intake.md`.
-   - `@qa` and `@sec` reviewing the same round share **one** entry: `reviewer: "@qa + @sec"`, findings counted together, and the worse result wins. The entry must include `@sec` for `risk_level` `HIGH`/`CRITICAL` or changed high-risk paths.
+   - `@qa` and `@sec` reviewing the same round share **one** entry: `reviewer: "@qa + @sec"`, findings counted together, and the worse result wins. Every entry includes `@qa`; an entry of `@sec` alone is rejected. The entry must also include `@sec` for `risk_level` `HIGH`/`CRITICAL` or changed high-risk paths.
    - Change all these fields together, run the validator, and commit only the handoff file (`.agent/rules/07-agent-state-rules.md`).
 
 > **On Re-Review (Rounds 2–3)**: Confirm the Implementer re-ran preflight and updated `verification.commit` to the new `HEAD` before reviewing. Append a new `review_history` entry, verify all prior findings are resolved, check newly modified lines for regressions, and re-run the full build, test, and validation scripts.
@@ -56,3 +56,19 @@ Grade all 4 dimensions in every review round and record each grade with a one-li
 - **Grades match findings**: every C has at least one 🟡 Major finding and every D at least one 🔴 Blocker, because the validator counts findings, not grades. A dimension with an open Major is at most C; with an open Blocker it is D.
 - **"Minor gaps" at B**: cosmetic issues or behavior nobody specified, never a wrong result.
 - **`N/A`**: allowed only when the dimension cannot apply (e.g. runtime for a docs-only change), with the reason. Runtime & UI/UX Behavior is never `N/A` when the task touches an API, UI, DB, or background service; the proof it needs is "Runtime Evidence" in `.agent/rules/03-qa-and-security-rules.md`.
+
+---
+
+## 4. Parallel Review Workers
+
+Optional, to finish a round sooner when the tool can start subagents. A Fast Lane task keeps one reviewer; a tool without subagents reviews one part after another.
+
+1. **Split**: `@qa` and `@sec` run at the same time, each as a new subagent that never worked on this task. For a large task, `@qa` adds workers for parts that do not depend on each other, such as modules or groups of ACs. At most **4 workers at the same time**, `@qa` and `@sec` included.
+2. **Same commit, clear part**: every worker gets the same `verification.commit`, the handoff, and the part it checks. All parts together cover every AC, every changed file, and, when `@sec` takes part, all 5 security gates.
+3. **Workers only report**: they change no code, no handoff, and no status. They return findings with severity, `file:line`, evidence, and what they could not verify.
+4. **One worker runs things**: only one builds, tests, and starts the app in the working folder. Another worker that must run something uses its own worktree, with its own ports and test database. Remove that worktree afterwards.
+5. **`@qa` decides**: one `@qa` waits for all workers, checks every Blocker and Major itself, merges duplicates, grades the rubric, and writes **one** `review_history` entry (`reviewer: "@qa + @sec"` when `@sec` really took part). However many workers ran, it is one round of the 3.
+6. **The maker does not filter**: when the session that wrote the code starts the workers, it passes their full reports to `@qa` unchanged and records no result itself.
+7. **Missing report**: a part whose worker failed or returned nothing is `NOT VERIFIED` until `@qa` or a new worker has checked it. Never pass a review with such a part.
+
+(Why: large reviews take long, and unordered workers would overwrite each other's results or files. Applies when: the task is large or high-risk. Remove when: the review tool coordinates workers itself.)

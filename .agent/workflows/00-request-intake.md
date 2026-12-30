@@ -52,6 +52,19 @@ How to ask:
 - If an answer opens a new question, ask again. Stop when the remaining unknowns would not change the result; list those as assumptions in Step 3.
 - If two statements conflict (chat, `01_Input/`, existing code), show the conflict and let the user decide.
 
+## Choose the Lane
+
+Decide by risk, not by the number of files alone:
+
+| Risk | Lane | Template |
+| :--- | :--- | :--- |
+| Low-risk, isolated change (CSS or copy fix, small non-security bug, at most 3 files) | **Fast Lane** | `MINI-TASK-TEMPLATE.md` |
+| New feature, several modules, or a change to a public API contract | **Standard Lane** | `TASK-TEMPLATE.md` |
+| **Any** change to the database or entity schema, login or access, security, secrets, or production CI/CD, even 1 file | **Standard Lane (mandatory)** | `TASK-TEMPLATE.md` |
+| Unclear scope or effect | **Standard Lane**, or clarify with `@arch` first | `TASK-TEMPLATE.md` |
+
+The Fast Lane skips the planning in `01_Input/` and `02_Process/`, **never** the quality gates: whitelist, AC, preflight, commit-bound verification, and independent review still apply.
+
 ## Step 3 — Summarize and Wait
 Send this summary with every label translated into the user's language (no English labels for a Vietnamese user), end with one clear question, then **stop**:
 

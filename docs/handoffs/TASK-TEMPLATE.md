@@ -35,8 +35,8 @@ whitelist:
 # TASK-XXX: <Clear, Concise Task Title>
 
 - **Orchestrator**: `@arch`
-- **Implementer**: `@be` / `@db` / `@fe`
-- **Reviewer**: `@qa` + `@sec` (independent from Implementer)
+- **Implementer**: `@be`, `@db`, or `@fe` *(`@be / @db` only when an ORM entity and its migration change together)*
+- **Reviewer**: `@qa`, for high-risk work `@qa + @sec` (independent from Implementer)
 - **Reference**: `02_Process/plans/PLAN-<wave>.md` *(or direct user prompt)*
 
 > **Machine-Readable Metadata**: Validated by `scripts/validate-handoff.ps1` and scanned by `scripts/handoff-status.ps1`.
@@ -77,7 +77,7 @@ Define the business goal, API/DB/UI contracts, security constraints, and edge-ca
 
 ## 4. Implementation Report & Structured Verification Evidence (Implementer)
 
-- **Context read** *(files really opened; the Read First list of the role)*: ...
+- **Context read** *(files really opened; `AGENTS.md` Section 2 and the Read First list of the role)*: ...
 - **Files Changed**: ...
 - **Verification Evidence** *(Required before `READY_FOR_REVIEW`; `verification.commit` must be HEAD or ancestor with no subsequent code edits)*:
   - **Git Commit / Base**: `<commit-sha>` (base: `main`)
@@ -98,9 +98,9 @@ Define the business goal, API/DB/UI contracts, security constraints, and edge-ca
 
 ---
 
-## 5. Independent Code Review (`@qa` + `@sec` — Max 3 Rounds)
+## 5. Independent Code Review (`@qa`, high-risk: `@qa + @sec` — Max 3 Rounds)
 
-- **Reviewer**: `@qa` + `@sec`
+- **Reviewer**: `@qa` or `@qa + @sec`
 - **Review Date (UTC)**: `YYYY-MM-DD`
 - **Reviewed Commit**: `<must match verification.commit>`
 - **Review Round**: *(must match frontmatter `review_round` & `review_history.Count`: 1..3)*

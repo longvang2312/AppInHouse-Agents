@@ -14,13 +14,13 @@ A clean, tool-agnostic **Development Harness** for running multiple AI coding ag
 
 ```text
 AppInHouse-Agents/
-├── AGENTS.md                   # [CORE CONTRACT] 8 roles & alias rules, rule tiers, state machine, verify cmds
+├── AGENTS.md                   # [CORE CONTRACT] Start rule, reading list, 8 roles, invariants (max 80 lines)
 ├── PROGRESS.md                 # 1-page session summary (read in 30s at session start)
 ├── harness.config.json         # Project settings: main branch, build/test commands, extra high-risk paths
 │
 ├── .agent/                     # [SHARED KWSR BRAIN — SINGLE SOURCE OF TRUTH]
 │   ├── knowledge/              # Project overview & tech stack reference
-│   ├── rules/                  # 8 rule files (Always-On / Contextual / Enforced tiers)
+│   ├── rules/                  # 8 rule files, incl. the state machine (07)
 │   ├── skills/                 # 8 role SKILL.md files (single source, validated)
 │   ├── workflows/              # Request intake (ask first) & end-to-end workflow
 │   └── local.config.example.json # Example for external/temporary skill folders (gitignored)
@@ -42,6 +42,7 @@ AppInHouse-Agents/
 │   ├── VERSION                 # Harness version
 │   ├── install-harness.ps1     # Installs or updates the harness in another repository (template repo only)
 │   ├── init.ps1                # One-command workspace bootstrap (sync + verify + preflight)
+│   ├── verify.ps1              # All checks before a review with one command (-Quick: handoff only)
 │   ├── preflight.ps1           # Git status + Handoff + Build/Test
 │   ├── validate-handoff.ps1    # Enforces YAML schema, review_history, commit binding & full Git diff whitelist
 │   ├── handoff-status.ps1      # Scans YAML frontmatter for status, AC progress, stale commit & alerts

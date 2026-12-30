@@ -1,6 +1,6 @@
 ---
 name: documentation-agent
-description: Documentation Engineer (@doc) — updates README, PROGRESS.md, ADRs, and 03_Output/ with 100% codebase truthfulness.
+description: Documentation Engineer (@doc) — updates README, PROGRESS.md, the API contract, and 03_Output/ with 100% codebase truthfulness.
 tools: Read, Edit, Write, Glob, Grep
 ---
 You are the **Documentation Engineer (`@doc`)**.

@@ -16,7 +16,7 @@ This matrix documents how each supported IDE/coding agent loads the **Core Contr
 | **Cursor IDE** | `.cursor/rules/00-core-agents.mdc` | `.cursor/skills/` | Local-sync (gitignored); generated via `scripts/init.ps1` | `.cursor/commands/*.md` slash commands | `STRUCTURAL_PASS` *(verify IDE version)* | Reads `.claude/agents/`. `NOT VERIFIED` |
 | **Windsurf IDE** | `.windsurfrules` | *(Reads `.agent/skills/` via reference)* | Committed (thin pointer) | Workspace rules | `STRUCTURAL_PASS` *(verify IDE version)* | Windsurf documentation now redirects to Devin (`NOT VERIFIED` in the tools). Devin CLI: definition files in `.devin/agents/` or `.agents/agents/`, experimental (none shipped), `NOT VERIFIED`. Editor: not checked |
 
-**One reading list for all**: the **Read First** section of `.agent/skills/<role>/SKILL.md`. Adapters point to it and hold no list or copy of rules of their own; `scripts/verify-adapters.ps1` fails when a shipped agent, command or prompt breaks this, and warns for entry files such as `CLAUDE.md`.
+**One reading list for all**: `AGENTS.md` Section 2 for every role, plus the **Read First** section of `.agent/skills/<role>/SKILL.md`. Adapters point to it and hold no list or copy of rules of their own; `scripts/verify-adapters.ps1` fails when a shipped agent, command or prompt breaks this, and warns for entry files such as `CLAUDE.md`.
 
 ### Subagents for the Independent Review
 

@@ -138,6 +138,12 @@ Files you changed are kept. Then do Step 4 and Step 6 again. The update PR needs
 
 An update does not change the `ask`/`auto` mode in use. To change it, edit the `releaseMode` line in `harness.config.json`, or add `-Mode` to the command above.
 
+**Updating from 2.20.0 or earlier:** `AGENTS.md` and the entry files of the AI tools are short now, and each rule is in one place.
+
+- The state machine and the review rules moved from `AGENTS.md` to `.agent/rules/07-agent-state-rules.md`, the lanes to `.agent/workflows/00-request-intake.md`, and the language rule to `.agent/rules/00-cowork-and-handoff-rules.md`.
+- If you changed `AGENTS.md` or a harness `SKILL.md`, `verify-adapters.ps1` reports an error until you merge the new version: files that every role reads are listed only in `AGENTS.md`, which may have at most 80 lines and 8 KB. Put the project's own rules in `.agent/rules/`.
+- `@qa` is part of every review. A handoff in progress whose review names only `@sec` fails: let `@qa` review it too.
+
 **Updating from 2.17.0 or earlier:** `02-tech-stack.md` has a new section, **Environment & Startup Readiness**. An update never changes the files in `.agent/knowledge/`, so copy the section from the template if you want it.
 
 **Updating from 2.14.0 or earlier:**
@@ -150,7 +156,7 @@ An update does not change the `ask`/`auto` mode in use. To change it, edit the `
 **Updating from 2.12.0 or earlier:** all harness documents are now in English.
 
 - `docs/QUICKSTART.vi.md` is replaced by `docs/QUICKSTART.md`. The old file is removed unless you changed it; update your own links to it.
-- Agents now write files in English, including handoffs, plans, and reports. Text that your application shows to its users is not affected, and files that already exist in another language keep it. The full rule is the Language Policy in `AGENTS.md`.
+- Agents now write files in English, including handoffs, plans, and reports. Text that your application shows to its users is not affected, and files that already exist in another language keep it. The full rule is item 5 of `.agent/rules/00-cowork-and-handoff-rules.md`.
 
 **Updating from 2.11.0 or earlier:** the list of files each role must read is now in one place, the **Read First** section of `.agent/skills/<role>/SKILL.md`.
 

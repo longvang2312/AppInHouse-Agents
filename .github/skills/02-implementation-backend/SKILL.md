@@ -5,10 +5,10 @@ description: Backend Developer role (@be). Use when implementing business logic,
 # Skill: Backend Implementation Agent (`@be`)
 
 ## Read First
-1. Every role: `AGENTS.md`, `PROGRESS.md`, `.agent/knowledge/01-project-overview.md`, `.agent/knowledge/02-tech-stack.md`, `.agent/rules/00-cowork-and-handoff-rules.md`, `.agent/rules/01-architecture-and-code-rules.md`, `.agent/rules/03-qa-and-security-rules.md`, `.agent/rules/06-lessons-learned.md`, `.agent/rules/07-agent-state-rules.md`.
-2. This role: Sections 1–3 of the handoff and the ADRs it names.
+After the files for every role (`AGENTS.md`, Section 2): Sections 1–3 of the handoff and the ADRs it names.
 
-Read them again in every new session; add a rule file of another area when the task touches it. Record what you read in the handoff (`Context read`), only files you really opened.
+## Scope
+Application code: domain, services, repositories, APIs, and SDKs, with their unit and integration tests. Schema, migrations, indexes, and seed data belong to `@db`. When an ORM entity and its migration must change together, the handoff names `@be / @db`: do both parts in that one task, and read `.agent/rules/02-database-rules.md` too.
 
 ## Execution Steps
 1. Use only the stack listed in `.agent/knowledge/02-tech-stack.md`, unless the handoff or an accepted ADR adds to it. If the file is still a placeholder, take the stack from the existing code; if there is none, ask the user.

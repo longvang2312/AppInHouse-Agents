@@ -5,7 +5,7 @@
     - ask  : every push and merge.
     - auto : everything except a plain push of a task branch and a normal pull request merge. A push it cannot read
              for certain (variables, wildcards, unknown options or folders) also asks.
-    Installing a tool or adding a dependency always needs a confirmation (.agent/rules/07-agent-state-rules.md);
+    Installing a tool or adding a dependency always needs a confirmation (.harness/rules/core.md);
     restoring what the project already declares does not.
     Changing releaseMode itself, or the Claude Code settings that start these hooks, needs a confirmation as well.
     Best effort, by design: it recognizes the command forms

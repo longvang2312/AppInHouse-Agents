@@ -1,4 +1,4 @@
-# Rule 04 — Frontend & UI/UX Rules
+# Frontend & UI/UX Rules
 
 1. **Design System Consistency**: Reuse existing design tokens (colors, typography, spacing) and shared components; avoid scattered inline styles.
 2. **Responsive & Accessible**: Support Desktop and Mobile viewports; enforce semantic HTML, ARIA labels, keyboard focus states, and accessible color contrast.

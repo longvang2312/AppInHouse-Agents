@@ -8,7 +8,7 @@ Applies to any AI agent or IDE invoked as **`@qa`** or **`@sec`**. `@qa` is part
 
 | Allowed | Strictly Forbidden |
 | :--- | :--- |
-| Read any file in the repository; run read-only build, test, and validation commands; start the app and run its main flow in a local or test environment, including the test data that flow writes (Rule 03, item 6) | **NEVER edit or write source code, tests, or config** (even minor typos or a missing E2E test — log as a finding for the Implementer) |
+| Read any file in the repository; run read-only build, test, and validation commands; start the app and run its main flow in a local or test environment, including the test data that flow writes (`.harness/rules/core.md`, Section 3) | **NEVER edit or write source code, tests, or config** (even minor typos or a missing E2E test — log as a finding for the Implementer) |
 | `@qa` only: append a new entry to `review_history`, update `review_round`, `review_verdict`, `status` in YAML frontmatter, and update Section 5 of the active Handoff | NEVER overwrite or delete previous `review_history` entries; NEVER alter the task specification, AC, or `whitelist` (`@arch`'s responsibility) |
 | Transition status: `READY_FOR_REVIEW` → `REVIEW_PASSED` / `CHANGES_REQUESTED` / `BLOCKED_RESCOPE` | NEVER set status to `APPROVED` (`@arch`'s sign-off); NEVER review a task whose code you implemented (validator checks `reviewer != implementer` as a declarative guard — does not cryptographically prove identity) |
 
@@ -17,9 +17,9 @@ Applies to any AI agent or IDE invoked as **`@qa`** or **`@sec`**. `@qa` is part
 ## 2. 6-Step Review Protocol
 
 1. **Read spec before code**: Inspect YAML frontmatter and Sections 1–3 before reading Section 4 and the git diff.
-2. **Verify independently**: Never trust Section 4 claims — re-run `.harness/scripts/preflight.ps1 -Test` and `.harness/scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit`. Evidence for a command or tool that does not exist is a **Blocker**. What you cannot run yourself is `NOT VERIFIED` in Section 5, and its AC stays unchecked; install nothing without the user's yes.
+2. **Verify independently**: NEVER trust Section 4 claims — re-run clean builds and the full test suite (not just filtered unit tests) to catch regressions: `.harness/scripts/preflight.ps1 -Test` and `.harness/scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit`. Evidence for a command or tool that does not exist is a **Blocker**. What you cannot run yourself is `NOT VERIFIED` in Section 5, and its AC stays unchecked; install nothing without the user's yes.
 3. **Audit Whitelist, Commit Binding & Lane Risk**: Confirm `verification.commit` is `HEAD` or an ancestor of `HEAD` with only the handoff file, `.harness/state/progress.md`, unverified handoffs of other tasks, or files merged unchanged from the base branch changed afterward, every changed/added/deleted/renamed file matches `whitelist`, and no DB/Auth/Security/Prod CI change or > 3 files slipped into `lane: FAST`.
-4. **Verify the 5 QA & Security Gates**:
+4. **Verify the 5 QA & Security Gates** (security gates in full, and dependencies: `.harness/rules/contextual/security.md`):
    - AC coverage & real assertions (happy path, boundary values, error paths — not just "does not throw").
    - Authentication & Authorization (correct policy/scope, no IDOR/BOLA or privilege escalation).
    - Multi-tenant / multi-project data isolation (if applicable).
@@ -33,9 +33,9 @@ Applies to any AI agent or IDE invoked as **`@qa`** or **`@sec`**. `@qa` is part
    - Append an entry to `review_history` (`round`, `reviewer`, `commit`, `result`, `blockers`, `majors`) and set `review_round` equal to `review_history.Count`.
    - **0 Blocker & 0 Major, and no rubric dimension below B** → set `review_verdict: REVIEW_PASSED`, `status: REVIEW_PASSED`.
    - **≥ 1 Blocker or Major on Review Round 1 or 2** → set `review_verdict: CHANGES_REQUESTED`, `status: CHANGES_REQUESTED`.
-   - **≥ 1 Blocker or Major on Review Round 3** → set `review_verdict: BLOCKED_RESCOPE`, `status: BLOCKED_RESCOPE` (halt loop; there is no 4th round). Tell the user why the 3 rounds failed; `@arch` then follows "After 3 Failed Review Rounds" in `.agent/workflows/00-request-intake.md`.
+   - **≥ 1 Blocker or Major on Review Round 3** → set `review_verdict: BLOCKED_RESCOPE`, `status: BLOCKED_RESCOPE` (halt loop; there is no 4th round). Tell the user why the 3 rounds failed; `@arch` then follows "After 3 Failed Review Rounds" in `.harness/workflows/intake.md`.
    - `@qa` and `@sec` reviewing the same round share **one** entry: `reviewer: "@qa + @sec"`, findings counted together, and the worse result wins. Every entry includes `@qa`; an entry of `@sec` alone is rejected. The entry must also include `@sec` for `risk_level` `HIGH`/`CRITICAL` or changed high-risk paths.
-   - Change all these fields together, run the validator, and commit only the handoff file (`.agent/rules/07-agent-state-rules.md`).
+   - Change all these fields together, run the validator, and commit only the handoff file (`.harness/rules/core.md`).
 
 > **On Re-Review (Rounds 2–3)**: Confirm the Implementer re-ran preflight and updated `verification.commit` to the new `HEAD` before reviewing. Append a new `review_history` entry, verify all prior findings are resolved, check newly modified lines for regressions, and re-run the full build, test, and validation scripts.
 
@@ -55,7 +55,7 @@ Grade all 4 dimensions in every review round and record each grade with a one-li
 - **Pass bar**: `REVIEW_PASSED` requires **no dimension below B AND 0 Blocker AND 0 Major**; a justified `N/A` does not count against it. Grades are never averaged.
 - **Grades match findings**: every C has at least one 🟡 Major finding and every D at least one 🔴 Blocker, because the validator counts findings, not grades. A dimension with an open Major is at most C; with an open Blocker it is D.
 - **"Minor gaps" at B**: cosmetic issues or behavior nobody specified, never a wrong result.
-- **`N/A`**: allowed only when the dimension cannot apply (e.g. runtime for a docs-only change), with the reason. Runtime & UI/UX Behavior is never `N/A` when the task touches an API, UI, DB, or background service; the proof it needs is "Runtime Evidence" in `.agent/rules/03-qa-and-security-rules.md`.
+- **`N/A`**: allowed only when the dimension cannot apply (e.g. runtime for a docs-only change), with the reason. Runtime & UI/UX Behavior is never `N/A` when the task touches an API, UI, DB, or background service; the proof it needs is "Runtime Evidence" in `.harness/rules/core.md`, Section 3.
 
 ---
 

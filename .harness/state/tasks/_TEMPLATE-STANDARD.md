@@ -44,7 +44,7 @@ whitelist:
 > - Valid `lane`: `STANDARD`, `FAST` (DB/Auth/Security/Prod CI MUST be `STANDARD`; Fast Lane max 3 changed files excluding handoff & `.harness/state/progress.md`).
 > - `implementer`: Self-declared implementer alias (must not match any `review_history[].reviewer`; declarative check only, does not prove identity).
 > - Valid `verification.preflight`: `NOT_RUN`, `PASSED`, `FAILED`. `verification.commit` MUST be `HEAD` or an ancestor of `HEAD` with all subsequent changes (committed or uncommitted) restricted strictly to this handoff file, `.harness/state/progress.md`, unverified handoffs of other tasks, or files merged unchanged from the base branch.
-> - Commit every status change on its own, one step at a time (`.agent/rules/07-agent-state-rules.md`). From `IN_PROGRESS` until `APPROVED` this task holds the files of its `whitelist`, so keep the patterns narrow.
+> - Commit every status change on its own, one step at a time (`.harness/rules/core.md`). From `IN_PROGRESS` until `APPROVED` this task holds the files of its `whitelist`, so keep the patterns narrow.
 > - `review_round` MUST equal the number of entries in `review_history`.
 
 ---
@@ -52,7 +52,7 @@ whitelist:
 ## 1. Technical Objective
 Define the business goal, API/DB/UI contracts, security constraints, and edge-case semantics.
 
-**Confirmed with the user** (from `.agent/workflows/00-request-intake.md`):
+**Confirmed with the user** (from `.harness/workflows/intake.md`):
 - **Will do / will not do**: ...
 - **Questions and answers**: ...
 - **Assumptions**: ...
@@ -85,7 +85,7 @@ Define the business goal, API/DB/UI contracts, security constraints, and edge-ca
   - **Commands & Exit Codes**:
     - `.harness/scripts/preflight.ps1 -Test` → Exit Code: `<0>`
     - `<full test command>` → Exit Code: `<0>` (`<X passed, 0 failed, 0 skipped>`)
-  - **Runtime Evidence** *(API, UI, DB, or background service touched; otherwise `N/A` + reason; Rule 03, item 6)*: `<startup command & ready signal>`; `<main flow & observed result>`; `<log checked, no unhandled exception/error>`
+  - **Runtime Evidence** *(API, UI, DB, or background service touched; otherwise `N/A` + reason; `.harness/rules/core.md`, Section 3)*: `<startup command & ready signal>`; `<main flow & observed result>`; `<log checked, no unhandled exception/error>`
   - **NOT VERIFIED (what & why)**: `None` *(its AC stays unchecked)*
   - **Tools or packages installed (with the user's yes)**: `None`
 - **Notes / Lessons Learned (optional)**: ...
@@ -108,14 +108,14 @@ Define the business goal, API/DB/UI contracts, security constraints, and edge-ca
 
 ### Independent Verification
 - Context read: ...
-- Parallel workers (`docs/roles/CODE_REVIEWER.md`, Section 4): `None` or, for each: `<role, part, commit, Blockers / Majors reported>`; `<reason for each one dismissed or downgraded>`
+- Parallel workers (`.harness/rules/review.md`, Section 4): `None` or, for each: `<role, part, commit, Blockers / Majors reported>`; `<reason for each one dismissed or downgraded>`
 - Re-run `.harness/scripts/preflight.ps1 -Test`: `<exit code & summary>`
 - Whitelist & Commit Check (`.harness/scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit`): `<PASS / VIOLATION>`
-- Runtime Evidence, own run (Rule 03, item 6): `<startup command & ready signal>`; `<main flow & observed result>`; `<log checked, no unhandled exception/error>` or `N/A` + reason
+- Runtime Evidence, own run (`.harness/rules/core.md`, Section 3): `<startup command & ready signal>`; `<main flow & observed result>`; `<log checked, no unhandled exception/error>` or `N/A` + reason
 - NOT VERIFIED (what & why): `None`
 
 ### Evaluator Rubric
-*(`docs/roles/CODE_REVIEWER.md`, Section 3; one row per dimension and round, keep earlier rounds; `REVIEW_PASSED` needs no grade below B, a justified `N/A` is fine)*
+*(`.harness/rules/review.md`, Section 3; one row per dimension and round, keep earlier rounds; `REVIEW_PASSED` needs no grade below B, a justified `N/A` is fine)*
 
 | Round | Dimension | Grade (A/B/C/D or N/A) | Reason |
 | :-: | :--- | :-: | :--- |

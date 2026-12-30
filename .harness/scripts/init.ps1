@@ -49,7 +49,7 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 # 4. Friendly onboarding check for template placeholders
 $overview = Join-Path $repoRoot $HarnessPaths.Overview
 if ((Test-Path $overview) -and ((Get-Content -Path $overview -Raw -Encoding UTF8) -match '<Project Name>')) {
-    Write-Host "`n[TODO] Fill in $($HarnessPaths.Overview) and 02-tech-stack.md, including its readiness checklist, before you leave Template Mode." -ForegroundColor Yellow
+    Write-Host "`n[TODO] Fill in $($HarnessPaths.Overview) and $($HarnessPaths.TechStack), including its readiness checklist, before you leave Template Mode." -ForegroundColor Yellow
 }
 
 # 5. Commands still missing in .harness/config.json. Information only: preflight decides what fails.

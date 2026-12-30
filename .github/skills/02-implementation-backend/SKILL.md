@@ -5,13 +5,13 @@ description: Backend Developer role (@be). Use when implementing business logic,
 # Skill: Backend Implementation Agent (`@be`)
 
 ## Read First
-After the files for every role (`AGENTS.md`, Section 2): Sections 1–3 of the handoff and the ADRs it names.
+After the files for every role (`AGENTS.md`, Section 2): `.harness/rules/contextual/security.md`, Sections 1–3 of the handoff and the ADRs it names.
 
 ## Scope
-Application code: domain, services, repositories, APIs, and SDKs, with their unit and integration tests. Schema, migrations, indexes, and seed data belong to `@db`. When an ORM entity and its migration must change together, the handoff names `@be / @db`: do both parts in that one task, and read `.agent/rules/02-database-rules.md` too.
+Application code: domain, services, repositories, APIs, and SDKs, with their unit and integration tests. Schema, migrations, indexes, and seed data belong to `@db`. When an ORM entity and its migration must change together, the handoff names `@be / @db`: do both parts in that one task, and read `.harness/rules/contextual/db.md` too.
 
 ## Execution Steps
-1. Use only the stack listed in `.agent/knowledge/02-tech-stack.md`, unless the handoff or an accepted ADR adds to it. If the file is still a placeholder, take the stack from the existing code; if there is none, ask the user.
+1. Use only the stack listed in `docs/tech-stack.md`, unless the handoff or an accepted ADR adds to it. If the file is still a placeholder, take the stack from the existing code; if there is none, ask the user.
 2. Set Handoff status to `IN_PROGRESS` and commit it before editing code.
 3. Implement code and tests **strictly inside the Whitelist (Section 2)**. Escalate to `@arch` before touching out-of-scope files.
 4. Run `.harness/scripts/preflight.ps1 -Test` and `.harness/scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit` — require **0 warnings, 0 errors, 0 failed, 0 skipped**.

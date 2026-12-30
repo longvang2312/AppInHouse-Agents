@@ -16,16 +16,12 @@ A clean, tool-agnostic **Development Harness** for running multiple AI coding ag
 AppInHouse-Agents/
 ├── AGENTS.md                   # [CORE CONTRACT] Start rule, reading list, 8 roles, invariants (max 80 lines)
 │
-├── .agent/                     # [SHARED KWSR BRAIN — SINGLE SOURCE OF TRUTH]
-│   ├── knowledge/              # Project overview & tech stack reference
-│   ├── rules/                  # 8 rule files, incl. the state machine (07)
-│   └── workflows/              # Request intake (ask first) & end-to-end workflow
-│
 ├── docs/                       # [PROJECT RECORDS — WHAT]
+│   ├── project-overview.md     # Goal, modules & users of the project
+│   ├── tech-stack.md           # Versions, install & start commands
 │   ├── inputs/                 # User-owned source docs: users edit freely, agents only read
 │   ├── outputs/                # Human-facing deliverables: guides/, reports/ & audits/
 │   ├── decisions/              # ADR-TEMPLATE.md & accepted ADRs
-│   ├── roles/CODE_REVIEWER.md  # Independent review standard (max 3 rounds → BLOCKED_RESCOPE)
 │   └── runbooks/               # Operations runbooks
 │
 ├── .harness/                   # [HARNESS — HOW & STATE]
@@ -33,6 +29,9 @@ AppInHouse-Agents/
 │   ├── config.json             # Project settings: main branch, build/test commands, extra high-risk paths
 │   ├── local.config.example.json # Example for external/temporary skill folders (the copy is gitignored)
 │   ├── roles/                  # 8 role files (single source); the SKILL.md files of the AI tools are generated from them
+│   ├── rules/                  # core.md (every role), review.md (max 3 rounds → BLOCKED_RESCOPE), contextual/
+│   ├── workflows/              # intake.md (ask first) & end-to-end workflow
+│   ├── observability/          # failure-log.md: lessons learned in the project
 │   ├── state/                  # What is going on
 │   │   ├── progress.md         # 1-page session summary (read in 30s at session start)
 │   │   ├── tasks/              # One file per task; _TEMPLATE-STANDARD.md, _TEMPLATE-FAST.md
@@ -71,14 +70,14 @@ AppInHouse-Agents/
    ```
    It asks whether agents may push and merge on their own after you approve a task (`-Mode ask` or `-Mode auto` skips the question). Your existing files are never overwritten. For a brand-new repository you can also click **Use this template** on GitHub.
 2. **Fill in project specifics**:
-   - `.agent/knowledge/01-project-overview.md` and `.agent/knowledge/02-tech-stack.md` (keep `<Project Name>` for now)
+   - `docs/project-overview.md` and `docs/tech-stack.md` (keep `<Project Name>` for now)
    - `buildCommand`, `testCommand` and `mainBranch` in `.harness/config.json`
    - Toolchain setup step in `.github/workflows/ci-pr.yml` (and its `branches:` filter if the main branch is not `main`)
 3. **Bootstrap & verify**:
    ```powershell
    powershell -ExecutionPolicy Bypass -File .harness\scripts\init.ps1
    ```
-   Before you replace `<Project Name>` and leave Template Mode, go through the 4 readiness points at the end of `.agent/knowledge/02-tech-stack.md`.
+   Before you replace `<Project Name>` and leave Template Mode, go through the 4 readiness points at the end of `docs/tech-stack.md`.
 
 To update a project later, pull this template and run the same install command again.
 

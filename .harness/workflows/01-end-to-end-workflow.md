@@ -1,4 +1,4 @@
-# Workflow 01 — End-to-End Execution Flow (Cowork + Handoff + Circuit Breaker)
+# End-to-End Execution Flow (Cowork + Handoff + Circuit Breaker)
 
 ```mermaid
 flowchart TD
@@ -6,7 +6,7 @@ flowchart TD
     I["1. docs/inputs/ (Read-Only for agents)\nOriginal User Docs"] --> P["2. .harness/state/plans/\n@arch creates PLAN-wave & ADRs"]
     P --> H["3. .harness/state/tasks/TASK-xxx.md\n@arch creates Handoff (PENDING)\nSections 1-3: Spec + Whitelist + AC"]
     H --> C["4. Implementation (IN_PROGRESS)\n@be / @db / @fe\nCode + README (if whitelisted) + Preflight + Full Tests → Section 4"]
-    C --> R{"5. Independent Review (READY_FOR_REVIEW)\n@qa, plus @sec when high-risk (read-only)\nPer docs/roles/CODE_REVIEWER.md"}
+    C --> R{"5. Independent Review (READY_FOR_REVIEW)\n@qa, plus @sec when high-risk (read-only)\nPer .harness/rules/review.md"}
     R -- "0 Blocker, 0 Major, no grade below B" --> PASS["REVIEW_PASSED"]
     R -- "Blocker/Major (Rounds 1..2)" --> FIX["CHANGES_REQUESTED"]
     FIX --> C
@@ -17,4 +17,4 @@ flowchart TD
     DOC --> OUT["7. docs/outputs/\nPublish human-facing deliverables (guides/, reports/)"]
 ```
 
-> The **Fast Lane** skips Steps 1–2, never Step 0, and uses `.harness/state/tasks/_TEMPLATE-FAST.md`. When it applies: "Choose the Lane" in `00-request-intake.md`.
+> The **Fast Lane** skips Steps 1–2, never Step 0, and uses `.harness/state/tasks/_TEMPLATE-FAST.md`. When it applies: "Choose the Lane" in `intake.md`.

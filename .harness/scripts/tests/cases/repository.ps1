@@ -8,8 +8,8 @@ if (Test-Path (Join-Path $work '.harness/scripts/install.ps1')) {
         if ($key -in @('Lock', 'Features', 'LocalConfig', 'LocalMcp')) { continue } # do not exist in a fresh checkout
         Assert-That "the path '$key' of the harness exists: $($HarnessPaths[$key])" (Test-Path -LiteralPath (Join-Path $work $HarnessPaths[$key]))
     }
-    $movable = '(?i)01_Input|\.harness[\\/]+(state|guide|config|VERSION)|progress\\?\.md|\.harness-lock|\.agent[\\/]|docs[\\/]+(inputs|outputs|decisions|runbooks|roles)'
-    $known = @('input-guard.ps1: 01_Input', 'protect-input.ps1: docs/inputs', 'request-intake.ps1: .agent/workflows/intake-reminder.txt') # the name used inside the guard; both hooks must also answer without the library
+    $movable = '(?i)01_Input|\.harness[\\/]+(state|guide|config|VERSION|rules|workflows|observability)|progress\\?\.md|\.harness-lock|\.agent[\\/]|docs[\\/]+(inputs|outputs|decisions|runbooks|project-overview|tech-stack)'
+    $known = @('input-guard.ps1: 01_Input', 'protect-input.ps1: docs/inputs', 'request-intake.ps1: .harness/workflows/intake-reminder.txt') # the name used inside the guard; both hooks must also answer without the library
     $literals = @(foreach ($file in @(Get-ChildItem -Path (Join-Path $work $HarnessPaths.Scripts) -Filter '*.ps1') + @(Get-ChildItem -Path (Join-Path $work '.harness/scripts/lib'), (Join-Path $work '.harness/hooks') -Filter '*.ps1')) {
         if ($file.Name -eq 'harness-paths.ps1') { continue }
         $parseErrors = $null

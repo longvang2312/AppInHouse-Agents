@@ -106,7 +106,7 @@ Assert-FileContains -RelPath '.windsurfrules' -Pattern 'AGENTS\.md' -Label 'Wind
 # A warning, not an error: a project may keep its own version of these files
 foreach ($rel in @('AGENTS.md', 'CLAUDE.md', 'GEMINI.md', '.windsurfrules', '.github\copilot-instructions.md', '.cursor\rules\00-harness.mdc', $HarnessPaths.IntakeReminder)) {
     $full = Join-Path $repoRoot $rel
-    if (-not (Test-Path $full) -or (Get-Content -Path $full -Raw -Encoding UTF8) -notmatch '00-request-intake\.md') {
+    if (-not (Test-Path $full) -or (Get-Content -Path $full -Raw -Encoding UTF8) -notmatch 'workflows/intake\.md') {
         Write-Host "[WARN] '$rel' does not tell agents to ask before editing. Copy the 'STOP Before You Edit' section from the template." -ForegroundColor Yellow
     }
 }
@@ -114,20 +114,21 @@ foreach ($rel in @('AGENTS.md', 'CLAUDE.md', 'GEMINI.md', '.windsurfrules', '.gi
 # 7. Reading lists: AGENTS.md lists the files for every role, the 'Read First' section of a role file what this role reads
 # on top of them. Adapters only point there.
 # Only the files shipped by the harness are checked; agents, commands and skills the project adds are its own.
-$rules = $HarnessPaths.Rules
-$sharedReading = @($HarnessPaths.Progress, $HarnessPaths.Overview, $HarnessPaths.TechStack, "$rules/00-cowork-and-handoff-rules.md", "$rules/01-architecture-and-code-rules.md", "$rules/03-qa-and-security-rules.md", $HarnessPaths.Lessons, "$rules/07-agent-state-rules.md")
+$sharedReading = @($HarnessPaths.Progress, $HarnessPaths.Overview, $HarnessPaths.TechStack, $HarnessPaths.CoreRules, $HarnessPaths.FailureLog)
 $roleFiles = @('01-arch', '02-be', '03-db', '04-qa', '05-sec', '06-doc', '07-fe', '08-ops')
 
 # What a role reads on top of that
 $roleReading = @{
-    '01-arch' = @("$rules/05-documentation-code-truth-rules.md", $HarnessPaths.Intake); '03-db' = @("$rules/02-database-rules.md")
-    '04-qa' = @($HarnessPaths.ReviewerGuide); '05-sec' = @($HarnessPaths.ReviewerGuide)
-    '06-doc' = @("$rules/05-documentation-code-truth-rules.md"); '07-fe' = @("$rules/04-frontend-ui-ux-rules.md")
+    '01-arch' = @($HarnessPaths.Intake, $HarnessPaths.DocsRules, $HarnessPaths.SecurityRules)
+    '02-be' = @($HarnessPaths.SecurityRules); '08-ops' = @($HarnessPaths.SecurityRules)
+    '03-db' = @($HarnessPaths.DatabaseRules, $HarnessPaths.SecurityRules); '07-fe' = @($HarnessPaths.UiRules, $HarnessPaths.SecurityRules)
+    '04-qa' = @($HarnessPaths.ReviewRules, $HarnessPaths.SecurityRules); '05-sec' = @($HarnessPaths.ReviewRules, $HarnessPaths.SecurityRules)
+    '06-doc' = @($HarnessPaths.DocsRules)
 }
 
 function Get-MissingLinks {
     param([string]$RelPath, [string]$Text)
-    foreach ($m in [regex]::Matches($Text, "(?<![\w/.])($($HarnessPathRegex.Agent)|\.harness|docs)/[\w./-]+\.md\b")) {
+    foreach ($m in [regex]::Matches($Text, "(?<![\w/.])(\.agent|\.harness|docs)/[\w./-]+\.md\b")) {
         if (-not (Test-Path (Join-Path $repoRoot $m.Value))) { "[Read First] '$RelPath' names a file that does not exist: $($m.Value)" }
     }
 }
@@ -184,7 +185,9 @@ foreach ($rel in $pointers.Keys) {
     $found = @(foreach ($needed in @('AGENTS.md') + $rolePaths + 'Read First') {
         if (-not $text.Contains($needed)) { "[Read First] '$rel' does not point to '$needed'." }
     })
-    if ($text -match "$($HarnessPathRegex.Agent)[\\/](rules|knowledge)\b[\w.\\/-]*") { $found += "[Read First] '$rel' keeps its own reading list ($($Matches[0])). Put it in the Read First section of the role file in $($HarnessPaths.Roles)/." }
+    # The review commands may name the review protocol they start
+    $lists = '\.harness[\\/](?:rules\b(?![\\/]review\.md)|observability\b)[\w.\\/-]*|docs[\\/](?:project-overview|tech-stack)\.md'
+    if ($text -match $lists) { $found += "[Read First] '$rel' keeps its own reading list ($($Matches[0])). Put it in the Read First section of the role file in $($HarnessPaths.Roles)/." }
     foreach ($message in $found + @(Get-MissingLinks $rel $text)) {
         if ($entryFiles -contains $rel) { Write-Host "[WARN] $message" -ForegroundColor Yellow } else { $errors.Add($message) }
     }

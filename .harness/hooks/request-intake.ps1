@@ -15,7 +15,7 @@ try {
     $payload = Read-HookPayload
 } catch { }
 # Not from $HarnessPaths: the reminder must also appear when the library cannot be loaded
-[Console]::Out.WriteLine([System.IO.File]::ReadAllText((Join-Path $repoRoot '.agent/workflows/intake-reminder.txt')))
+[Console]::Out.WriteLine([System.IO.File]::ReadAllText((Join-Path $repoRoot '.harness/workflows/intake-reminder.txt')))
 
 try {
     $releaseMode = 'ask'

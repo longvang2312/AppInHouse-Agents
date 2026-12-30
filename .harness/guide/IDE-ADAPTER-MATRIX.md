@@ -1,6 +1,6 @@
 # IDE Adapter Compatibility Matrix
 
-This matrix documents how each supported IDE/coding agent loads the **Core Contract** (`AGENTS.md` + `.agent/`), which artifacts are **committed to Git** vs. **synced locally**, and how each adapter is verified.
+This matrix documents how each supported IDE/coding agent loads the **Core Contract** (`AGENTS.md` + `.harness/`), which artifacts are **committed to Git** vs. **synced locally**, and how each adapter is verified.
 
 > **Policy**: Never assume two IDEs load instructions or skills identically. Only mark an adapter as `VERIFIED` after passing `.harness/scripts/check-adapters.ps1` **and** a live smoke test in the target IDE version.
 

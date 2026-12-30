@@ -1,4 +1,4 @@
-# Rule 02 — Database & Persistence Rules
+# Database & Persistence Rules
 
 1. **Safe, Repeatable Migrations**: All schema changes must go through versioned migrations; never manually alter Production schemas.
 2. **Idempotent Seeding**: Re-running seeders must never create duplicate records or overwrite existing secrets.

@@ -6,7 +6,7 @@
     - Harness files are copied and recorded in <target>/.harness-lock (version + hash of each file).
     - On update, a file is replaced only if the project has not edited it. If both sides changed, the project's
       file is kept and the new version is written next to it as '<file>.harness-new' for a manual merge.
-    - Project files (.harness/state/progress.md, .harness/config.json, .agent/knowledge/, ...) are created once, never updated.
+    - Project files (.harness/state/progress.md, .harness/config.json, docs/project-overview.md, ...) are created once, never updated.
     - -Mode sets "releaseMode" in the project's .harness/config.json: 'ask' (agents ask before every push and merge)
       or 'auto' (after the user approves the task, agents push, open the PR and merge it once CI passes).
       Without -Mode, a first install asks which one; an update keeps what the project has.
@@ -41,8 +41,8 @@ $latin1 = [System.Text.Encoding]::GetEncoding(28591)
 # Belong to the template repository itself; never copied
 $excludePatterns = @('^README\.md$', '^INSTALL\.md$', '^\.gitignore$', '^\.github/skills/\.harness-synced$', "^$($HarnessPathRegex.Scripts)/install\.ps1$", "^$($HarnessPathRegex.Scripts)/tests/install-tests\.ps1$", "^$($HarnessPathRegex.Handoffs)/(?!(.*/)?_TEMPLATE-).*\.md$")
 # Belong to the project once created
-$seedFiles = @('Config', 'Lessons' | ForEach-Object { $HarnessPathRegex[$_] + '$' })
-$seedFolders = @('Knowledge', 'Input', 'Output', 'Runbooks' | ForEach-Object { $HarnessPathRegex[$_] + '/' }) +
+$seedFiles = @('Config', 'FailureLog', 'Overview', 'TechStack' | ForEach-Object { $HarnessPathRegex[$_] + '$' })
+$seedFolders = @('Input', 'Output', 'Runbooks' | ForEach-Object { $HarnessPathRegex[$_] + '/' }) +
     "$($HarnessPathRegex.State)/(?!(.*/)?_TEMPLATE-)"
 $seedPattern = "^($(($seedFiles + $seedFolders) -join '|'))"
 $ignoreEntries = @($HarnessPaths.LocalConfig, $HarnessPaths.LocalMcp)

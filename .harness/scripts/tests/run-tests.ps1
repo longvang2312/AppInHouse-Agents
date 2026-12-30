@@ -98,7 +98,7 @@ $repoRoot = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScript
 
 $work = Join-Path ([System.IO.Path]::GetTempPath()) ("harness-tests-" + [guid]::NewGuid().ToString('N'))
 $handoff = '.harness/state/tasks/core/TASK-001-demo.md'
-$overview = '.agent/knowledge/01-project-overview.md'
+$overview = 'docs/project-overview.md'
 $script:passed = 0
 $script:failures = New-Object System.Collections.Generic.List[string]
 

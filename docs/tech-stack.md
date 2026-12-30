@@ -20,7 +20,7 @@
 
 ### Ready to Leave Template Mode?
 
-Check all 4 before you replace `<Project Name>` in `01-project-overview.md`. No script checks this list:
+Check all 4 before you replace `<Project Name>` in `project-overview.md`. No script checks this list:
 
 - [ ] **(a) The environment runs from scratch**: in a fresh clone, the install and dev server commands above work without extra manual steps.
 - [ ] **(b) At least 1 sample test passes**: `buildCommand` and `testCommand` are set in `.harness/config.json`, and `.harness/scripts/preflight.ps1 -Test` runs that test and prints `All tests passed`.

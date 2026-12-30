@@ -2,8 +2,8 @@
 # Run by run-tests.ps1 in a temporary repository of its own; not a script to start directly.
 
 # --- Every shipped adapter tells agents to ask before editing ---
-foreach ($rel in @('AGENTS.md', 'CLAUDE.md', 'GEMINI.md', '.windsurfrules', '.github/copilot-instructions.md', '.cursor/rules/00-harness.mdc', '.agent/workflows/intake-reminder.txt')) {
-    Assert-That "$rel links the request intake workflow" ([System.IO.File]::ReadAllText((Join-Path $work $rel)) -match '00-request-intake\.md')
+foreach ($rel in @('AGENTS.md', 'CLAUDE.md', 'GEMINI.md', '.windsurfrules', '.github/copilot-instructions.md', '.cursor/rules/00-harness.mdc', '.harness/workflows/intake-reminder.txt')) {
+    Assert-That "$rel links the request intake workflow" ([System.IO.File]::ReadAllText((Join-Path $work $rel)) -match '\.harness/workflows/intake\.md')
 }
 
 # --- Skills of the project next to generated ones ---
@@ -88,13 +88,13 @@ Assert-That 'the rules and skills of the project stay' ([System.IO.File]::ReadAl
 Start-Case
 $verify = 'check-adapters.ps1'
 Assert-Run 'the shipped adapters point to the shared reading lists, without a warning' 0 '\A(?![\s\S]*\[WARN\])' $verify @('-CiOnly')
-Write-RepoFile '.claude/agents/my-agent.md' 'my own agent, reads .agent/rules/00-cowork-and-handoff-rules.md'
+Write-RepoFile '.claude/agents/my-agent.md' 'my own agent, reads .harness/rules/core.md'
 Assert-Run 'an agent the project added is its own business' 0 '' $verify @('-CiOnly')
 Edit-RepoFile '.claude/agents/data-agent.md' '03-db' '02-be'
 Assert-Run 'an agent that points to the wrong skill fails' 1 "data-agent\.md' does not point to '\.harness/roles/03-db" $verify @('-CiOnly')
 foreach ($rel in @('CLAUDE.md', 'GEMINI.md', '.windsurfrules', '.cursor/rules/00-harness.mdc', '.github/copilot-instructions.md', '.cursor/commands/review-task.md', '.github/prompts/plan-wave.prompt.md', '.claude/agents/qa-agent.md')) {
     Start-Case
-    Edit-RepoFile $rel '\z' "`nAlso read .agent/rules/02-database-rules.md`n"
+    Edit-RepoFile $rel '\z' "`nAlso read .harness/rules/contextual/db.md`n"
     $own = $rel -match 'commands|prompts|agents/'
     Assert-Run "$rel with its own reading list: $(if ($own) { 'fails' } else { 'warns' })" $(if ($own) { 1 } else { 0 }) 'keeps its own reading list' $verify @('-CiOnly')
 }
@@ -103,18 +103,27 @@ Write-RepoFile 'CLAUDE.md' "Follow AGENTS.md. See docs/api.md for the API."
 $null = Invoke-GitQuiet rm -q docs/runbooks/README.md
 Assert-Run 'an entry file of the project with a missing file only warns; project-owned folders may change' 0 "WARN\] \[Read First\] 'CLAUDE\.md' names a file that does not exist: docs/api\.md" $verify @('-CiOnly')
 Edit-RepoFile '.cursor/commands/review-task.md' '05-sec' '02-be'
-Edit-RepoFile '.harness/roles/07-fe.md' '`\.agent/rules/04-frontend-ui-ux-rules\.md`, ' ''
+Edit-RepoFile '.harness/roles/07-fe.md' '`\.harness/rules/contextual/ui\.md`, ' ''
 Edit-RepoFile '.harness/roles/02-be.md' '(?m)^After the files for every role' 'After `.harness/state/progress.md` and the files for every role'
-Edit-RepoFile '.claude/agents/data-agent.md' '\z' "`nRead all of .agent\rules too`n"
-Assert-Run 'a wrong command skill, a missing role rule, a repeated shared file and a list given as a folder fail' 1 "02-be\.md' repeats \.harness/state/progress\.md[\s\S]*07-fe\.md' does not list \.agent/rules/04[\s\S]*data-agent\.md' keeps its own reading list[\s\S]*review-task\.md' does not point to '\.harness/roles/05-sec" $verify @('-CiOnly')
+Edit-RepoFile '.claude/agents/data-agent.md' '\z' "`nRead all of .harness\rules too`n"
+Assert-Run 'a wrong command skill, a missing role rule, a repeated shared file and a list given as a folder fail' 1 "02-be\.md' repeats \.harness/state/progress\.md[\s\S]*07-fe\.md' does not list \.harness/rules/contextual/ui\.md[\s\S]*data-agent\.md' keeps its own reading list[\s\S]*review-task\.md' does not point to '\.harness/roles/05-sec" $verify @('-CiOnly')
+Start-Case
+foreach ($rel in @('.harness/roles/04-qa.md', '.harness/roles/05-sec.md')) { Edit-RepoFile $rel '(?m)^(After the files for every role.*?)`\.harness/rules/contextual/security\.md`' '$1the security rules' }
+Edit-RepoFile '.harness/roles/05-sec.md' '`\.harness/rules/review\.md`' 'the review rules'
+Assert-Run 'a reviewer role without the security or review rules fails' 1 "04-qa\.md' does not list \.harness/rules/contextual/security\.md[\s\S]*05-sec\.md' does not list \.harness/rules/(review|contextual/security)\.md[\s\S]*05-sec\.md' does not list \.harness/rules/(review|contextual/security)\.md" $verify @('-CiOnly')
+foreach ($path in @('.harness/rules/core.md', '.harness/rules/contextual/security.md', '.harness/observability/failure-log.md', 'docs/project-overview.md', 'docs/tech-stack.md')) {
+    Start-Case
+    Edit-RepoFile '.claude/agents/data-agent.md' '\z' "`nAlso read $path`n"
+    Assert-Run "a subagent that lists $path fails" 1 "data-agent\.md' keeps its own reading list" $verify @('-CiOnly')
+}
 Start-Case
 Edit-RepoFile '.claude/agents/documentation-agent.md' 'Read First' 'Read'
 Edit-RepoFile '.cursor/commands/plan-wave.md' '01-arch' '01-gone'
 Edit-RepoFile '.harness/roles/08-ops.md' 'After the files for every role \(`AGENTS\.md`, Section 2\): ' ''
-Edit-RepoFile 'AGENTS.md' '(?m)^- `\.agent/rules/07-agent-state-rules\.md`.*$' ''
-$null = Invoke-GitQuiet rm -q .agent/rules/01-architecture-and-code-rules.md
-$null = Invoke-GitQuiet rm -q .agent/rules/02-database-rules.md
-Assert-Run 'missing pointers, shared rules and files are reported' 1 "AGENTS\.md' names a file that does not exist: \.agent/rules/01[\s\S]*AGENTS\.md' does not list \.agent/rules/07[\s\S]*03-db\.md' names a file that does not exist[\s\S]*08-ops\.md' does not list AGENTS\.md[\s\S]*documentation-agent\.md' does not point to 'Read First'[\s\S]*01-gone" $verify @('-CiOnly')
+Edit-RepoFile 'AGENTS.md' '(?m)^- `\.harness/rules/core\.md`.*$' ''
+$null = Invoke-GitQuiet rm -q .harness/observability/failure-log.md
+$null = Invoke-GitQuiet rm -q .harness/rules/contextual/db.md
+Assert-Run 'missing pointers, shared rules and files are reported' 1 "AGENTS\.md' does not list \.harness/rules/core\.md[\s\S]*AGENTS\.md' names a file that does not exist: \.harness/observability/failure-log\.md[\s\S]*03-db\.md' names a file that does not exist[\s\S]*08-ops\.md' does not list AGENTS\.md[\s\S]*documentation-agent\.md' does not point to 'Read First'[\s\S]*01-gone" $verify @('-CiOnly')
 
 # --- Length of the files that every session loads ---
 Start-Case

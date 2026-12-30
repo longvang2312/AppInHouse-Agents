@@ -1,4 +1,4 @@
-# Rule 06 — Lessons Learned
+# Failure Log — Lessons Learned
 
 > Short log of real pitfalls encountered in this repository so every Agent/IDE avoids repeating them. Append only genuine, high-signal lessons, one row each.
 
@@ -16,4 +16,4 @@ When an agent makes a mistake, fix the layer of the harness that allowed it, not
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | — | *(None yet)* | — | — | — | — |
 
-A new row starts with its date (`YYYY-MM-DD`) and `N`. When the mistake repeats, follow Rule 03, item 5. Once the check exists, set `Y`, shorten the row, and name the check in `Harness Fix`; if no automatic check is possible, keep `N` and say why there.
+A new row starts with its date (`YYYY-MM-DD`) and `N`. When the mistake repeats, follow `.harness/rules/core.md`, Section 2, item 7. Once the check exists, set `Y`, shorten the row, and name the check in `Harness Fix`; if no automatic check is possible, keep `N` and say why there.

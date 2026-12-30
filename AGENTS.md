@@ -6,21 +6,18 @@ One contract for every AI tool. This file holds the start rule, the reading list
 
 - A question gets an answer and no edits. A request ("fix X", "I want Y") is **not** permission to change files, not even for a one-line fix.
 - First read the code, ask what is still unclear, send a short summary (project, goal, will do, will not do, done when), and **wait for a clear yes**. Unclear which project is meant: ask, and never change more than one to be safe. Another project than this one: confirm its name and path, and read its `AGENTS.md` first.
-- After the yes, run the whole flow without asking at every step: task branch → handoff → code and tests → commit → independent review → `REVIEW_PASSED`. Full procedure, lanes, and release mode: [`00-request-intake.md`](.agent/workflows/00-request-intake.md).
+- After the yes, run the whole flow without asking at every step: task branch → handoff → code and tests → commit → independent review → `REVIEW_PASSED`. Full procedure, lanes, and release mode: [`intake.md`](.harness/workflows/intake.md).
 
 ## 2. Read First (Every Role)
 
 At the start of every session, whatever your role, read these files; then the file of your role (Section 3) and what its own **Read First** section adds:
 
 - `.harness/state/progress.md`, then run `.harness/scripts/status.ps1`
-- `.agent/knowledge/01-project-overview.md` and `.agent/knowledge/02-tech-stack.md`
-- `.agent/rules/00-cowork-and-handoff-rules.md` — folders, file ownership, language
-- `.agent/rules/01-architecture-and-code-rules.md` — code and module boundaries
-- `.agent/rules/03-qa-and-security-rules.md` — review, security gates, runtime evidence
-- `.agent/rules/06-lessons-learned.md` — known pitfalls
-- `.agent/rules/07-agent-state-rules.md` — state machine, commits, Maker–Checker, tools
+- `docs/project-overview.md` and `docs/tech-stack.md`
+- `.harness/rules/core.md` — folders and language, code and tests, runtime evidence, state machine and commits, tools, Maker–Checker
+- `.harness/observability/failure-log.md` — known pitfalls
 
-When a task touches the database, the UI, or documentation, also read `02-database-rules.md`, `04-frontend-ui-ux-rules.md`, or `05-documentation-code-truth-rules.md` in `.agent/rules/`. Record what you really opened in the handoff (`Context read`).
+When a task touches the database, the UI, documentation, or security, also read `db.md`, `ui.md`, `docs-truth.md`, or `security.md` in `.harness/rules/contextual/`, whatever your role. Where the project has them, read what the task touches: `docs/architecture.md`, `docs/domain-rules.md`, `docs/api-contract.md`, `docs/testing-guide.md`. Record what you really opened in the handoff (`Context read`).
 
 ## 3. Roles
 
@@ -52,9 +49,9 @@ Called by an alias, adopt that role. Without an alias, pick the role from this t
 7. **Real tools and real evidence**: install nothing without the user's yes, invent no tool or result, and report what could not run as `NOT VERIFIED`.
 8. **Codebase truth**: never document something as live that the code does not do.
 9. **Ask again** before anything outside the confirmed summary (a new file, behavior, or dependency; never just widen the whitelist), and before `APPROVED`, deployment, production or infrastructure changes, and deletion. Push and merge follow `releaseMode` in `.harness/config.json`: `ask` (default) = ask every time; `auto` = no extra question once the user approved the task and CI passed.
-10. **Every file in English**, chat in the user's language (default: Vietnamese with English technical terms). Exceptions: Rule 00, item 5.
-11. **Runtime agents of the product never inherit these rights** (shell, repository, file system): Rule 01, item 9.
-12. **The harness template repository itself** gets no handoff, plan, ADR, or report files: "The Template Repository Itself" in `00-request-intake.md`.
+10. **Every file in English**, chat in the user's language (default: Vietnamese with English technical terms). Exceptions: `.harness/rules/core.md`, Section 1, item 5.
+11. **Runtime agents of the product never inherit these rights** (shell, repository, file system): `.harness/rules/core.md`, Section 2, item 9.
+12. **The harness template repository itself** gets no handoff, plan, ADR, or report files: "The Template Repository Itself" in `intake.md`.
 
 ## 5. Commands
 

@@ -38,7 +38,7 @@ whitelist:
 - **Context read** *(files really opened)*: ...
 - **Commit / Timestamp (UTC)**: `<sha> / YYYY-MM-DDTHH:MM:SSZ`
 - **Preflight & Test Exit Codes**: `preflight.ps1 -Test` → Exit Code `0` (`<summary>`)
-- **Runtime Evidence** *(API, UI, DB, or background service touched; otherwise `N/A` + reason; Rule 03, item 6)*: `<startup command & ready signal>`; `<main flow & observed result>`; `<log checked, no unhandled exception/error>`
+- **Runtime Evidence** *(API, UI, DB, or background service touched; otherwise `N/A` + reason; `.harness/rules/core.md`, Section 3)*: `<startup command & ready signal>`; `<main flow & observed result>`; `<log checked, no unhandled exception/error>`
 - **NOT VERIFIED (what & why)**: `None` *(its AC stays unchecked)*
 
 ## 4. Independent Review (`@qa` — 1 round typical, max 3)
@@ -47,7 +47,7 @@ whitelist:
 - **Context read**: ...
 - **Independent Build/Test & Whitelist Check**: ...
 - **Runtime Evidence, own run**: ... or `N/A` + reason
-- **Evaluator Rubric** *(A/B/C/D or `N/A`, each with a one-line reason; `docs/roles/CODE_REVIEWER.md`, Section 3; one line per round; pass needs no grade below B)*: Functional `<grade: reason>` · Architecture `<grade: reason>` · Tests `<grade: reason>` · Runtime & UI/UX `<grade: reason>`
+- **Evaluator Rubric** *(A/B/C/D or `N/A`, each with a one-line reason; `.harness/rules/review.md`, Section 3; one line per round; pass needs no grade below B)*: Functional `<grade: reason>` · Architecture `<grade: reason>` · Tests `<grade: reason>` · Runtime & UI/UX `<grade: reason>`
 - **Findings**: None / ...
 
 ## 5. Final Sign-Off (`@arch`)

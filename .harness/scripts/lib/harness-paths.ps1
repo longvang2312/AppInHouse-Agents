@@ -29,20 +29,23 @@ $HarnessPaths = @{
     MiniTemplate    = '.harness/state/tasks/_TEMPLATE-FAST.md'
     Decisions       = 'docs/decisions'
     Runbooks        = 'docs/runbooks'
-    ReviewerGuide   = 'docs/roles/CODE_REVIEWER.md'
+    Overview        = 'docs/project-overview.md'
+    TechStack       = 'docs/tech-stack.md'
     AdapterMatrix   = '.harness/guide/IDE-ADAPTER-MATRIX.md'
-    Agent           = '.agent'
     LocalConfig     = '.harness/local.config.json'
     LocalMcp        = '.harness/mcp.local.json'
     Roles           = '.harness/roles'
-    Rules           = '.agent/rules'
-    Lessons         = '.agent/rules/06-lessons-learned.md'
-    Workflows       = '.agent/workflows'
-    Intake          = '.agent/workflows/00-request-intake.md'
-    IntakeReminder  = '.agent/workflows/intake-reminder.txt'
-    Knowledge       = '.agent/knowledge'
-    Overview        = '.agent/knowledge/01-project-overview.md'
-    TechStack       = '.agent/knowledge/02-tech-stack.md'
+    Rules           = '.harness/rules'
+    CoreRules       = '.harness/rules/core.md'
+    ReviewRules     = '.harness/rules/review.md'
+    DatabaseRules   = '.harness/rules/contextual/db.md'
+    UiRules         = '.harness/rules/contextual/ui.md'
+    DocsRules       = '.harness/rules/contextual/docs-truth.md'
+    SecurityRules   = '.harness/rules/contextual/security.md'
+    FailureLog      = '.harness/observability/failure-log.md'
+    Workflows       = '.harness/workflows'
+    Intake          = '.harness/workflows/intake.md'
+    IntakeReminder  = '.harness/workflows/intake-reminder.txt'
     Scripts         = '.harness/scripts'
     Hooks           = '.harness/hooks'
 }
@@ -62,6 +65,10 @@ $HarnessOwnRegex = '^\.harness(/(?!state/(' +
 
 # Files whose change always needs the Standard Lane and '@sec': data, access, CI, and the harness itself
 $HarnessHighRiskRegex = '(migration|schema|auth|security|secret|\.github/workflows' +
-    "|$HarnessOwnRegex|^$($HarnessPathRegex.Agent)/" +
+    "|$HarnessOwnRegex|^$($HarnessPathRegex.Overview)`$|^$($HarnessPathRegex.TechStack)`$" +
     '|^\.claude/|^\.cursor/|^\.github/(skills|instructions|prompts)/|^\.github/copilot-instructions\.md$|^(AGENTS|CLAUDE|GEMINI)\.md$|^\.windsurfrules$' +
     "|^$($HarnessPathRegex.Lock)`$)"
+
+# High-risk files next to ordinary ones: a whitelist pattern with a wildcard that matches one of them ('docs/**') is
+# high-risk as well. The overview decides Template Mode, which switches gates off.
+$HarnessHighRiskSamples = @($HarnessPaths.Overview, $HarnessPaths.TechStack)

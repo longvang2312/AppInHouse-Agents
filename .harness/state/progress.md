@@ -26,7 +26,7 @@
 ### Small Project-Wide Decisions
 > One line each, max 15 rows. Use an ADR if it is costly to reverse or affects several modules.
 > `@arch` copies the decisions that affect a task into its handoff.
-> When full: delete superseded rows and move coding conventions to `.agent/rules/` (as its own task, not after `REVIEW_PASSED`).
+> When full: delete superseded rows and move coding conventions to `docs/domain-rules.md` (as its own task, not after `REVIEW_PASSED`).
 
 | Date | Decision | Why |
 | :--- | :--- | :--- |
@@ -37,5 +37,5 @@
 ## 3. Next Actions
 
 1. Place original requirements/specs into `docs/inputs/`.
-2. Fill in `.agent/knowledge/01-project-overview.md` and `.agent/knowledge/02-tech-stack.md`.
+2. Fill in `docs/project-overview.md` and `docs/tech-stack.md`.
 3. Invoke `@arch` to author `.harness/state/plans/PLAN-wave1.md` and create the first Handoff (`TASK-001`).

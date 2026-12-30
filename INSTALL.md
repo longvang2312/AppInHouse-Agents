@@ -92,9 +92,9 @@ From this step on, work in the project folder (`cd D:\Projects\MyApp`).
 
 **`.github/workflows/ci-pr.yml`**: find `PROJECT TOOLCHAIN` and add the step that installs the tools your build/test commands need, for example `actions/setup-node`. If the main branch is not `main`, also change the `branches:` line in this file and `base_ref` in the two templates in `.harness/state/tasks/`.
 
-**`.agent/knowledge/`**: fill in the goal, the modules, and the tech stack of the project. In `02-tech-stack.md`, also fill in **Environment & Startup Readiness**: version pins, the command that installs dependencies from scratch, and the command that starts the dev server.
+**`docs/project-overview.md` and `docs/tech-stack.md`**: fill in the goal, the modules, and the tech stack of the project. In `tech-stack.md`, also fill in **Environment & Startup Readiness**: version pins, the command that installs dependencies from scratch, and the command that starts the dev server.
 
-> **Keep the text `<Project Name>` in `01-project-overview.md` until the installation PR is merged.** While it is there, the harness runs in Template Mode and only warns when a PR has no handoff. If you replace it too early, CI blocks the installation PR itself.
+> **Keep the text `<Project Name>` in `project-overview.md` until the installation PR is merged.** While it is there, the harness runs in Template Mode and only warns when a PR has no handoff. If you replace it too early, CI blocks the installation PR itself.
 
 ## Step 6: Check and Commit
 
@@ -112,8 +112,8 @@ Push the branch, open a PR into the main branch, and merge when CI is green.
 ## Step 7: Turn On Full Control
 
 1. On GitHub, turn on branch protection for the main branch and require the `Enforced Harness` check. Without it, a PR with red CI can still be merged.
-2. Check the 4 readiness points in `.agent/knowledge/02-tech-stack.md`: the environment runs from scratch, at least one sample test passes, `.harness/state/progress.md` and `status.ps1` work, and the first task is clear. No script checks this list, but once Template Mode is off, a missing build or test command makes CI fail.
-3. In the first task, replace `<Project Name>` with the real name. This task must use `_TEMPLATE-STANDARD.md` and have `.agent/knowledge/**` in its whitelist. From then on, every PR that changes code needs an `APPROVED` handoff.
+2. Check the 4 readiness points in `docs/tech-stack.md`: the environment runs from scratch, at least one sample test passes, `.harness/state/progress.md` and `status.ps1` work, and the first task is clear. No script checks this list, but once Template Mode is off, a missing build or test command makes CI fail.
+3. In the first task, replace `<Project Name>` with the real name. This task must use `_TEMPLATE-STANDARD.md` and have `docs/project-overview.md` and `docs/tech-stack.md` in its whitelist. From then on, every PR that changes code needs an `APPROVED` handoff.
 
 To begin, put your requirement documents in `docs/inputs/`. This is your folder: add, edit, and delete files at any time, while agents may only read it. Then call `@arch` in your IDE. Daily work is described in [.harness/guide/QUICKSTART.md](.harness/guide/QUICKSTART.md).
 
@@ -140,11 +140,11 @@ An update does not change the `ask`/`auto` mode in use. To change it, edit the `
 
 **Updating from 2.20.0 or earlier:** `AGENTS.md` and the entry files of the AI tools are short now, and each rule is in one place.
 
-- The state machine and the review rules moved from `AGENTS.md` to `.agent/rules/07-agent-state-rules.md`, the lanes to `.agent/workflows/00-request-intake.md`, and the language rule to `.agent/rules/00-cowork-and-handoff-rules.md`.
-- If you changed `AGENTS.md` or a role file in `.harness/roles/`, `check-adapters.ps1` reports an error until you merge the new version: files that every role reads are listed only in `AGENTS.md`, which may have at most 80 lines and 8 KB. Put the project's own rules in `.agent/rules/`.
+- The state machine and the review rules moved from `AGENTS.md` to `.harness/rules/core.md`, the lanes to `.harness/workflows/intake.md`, and the language rule to `.harness/rules/core.md`.
+- If you changed `AGENTS.md` or a role file in `.harness/roles/`, `check-adapters.ps1` reports an error until you merge the new version: files that every role reads are listed only in `AGENTS.md`, which may have at most 80 lines and 8 KB. Put the project's own rules in `docs/`, for example `docs/domain-rules.md`.
 - `@qa` is part of every review. A handoff in progress whose review names only `@sec` fails: let `@qa` review it too.
 
-**Updating from 2.17.0 or earlier:** `02-tech-stack.md` has a new section, **Environment & Startup Readiness**. An update never changes the files in `.agent/knowledge/`, so copy the section from the template if you want it.
+**Updating from 2.17.0 or earlier:** `tech-stack.md` has a new section, **Environment & Startup Readiness**. An update never changes this file, so copy the section from the template if you want it.
 
 **Updating from 2.14.0 or earlier:**
 
@@ -156,12 +156,12 @@ An update does not change the `ask`/`auto` mode in use. To change it, edit the `
 **Updating from 2.12.0 or earlier:** all harness documents are now in English.
 
 - `docs/QUICKSTART.vi.md` is replaced by `.harness/guide/QUICKSTART.md`. The old file is removed unless you changed it; update your own links to it.
-- Agents now write files in English, including handoffs, plans, and reports. Text that your application shows to its users is not affected, and files that already exist in another language keep it. The full rule is item 5 of `.agent/rules/00-cowork-and-handoff-rules.md`.
+- Agents now write files in English, including handoffs, plans, and reports. Text that your application shows to its users is not affected, and files that already exist in another language keep it. The full rule is `.harness/rules/core.md`, Section 1, item 5.
 
 **Updating from 2.11.0 or earlier:** the list of files each role must read is now in one place, the **Read First** section of `.harness/roles/<role>.md`.
 
 - 6 duplicated rule files in `.cursor/rules/` (01 to 03) and `.github/instructions/` are removed, except those you changed.
-- If you changed a role file in `.harness/roles/`, the 8 files in `.claude/agents/`, the Cursor commands, or the Copilot prompts, `check-adapters.ps1` reports an error until you merge the new version: these files only point to the role files and hold no reading list of their own. For entry files such as `CLAUDE.md` and `GEMINI.md` it only warns. Put the project's own rules in `.agent/rules/`.
+- If you changed a role file in `.harness/roles/`, the 8 files in `.claude/agents/`, the Cursor commands, or the Copilot prompts, `check-adapters.ps1` reports an error until you merge the new version: these files only point to the role files and hold no reading list of their own. For entry files such as `CLAUDE.md` and `GEMINI.md` it only warns. Put the project's own rules in `docs/`, for example `docs/domain-rules.md`.
 
 **Updating from 2.10.0 or earlier:** there are two more checks on handoffs in progress:
 

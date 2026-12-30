@@ -6,4 +6,4 @@ STOP before you edit (applies to every message, even a small, precise, or obviou
 - Questions and off-topic messages: just answer. No edits, no handoff, no list of follow-up questions.
 - After the yes, do NOT just edit the file and stop. Run the whole flow without asking again: task branch → handoff in `.harness/state/tasks/` (`_TEMPLATE-FAST.md` for a small change) with `requirements_confirmed` → code and tests → commit → independent review by a subagent → `REVIEW_PASSED`. If a step cannot run, say which one and why.
 - Before working in a role, read AGENTS.md with the files in its Section 2, that role's .harness/roles/<role>.md and every file in its Read First section.
-Details: .agent/workflows/00-request-intake.md
+Details: .harness/workflows/intake.md

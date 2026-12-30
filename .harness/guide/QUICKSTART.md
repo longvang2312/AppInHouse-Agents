@@ -53,7 +53,7 @@ Before that "ok", the AI must not create or change any file. After it, the AI pl
 
 Change the mode with the `releaseMode` line in `.harness/config.json`.
 
-If you change your mind at the summary, just say so and the AI writes a new one. To go faster, answer "use your recommendations". If the AI starts without asking, type: `Stop, follow .agent/workflows/00-request-intake.md.`
+If you change your mind at the summary, just say so and the AI writes a new one. To go faster, answer "use your recommendations". If the AI starts without asking, type: `Stop, follow .harness/workflows/intake.md.`
 
 ### How the AI Reads Your Message
 
@@ -110,13 +110,13 @@ Whoever wrote the code must not review it. There are 2 ways:
 
 - **Your tool has subagents** (helper AIs that the main AI starts; they run separately and do not see the chat of the one who wrote the code): type the line below in the current session. [This table](IDE-ADAPTER-MATRIX.md) shows whether your tool has them. Only Claude Code was tried; for the other tools we rely on the vendor's documentation.
 
-> Give a new subagent the roles @qa and @sec to independently review TASK-001 per docs/roles/CODE_REVIEWER.md. The subagent must read AGENTS.md, the files of both roles in .harness/roles/ and every file in the Read First section of each. It must not change code.
+> Give a new subagent the roles @qa and @sec to independently review TASK-001 per .harness/rules/review.md. The subagent must read AGENTS.md, the files of both roles in .harness/roles/ and every file in the Read First section of each. It must not change code.
 
 For a large task you can add `Run @qa and @sec as parallel workers.` It is faster, costs more tokens, and still counts as one round.
 
 - **Your tool has no subagents**: open a new chat session or use another AI, then type:
 
-> @qa @sec Independently review TASK-001 per docs/roles/CODE_REVIEWER.md.
+> @qa @sec Independently review TASK-001 per .harness/rules/review.md.
 
 "Must not change code" is an instruction, not a lock. The validation script catches only a part: a reviewer who changes code and also records the new commit in the handoff still passes. So check 2 things **right after each review**, before anyone starts fixing:
 
@@ -180,7 +180,7 @@ Instead of giving orders step by step, you can give a goal: the AI plans, writes
 /goal Complete TASK-001 as required in docs/inputs/login.md, following the process in AGENTS.md:
 1. Act as @arch: write the plan in .harness/state/plans/ and create handoff TASK-001. The whitelist must include this plan file.
 2. Act as @be/@fe/@db: write code and tests strictly within the whitelist, commit, set READY_FOR_REVIEW.
-3. Give a new subagent the roles @qa and @sec to review independently per docs/roles/CODE_REVIEWER.md. The subagent must read AGENTS.md, the files of both roles in .harness/roles/ and every file in the Read First section of each, and must not change code. Do not review your own work. If the result is CHANGES_REQUESTED, fix the findings and give the next review to another new subagent, at most 3 rounds.
+3. Give a new subagent the roles @qa and @sec to review independently per .harness/rules/review.md. The subagent must read AGENTS.md, the files of both roles in .harness/roles/ and every file in the Read First section of each, and must not change code. Do not review your own work. If the result is CHANGES_REQUESTED, fix the findings and give the next review to another new subagent, at most 3 rounds.
 Done when: the handoff has status REVIEW_PASSED, and you printed exit 0 of "preflight.ps1 -Test" and "validate-handoff.ps1 -CheckGitDiff -CheckCommit".
 Stop at once and tell me if: the status is BLOCKED_RESCOPE, a requirement is unclear and needs my decision, or 30 turns have passed.
 Do not: write to docs/inputs/, sign APPROVED, push, merge, lower the criteria, or skip tests to pass.
@@ -238,7 +238,7 @@ You need none of this for daily work. Details are in [USAGE_GUIDE.md](USAGE_GUID
 
 ## The First Task of a Project
 
-Ask `@arch` to add `.agent/knowledge/**` to the whitelist of the first task, and have the implementer replace `<Project Name>` in `.agent/knowledge/01-project-overview.md` with the real name. From then on, every PR that changes code needs an `APPROVED` handoff.
+Ask `@arch` to add `docs/project-overview.md` to the whitelist of the first task, and have the implementer replace `<Project Name>` in `docs/project-overview.md` with the real name. From then on, every PR that changes code needs an `APPROVED` handoff.
 
 ## When the AI Lacks a Tool
 

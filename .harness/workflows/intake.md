@@ -1,4 +1,4 @@
-# Workflow 00 — Request Intake: Clarify, Confirm, Then Run
+# Request Intake: Clarify, Confirm, Then Run
 
 Applies to every AI agent and IDE. Users often state a wish in one sentence ("I want X"). That is the start of a conversation, **not** permission to change files.
 
@@ -85,9 +85,9 @@ Shall I start?
 - If the user changes something, update the summary and ask again.
 
 ## Step 4 — Run the Whole Flow
-After the yes, work through `.agent/workflows/01-end-to-end-workflow.md` without asking for permission at each step: plan (STANDARD) → handoff → code and tests on a task branch with commits → independent review → up to `REVIEW_PASSED`.
+After the yes, work through `.harness/workflows/01-end-to-end-workflow.md` without asking for permission at each step: plan (STANDARD) → handoff → code and tests on a task branch with commits → independent review → up to `REVIEW_PASSED`.
 
-This also holds for a one-line change: use the Fast Lane handoff, but do not edit the file and stop there. If a step cannot run (no test command, a missing tool, a command was denied), tell the user which one and why. Commit every status change on its own (`.agent/rules/07-agent-state-rules.md`).
+This also holds for a one-line change: use the Fast Lane handoff, but do not edit the file and stop there. If a step cannot run (no test command, a missing tool, a command was denied), tell the user which one and why. Commit every status change on its own (`.harness/rules/core.md`).
 
 Record the agreement in the handoff: YAML `requirements_confirmed: YYYY-MM-DD`, and the summary with the user's answers in Section 1. `.harness/scripts/validate-handoff.ps1` rejects a handoff that leaves `PENDING` while this field is still `null`. For several tasks agreed in one summary, record the same agreement in each handoff.
 
@@ -119,7 +119,7 @@ A closed handoff stays in the repository as history and never authorizes changes
 
 ## The Template Repository Itself
 
-Applies only to the harness template repository: it contains `.harness/scripts/install.ps1`, and `.agent/knowledge/01-project-overview.md` still has `<Project Name>`. Everything in it is copied into projects, so create no handoff, plan, ADR, or report files there. The rest stays: summary and yes, a branch, tests, commits, and an independent review by a subagent. Report the results in the chat and the commit message.
+Applies only to the harness template repository: it contains `.harness/scripts/install.ps1`, and `docs/project-overview.md` still has `<Project Name>`. Everything in it is copied into projects, so create no handoff, plan, ADR, or report files there. The rest stays: summary and yes, a branch, tests, commits, and an independent review by a subagent. Report the results in the chat and the commit message.
 
 ## Release Mode — Push and Merge
 

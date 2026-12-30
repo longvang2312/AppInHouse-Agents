@@ -12,8 +12,8 @@ This guide explains how to bootstrap a new project with **AppInHouse-Agents**, r
    - New or existing repository: run `.harness\scripts\install.ps1 -Target <repo>` from a checkout of the template (see [Section 8](#8-installing--updating-the-harness)).
    - New repository on GitHub: click **Use this template**.
 2. **Fill in project facts** (keep 100% truthful to your codebase):
-   - `.agent/knowledge/01-project-overview.md` — business objective, modules, security boundaries (keep `<Project Name>` for now).
-   - `.agent/knowledge/02-tech-stack.md` — exact runtime, frameworks, database, test stack, and how to install and start the project from scratch (Environment & Startup Readiness).
+   - `docs/project-overview.md` — business objective, modules, security boundaries (keep `<Project Name>` for now).
+   - `docs/tech-stack.md` — exact runtime, frameworks, database, test stack, and how to install and start the project from scratch (Environment & Startup Readiness).
 3. **Configure the project** in `.harness/config.json`:
    ```json
    {
@@ -27,7 +27,7 @@ This guide explains how to bootstrap a new project with **AppInHouse-Agents**, r
    }
    ```
    - `mainBranch`: default base for diff checks. If it is not `main`, also change `branches:` in `.github/workflows/ci-pr.yml` and `base_ref` in the handoff templates.
-   - `releaseMode`: `ask` (default) = agents ask before every push and merge; `auto` = after you approve a task, agents push, open the PR, and merge it once CI passes. The installer sets it (`-Mode ask|auto`); changing it later is this one line. Rules: "Release Mode" in [`00-request-intake.md`](../../.agent/workflows/00-request-intake.md).
+   - `releaseMode`: `ask` (default) = agents ask before every push and merge; `auto` = after you approve a task, agents push, open the PR, and merge it once CI passes. The installer sets it (`-Mode ask|auto`); changing it later is this one line. Rules: "Release Mode" in [`intake.md`](../../.harness/workflows/intake.md).
    - `lintCommand`, `buildCommand`, `testCommand`, `e2eCommand`: what `.harness/scripts/preflight.ps1` runs, in this order. Each command passes or fails by its **last** exit code, so use one command, or a script that stops at the first error. Each one runs in its own PowerShell process that starts in the repository root, so a `cd` or a variable set in one does not reach the next, and `exit` is safe; only PowerShell objects printed right before an `exit` can get lost, so add `| Out-Host` to them. The tools they call must already be installed.
 
      | Layer | Command | Runs | If empty |
@@ -44,23 +44,23 @@ This guide explains how to bootstrap a new project with **AppInHouse-Agents**, r
    powershell -ExecutionPolicy Bypass -File .harness\scripts\init.ps1
    ```
    At the end, `[TODO]` lines name what is still open: the knowledge files while `<Project Name>` is there, and an empty `buildCommand` or `testCommand`. They are reminders and do not change the exit code.
-   *(Note: While `.agent/knowledge/01-project-overview.md` still contains `<Project Name>`, the repo runs in **Template Mode**, where unconfigured `buildCommand`/`testCommand` and PRs without handoffs emit warnings. Once you replace `<Project Name>`, those checks strictly **FAIL**. The main branch decides: putting the placeholder back on a task branch has no effect.)*
-5. **Check readiness before you leave Template Mode**: go through the 4 points at the end of `.agent/knowledge/02-tech-stack.md` (environment runs from scratch, a sample test passes, `.harness/state/progress.md` and `status.ps1` work, the first task is clear). Then replace `<Project Name>` in the first task. No script checks this list.
+   *(Note: While `docs/project-overview.md` still contains `<Project Name>`, the repo runs in **Template Mode**, where unconfigured `buildCommand`/`testCommand` and PRs without handoffs emit warnings. Once you replace `<Project Name>`, those checks strictly **FAIL**. The main branch decides: putting the placeholder back on a task branch has no effect.)*
+5. **Check readiness before you leave Template Mode**: go through the 4 points at the end of `docs/tech-stack.md` (environment runs from scratch, a sample test passes, `.harness/state/progress.md` and `status.ps1` work, the first task is clear). Then replace `<Project Name>` in the first task. No script checks this list.
 
 ---
 
 ## 2. Choosing the Right Execution Lane
 
-A task runs in the **Fast Lane** (short handoff, no plan) or the **Standard Lane**. Risk decides, not only the number of files: at most 3 low-risk files may be Fast Lane; the database, login, access, security, secrets, and production CI never are. The table agents follow: "Choose the Lane" in [`00-request-intake.md`](../../.agent/workflows/00-request-intake.md).
+A task runs in the **Fast Lane** (short handoff, no plan) or the **Standard Lane**. Risk decides, not only the number of files: at most 3 low-risk files may be Fast Lane; the database, login, access, security, secrets, and production CI never are. The table agents follow: "Choose the Lane" in [`intake.md`](../../.harness/workflows/intake.md).
 
-> `.harness/scripts/validate-handoff.ps1` automatically rejects `lane: FAST` if `risk_level` is `HIGH`/`CRITICAL`, if actual diff exceeds 3 changed files (excluding handoff & `.harness/state/progress.md`), or if whitelist/actual changed files touch `migration`, `schema`, `auth`, `security`, `secret`, `.github/workflows`, the harness itself (`.harness/scripts/`, `.agent/`, IDE adapter files, `AGENTS.md`, handoff templates, `.harness/config.json`, `.harness-lock`), or a pattern in `extraHighRiskPatterns`.
+> `.harness/scripts/validate-handoff.ps1` automatically rejects `lane: FAST` if `risk_level` is `HIGH`/`CRITICAL`, if actual diff exceeds 3 changed files (excluding handoff & `.harness/state/progress.md`), or if whitelist/actual changed files touch `migration`, `schema`, `auth`, `security`, `secret`, `.github/workflows`, the harness itself (everything in `.harness/` except tasks, plans, progress and the feature list; IDE adapter files, `AGENTS.md`, `docs/project-overview.md`, `docs/tech-stack.md`, `.harness-lock`), or a pattern in `extraHighRiskPatterns`.
 
 ---
 
 ## 3. Day-to-Day Prompt Playbook
 
 ### Step 0 — Just Say What You Want
-Type the request in plain words, for example `I want users to be able to export orders to Excel`. The agent reads the repository, asks what is unclear, sends a short summary, and changes nothing until you say yes. After that it runs Steps A–C and stops at `REVIEW_PASSED`, or earlier when it needs a decision. Questions and off-topic messages are answered without touching files, and work on another project or the whole workspace is confirmed by name first. It asks again before deploy, deletion, and final approval, and before push and merge unless `releaseMode` is `auto`. Rules: [`.agent/workflows/00-request-intake.md`](../../.agent/workflows/00-request-intake.md).
+Type the request in plain words, for example `I want users to be able to export orders to Excel`. The agent reads the repository, asks what is unclear, sends a short summary, and changes nothing until you say yes. After that it runs Steps A–C and stops at `REVIEW_PASSED`, or earlier when it needs a decision. Questions and off-topic messages are answered without touching files, and work on another project or the whole workspace is confirmed by name first. It asks again before deploy, deletion, and final approval, and before push and merge unless `releaseMode` is `auto`. Rules: [`.harness/workflows/intake.md`](../../.harness/workflows/intake.md).
 
 The prompts below are for running each step yourself.
 
@@ -75,13 +75,13 @@ Prompt `@be`, `@db`, or `@fe` (or combine them):
 
 > **Tools**: agents use only what is installed. If something is missing, they stop and ask with the exact install command; what they could not check is reported as `NOT VERIFIED`. In Claude Code, install commands also show a confirmation.
 >
-> **State**: every status change is its own commit, so any agent can continue from the handoff after a crash or a closed chat. Two tasks in progress cannot change the same file: the one that started first keeps it. Rules: `.agent/rules/07-agent-state-rules.md`.
+> **State**: every status change is its own commit, so any agent can continue from the handoff after a crash or a closed chat. Two tasks in progress cannot change the same file: the one that started first keeps it. Rules: `.harness/rules/core.md`.
 
 ### Step C — Independent QA & Security Review (Max 3 Rounds)
 The reviewer must not be the agent that wrote the code. If the tool has subagents, start the prompt below with `Give this to one new subagent, do not review it yourself:`; the subagent has its own context. If not, open a **new session** or switch IDE (e.g., Gemini reviewing Claude's code) and use the prompt as it is. Support per tool: [`IDE-ADAPTER-MATRIX.md`](IDE-ADAPTER-MATRIX.md).
-> `@qa @sec Read AGENTS.md, the files of both roles in .harness/roles/ and every file in the Read First section of each. Independently review .harness/state/tasks/<module>/TASK-001-*.md per docs/roles/CODE_REVIEWER.md. Stay strictly read-only on source code, re-run preflight and validate-handoff -CheckGitDiff -CheckCommit, append review_history (reviewer != implementer), update review_round, review_verdict, and status in YAML frontmatter, and log findings in Section 5.`
+> `@qa @sec Read AGENTS.md, the files of both roles in .harness/roles/ and every file in the Read First section of each. Independently review .harness/state/tasks/<module>/TASK-001-*.md per .harness/rules/review.md. Stay strictly read-only on source code, re-run preflight and validate-handoff -CheckGitDiff -CheckCommit, append review_history (reviewer != implementer), update review_round, review_verdict, and status in YAML frontmatter, and log findings in Section 5.`
 
-`@qa` is part of every review and `@sec` joins for high-risk work, so for a low-risk task you can leave `@sec` out. To review a large task faster, add `Run @qa and @sec as parallel workers`: at most 4 at the same time, still one round, and only `@qa` records the result. Each worker reads the context again, so this costs more tokens. Rules: [`CODE_REVIEWER.md`](../../docs/roles/CODE_REVIEWER.md), Section 4.
+`@qa` is part of every review and `@sec` joins for high-risk work, so for a low-risk task you can leave `@sec` out. To review a large task faster, add `Run @qa and @sec as parallel workers`: at most 4 at the same time, still one round, and only `@qa` records the result. Each worker reads the context again, so this costs more tokens. Rules: [`review.md`](../../.harness/rules/review.md), Section 4.
 
 - **Right after each review, before anyone fixes the findings**: check with `git status --short` and `git log --stat` that the commits made after the latest `READY_FOR_REVIEW` commit changed only the handoff file. The validator does not catch every edit by a reviewer (see the matrix above).
 - **If `CHANGES_REQUESTED` (Rounds 1–2)**: Send the findings back to `@be` / `@fe` to fix, re-run preflight, and re-submit for review.
@@ -100,7 +100,7 @@ After a full Wave is `APPROVED`, ask `@doc` to publish human-facing guides or su
 
 ## 4. Using Multiple AI Tools / IDEs Together
 
-Every tool reads the **same Core** (`AGENTS.md` + `.agent/` + `.harness/` + `docs/`). What every role reads is listed once, in `AGENTS.md` Section 2, and what one role reads on top of that in the **Read First** section of its `.harness/roles/<role>.md`. The files of each tool only point there, and `.harness/scripts/check-adapters.ps1` (also in CI) fails when one keeps its own list, misses the pointer, or names a missing file, and when `AGENTS.md` has more than 80 lines or 8 KB. For entry files such as `CLAUDE.md`, which a project may own, it only warns, also above 10 lines or 2 KB. No script can make a model read a file: agents record what they read under `Context read` in the handoff, which reviewers can question but no script verifies. The gates check the work itself.
+Every tool reads the **same Core** (`AGENTS.md` + `.harness/` + `docs/`). What every role reads is listed once, in `AGENTS.md` Section 2, and what one role reads on top of that in the **Read First** section of its `.harness/roles/<role>.md`. The files of each tool only point there, and `.harness/scripts/check-adapters.ps1` (also in CI) fails when one keeps its own list, misses the pointer, or names a missing file, and when `AGENTS.md` has more than 80 lines or 8 KB. For entry files such as `CLAUDE.md`, which a project may own, it only warns, also above 10 lines or 2 KB. No script can make a model read a file: agents record what they read under `Context read` in the handoff, which reviewers can question but no script verifies. The gates check the work itself.
 
 | Tool / IDE | Auto-Discovered Adapter | How to Use |
 | :--- | :--- | :--- |
@@ -111,7 +111,7 @@ Every tool reads the **same Core** (`AGENTS.md` + `.agent/` + `.harness/` + `doc
 | **Windsurf / Codex CLI** | `.windsurfrules`, `AGENTS.md` | Prompt directly with `@alias`. |
 
 ### Adding a New IDE in the Future
-Do **not** touch `.agent/`, `.harness/` or `AGENTS.md`. Create a single ~10-line adapter file in the new IDE's discovery path that tells the agent to read `AGENTS.md`, then the `.harness/roles/<role>.md` of its role and every file in its **Read First** section. `.windsurfrules` is a good example to copy.
+Do **not** touch `.harness/` or `AGENTS.md`. Create a single ~10-line adapter file in the new IDE's discovery path that tells the agent to read `AGENTS.md`, then the `.harness/roles/<role>.md` of its role and every file in its **Read First** section. `.windsurfrules` is a good example to copy.
 
 ---
 
@@ -171,7 +171,7 @@ Before considering a project's Harness setup production-ready, verify:
 - [ ] `implementer != review_history[].reviewer` is enforced (declarative Maker–Checker guard).
 - [ ] `lane: FAST` fails when diff has > 3 non-handoff/non-PROGRESS files or touches DB/Auth/Security/CI paths.
 - [ ] Users can change `docs/inputs/` freely; in Claude Code, `protect-input.ps1` blocks agent writes to it (`.harness/scripts/tests/input-guard-tests.ps1` passes).
-- [ ] The 4 readiness points in `.agent/knowledge/02-tech-stack.md` are checked.
+- [ ] The 4 readiness points in `docs/tech-stack.md` are checked.
 - [ ] Outside Template Mode, missing `buildCommand`/`testCommand` or PRs without handoffs fail strictly.
 - [ ] All PowerShell scripts execute cleanly on Windows PowerShell 5.1 and `pwsh` 7+.
 
@@ -195,7 +195,7 @@ The target must be a Git repository without uncommitted changes. The script neve
 | Harness file, edited by the project only | Kept |
 | Harness file, changed on both sides (or already present at first install) | Kept; the new version is written to `<file>.harness-new`. Merge it, then delete the `.harness-new` file |
 | Harness file, deleted by the project | Stays deleted. Note that `check-adapters.ps1` (run by `init.ps1` and CI) expects the shipped IDE adapters and the 8 role files to exist |
-| Project file: `.harness/state/progress.md`, `.harness/config.json`, `.agent/knowledge/`, `06-lessons-learned.md`, `docs/inputs/`, the plans, tasks and feature list in `.harness/state/`, `docs/outputs/`, `docs/runbooks/` | Created once, never updated |
+| Project file: `.harness/state/progress.md`, `.harness/config.json`, `docs/project-overview.md`, `docs/tech-stack.md`, `failure-log.md`, `docs/inputs/`, the plans, tasks and feature list in `.harness/state/`, `docs/outputs/`, `docs/runbooks/` | Created once, never updated |
 | Existing `docs/inputs/` | Never touched, not even to add a `README.md` |
 | `.gitignore` | Missing harness entries are appended |
 | `README.md` | Never touched |
@@ -212,7 +212,6 @@ whitelist:
   - ".windsurfrules"
   - ".gitignore"
   - ".harness-lock"
-  - ".agent/**"
   - ".claude/**"
   - ".cursor/**"
   - ".github/**"
@@ -234,15 +233,15 @@ Reviews check one task at a time, so small debts between tasks add up. These two
 - [ ] **Dead code**: unused files, functions, dependencies, and feature flags. Also search configuration, reflection, routes, and scripts before calling something unused.
 - [ ] **Debug leftovers**: temporary logs, commented-out code, and `TODO`/`FIXME` without an owner or a task. A `TODO` that still matters becomes a task; the rest is deleted.
 - [ ] **Flaky tests**: run the full suite several times on the same commit. Fix the cause; never delete, skip, or weaken a test to get a green run.
-- [ ] **Doc drift**: compare `README.md`, `.harness/state/progress.md`, `.agent/knowledge/`, and the runbooks with the code (Rule 05). Check that commands and paths in them still exist.
-- [ ] **Repeated review findings**: a mistake found 2 times or more becomes a lint rule or test (Rule 03, item 5).
+- [ ] **Doc drift**: compare `README.md`, `.harness/state/progress.md`, `docs/project-overview.md`, `docs/tech-stack.md`, and the runbooks with the code (`.harness/rules/contextual/docs-truth.md`). Check that commands and paths in them still exist.
+- [ ] **Repeated review findings**: a mistake found 2 times or more becomes a lint rule or test (`.harness/rules/core.md`, Section 2, item 7).
 - [ ] **Quality Document**: propose a new row for each module that changed since its last row, graded as described in [`QUALITY-TEMPLATE.md`](QUALITY-TEMPLATE.md). The rows are written in step 3.
 
 **2. Choose.** Start with the module that has the lowest grade. Take only what fits into the week; the rest stays under `Top Debt / Next Cleanup Action`.
 
 **3. Clean up.** Cleanup is a normal change, so the normal flow applies:
 - Summary and the user's yes first, then **a separate branch** (e.g. `chore/cleanup-<module>`) and a handoff. Never clean up inside a feature branch.
-- Choose the lane by risk (Section 2): Fast Lane for at most 3 low-risk files, Standard Lane for everything else. Fixes in `.agent/` (also `.agent/knowledge/`) or `.harness/config.json` always need the Standard Lane.
+- Choose the lane by risk (Section 2): Fast Lane for at most 3 low-risk files, Standard Lane for everything else. Fixes in `.harness/` (except tasks, plans, progress and the feature list), `docs/project-overview.md` or `docs/tech-stack.md` always need the Standard Lane.
 - One kind of cleanup per task, with no change in behavior. A bug found on the way gets its own task.
 - The first task of the week also writes the rows proposed in step 1 (create `docs/QUALITY.md` from the template if it is missing). They describe the modules **before** the cleanup; the cleaned module is graded again in the next weekly run. If there is nothing to clean up, the rows get a small task of their own.
 - `docs/QUALITY.md` is not a planning file: add it to the `whitelist` of that task, edit it before `READY_FOR_REVIEW`, and count it as one of the 3 Fast Lane files.
@@ -253,7 +252,7 @@ Every rule costs context in each session, and a rule that helped an older model 
 
 > `@arch Review the harness for simplification per Section 9 of .harness/guide/USAGE_GUIDE.md. Propose at most 3 rules to try without, and change nothing yet.`
 
-1. **Find candidates**: rules that repeat another rule, rules that a script, test, or lint already enforces, lessons in `06-lessons-learned.md` that became a check, and advice the model follows anyway. Look first at the files in `AGENTS.md` Section 2, because every role reads them.
+1. **Find candidates**: rules that repeat another rule, rules that a script, test, or lint already enforces, lessons in `failure-log.md` that became a check, and advice the model follows anyway. Look first at the files in `AGENTS.md` Section 2, because every role reads them.
 2. **Try without one rule at a time**: its own branch and task, with the reason in the commit message. Shorten the text inside a file; do not delete rule files or their entries in `AGENTS.md` Section 2 or a **Read First** section, because `.harness/scripts/check-adapters.ps1` then fails. After changing a role file, run `.harness/scripts/sync-adapters.ps1 -Sync` and commit `.github/skills/` too.
 3. **Watch the next 3 to 5 tasks**: did review findings, review rounds, or corrections by the user go up?
 4. **Decide**: worse → bring the rule back with `git revert <commit that removed it>`, as a task of its own. Not worse → keep it out. Note the result in "Small Project-Wide Decisions" in `.harness/state/progress.md`, so nobody repeats the trial.
@@ -261,13 +260,13 @@ Every rule costs context in each session, and a rule that helped an older model 
 **Never switch off a safety gate, not even as a trial.** When in doubt, a rule is a safety gate. They include:
 - asking before any change (Step 0), and before deploying, deleting, signing `APPROVED`, or installing something;
 - human approval for production and infrastructure changes;
-- push and merge as set by `releaseMode`, which only the user changes, and the cases that ask in both modes ("Release Mode" in [`00-request-intake.md`](../../.agent/workflows/00-request-intake.md));
+- push and merge as set by `releaseMode`, which only the user changes, and the cases that ask in both modes ("Release Mode" in [`intake.md`](../../.harness/workflows/intake.md));
 - the protection of `docs/inputs/`, the whitelist, the status steps, and commit binding;
 - the independent review with its 3-round limit, the 5 security gates, and the protection of secrets and personal data;
 - honest evidence (`NOT VERIFIED`).
 
 **Keep in mind**:
-- Treat every harness file as high-risk: Standard Lane and a review by `@qa + @sec`. The validator enforces this for most of them, but not for documents such as `docs/roles/CODE_REVIEWER.md`.
+- Treat every harness file as high-risk: Standard Lane and a review by `@qa + @sec`. The validator enforces this for most of them, but not for documents such as `.harness/rules/review.md`.
 - A harness file you edited is no longer updated automatically (Section 8). If a simplification helps every project, propose it for the template repository instead.
 
 ---
@@ -291,10 +290,10 @@ Any question the agent cannot answer from the repo, or answers wrongly, is a doc
 
 | Question | Where the answer belongs |
 | :--- | :--- |
-| 1 | `.agent/knowledge/01-project-overview.md`, `README.md` |
-| 2 | `README.md`; for a large module, its own `ARCHITECTURE.md` (Rule 01, item 8) |
-| 3 | `.agent/knowledge/02-tech-stack.md` (Environment & Startup Readiness) |
-| 4 | `.harness/config.json`, `.agent/knowledge/02-tech-stack.md` |
+| 1 | `docs/project-overview.md`, `README.md` |
+| 2 | `README.md`; for a large module, its own `ARCHITECTURE.md` (`.harness/rules/core.md`, Section 2, item 8) |
+| 3 | `docs/tech-stack.md` (Environment & Startup Readiness) |
+| 4 | `.harness/config.json`, `docs/tech-stack.md` |
 | 5 | `.harness/state/progress.md`, handoffs in `.harness/state/tasks/` |
 
 Then repeat the test in another new session: the first one has already seen the answers.
@@ -406,4 +405,4 @@ Go through this list before you start a long run, and weekly while one is active
 - [ ] **Verification Debt**: skipping real verification because the output "looks right". *Check*: every finished task has the exit codes of commands that really ran, and nothing marked `NOT VERIFIED` was accepted silently.
 - [ ] **Comprehension Rot**: merging faster than the team can understand the codebase. *Check*: someone on the team can explain each change merged this week without asking the AI. The Fresh Session Test (Section 10) shows the same for the documentation.
 - [ ] **Cognitive Surrender**: rubber-stamping AI output without critical review. *Check*: you opened the diff and tried the feature before `APPROVED`, and you can remember the last time you rejected something.
-- [ ] **Context / Token Bloat**: stretching long sessions instead of resetting cleanly via handoffs. *Check*: each task starts in a new session, and a long one ends with a `Session Checkpoint` in the handoff (Rule 07).
+- [ ] **Context / Token Bloat**: stretching long sessions instead of resetting cleanly via handoffs. *Check*: each task starts in a new session, and a long one ends with a `Session Checkpoint` in the handoff (`.harness/rules/core.md`, Section 4).

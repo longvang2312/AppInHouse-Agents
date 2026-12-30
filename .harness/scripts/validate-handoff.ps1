@@ -525,7 +525,7 @@ foreach ($ph in $parsedHandoffs) {
         foreach ($p in $wl) {
             # Test-GlobMatch ignores leading '.' and '/', so './.harness/x' and 'harness/x' name the same file
             $bare = $p.Replace('\', '/').TrimStart('./')
-            if (@($p, $bare, ".$bare" | Where-Object { $_ -imatch $highRiskRegex }).Count -gt 0) {
+            if (@($p, $bare, ".$bare" | Where-Object { $_ -imatch $highRiskRegex }).Count -gt 0 -or @($HarnessHighRiskSamples | Where-Object { Test-GlobMatch -FilePath $_ -Pattern $p }).Count -gt 0) {
                 $errors.Add("Fast Lane whitelist pattern '$p' touches high-risk area (DB/Auth/Security/CI). Must use lane: STANDARD.")
             }
         }

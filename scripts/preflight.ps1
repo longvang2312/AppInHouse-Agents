@@ -36,52 +36,6 @@ $BuildCommand = $config.buildCommand
 $TestCommand  = $config.testCommand
 $E2ECommand   = $config.e2eCommand
 
-# Code of the child process that runs one configured command, passed in $env:HARNESS_COMMAND.
-# It may only add a failure, never turn one into a success: a tool can also report it with $host.SetShouldExit(n).
-# - SetShouldExit instead of 'exit': 'exit' drops tables of objects that are not printed yet.
-# - 'finally' and 'foreach': 'break' in the command must not skip the last check.
-# - A script or tool that ends with a multiple of 256 gives 1: Linux keeps only the low 8 bits, so 256 would arrive as 0.
-#   Known limit: 'exit 256' or $host.SetShouldExit(256) in the command itself still arrives as 0 on Linux.
-# No double quotes in this text: Windows PowerShell removes them when it starts a program.
-$isolatedRunner = @'
-$ErrorActionPreference = 'Stop'
-$global:LASTEXITCODE = 0
-$HARNESS_COMMAND = $env:HARNESS_COMMAND
-$env:HARNESS_COMMAND = $null
-try {
-    foreach ($once in 1) {
-        try { Invoke-Expression $HARNESS_COMMAND } catch { Write-Host ([string]$_) -ForegroundColor Red; $global:LASTEXITCODE = 1 }
-    }
-} finally {
-    if ($global:LASTEXITCODE -ne 0) { $host.SetShouldExit($(if ($global:LASTEXITCODE % 256) { $global:LASTEXITCODE } else { 1 })) }
-}
-'@
-
-# Runs one configured command in its own PowerShell process and sets $script:commandExitCode. An 'exit', a 'cd',
-# or a missing tool in the command can then not stop or change the checks after it.
-# The output is not piped or captured: a pipe would wait for background processes the command leaves behind.
-# -Command with plain text, not -EncodedCommand: that makes Windows PowerShell write CLIXML to a redirected stderr.
-function Invoke-IsolatedCommand {
-    param([string]$Command)
-    # With 'Stop', Windows PowerShell fails on the first stderr line when the caller redirects stderr
-    $ErrorActionPreference = 'Continue'
-    $previousValue = $env:HARNESS_COMMAND
-    # The same PowerShell as this one; from PATH when it is not in $PSHOME (e.g. installed as a .NET tool)
-    $name = if ($PSVersionTable.PSEdition -eq 'Core') { 'pwsh' } else { 'powershell' }
-    $shell = @("$name.exe", $name | ForEach-Object { Join-Path $PSHOME $_ } | Where-Object { Test-Path $_ -PathType Leaf }) + $name | Select-Object -First 1
-    $script:commandExitCode = 1
-    try {
-        $env:HARNESS_COMMAND = $Command
-        & $shell -NoProfile -NonInteractive -Command $isolatedRunner
-        $script:commandExitCode = $LASTEXITCODE
-    } catch {
-        # e.g. the command is longer than the system allows
-        Write-Host "$($_.Exception.Message)" -ForegroundColor Red
-    } finally {
-        $env:HARNESS_COMMAND = $previousValue
-    }
-}
-
 try {
     Write-Host "=== Coding Agent Preflight ===" -ForegroundColor Cyan
     $failed = $false

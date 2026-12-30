@@ -90,6 +90,7 @@ try {
     $ignore = Read-Text $app '.gitignore'
     Assert '.gitignore keeps its content and gains only missing entries' ($ignore.StartsWith("node_modules/`r`n.agent/local.config.json`r`n") -and $ignore.Contains('.agent/mcp.local.json') -and [regex]::Matches($ignore, 'local\.config\.json').Count -eq 1 -and -not $ignore.Contains('skills/'))
     Assert 'the quality template is installed and recorded, without creating a quality document' ((Test-File $app 'docs/QUALITY-TEMPLATE.md') -and (Read-Text $app 'docs/QUALITY-TEMPLATE.md') -eq (Read-Text $template 'docs/QUALITY-TEMPLATE.md') -and (Read-Text $app '.harness-lock') -match '(?m)^[0-9a-f]{40} docs/QUALITY-TEMPLATE\.md$' -and -not (Test-File $app 'docs/QUALITY.md'))
+    Assert 'the feature list example is a project file, its script a harness file, and no feature list is created' ((Read-Text $app '02_Process/features.example.json') -eq (Read-Text $template '02_Process/features.example.json') -and (Read-Text $app 'scripts/verify-features.ps1') -eq (Read-Text $template 'scripts/verify-features.ps1') -and (Read-Text $app '.harness-lock') -match '(?m)^seed 02_Process/features\.example\.json$' -and (Read-Text $app '.harness-lock') -match '(?m)^[0-9a-f]{40} scripts/verify-features\.ps1$' -and -not (Test-File $app '02_Process/features.json'))
     # The manual merge
     Write-Text $app 'CLAUDE.md' 'my own rules + see AGENTS.md'
     Remove-Item (Join-Path $app 'CLAUDE.md.harness-new')

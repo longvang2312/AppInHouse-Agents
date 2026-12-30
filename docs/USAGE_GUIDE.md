@@ -155,6 +155,7 @@ Skills the project already has in `.agents/skills/`, `.claude/skills/`, `.cursor
 | `scripts/handoff-status.ps1` | Dashboard of all tasks, lanes, AC progress, stale verification, and `review_round/3` alerts | `-Module <name>`, `-Json` |
 | `scripts/validate-handoff.ps1` | Enforces YAML schema, `implementer != reviewer`, `@sec` review of high-risk changes, no overly broad whitelist, links between a `FAILED` task and its successor, Fast Lane (≤3 files & risk), State Machine without skipped steps, no file changed by two tasks in progress, Circuit Breaker, ancestor commit-binding, and PR-scoped Whitelist. Skips handoffs without YAML that were already in the base branch | `-Path <file>`, `-BaseRef <ref>`, `-CheckGitDiff`, `-CheckCommit`, `-RequireApproved` (CI) |
 | `scripts/preflight.ps1` | Checks Git status, Handoff validity, Lint, Build, Tests, and End-to-End tests | `-Test`, `-E2E`, `-RequireCleanWorkingTree`, `-BaseRef <ref>` |
+| `scripts/verify-features.ps1` | Checks the optional feature list `02_Process/features.json` (Section 11), or runs the verification command of one feature and records the result | `-Path <file>`, `-FeatureId <id>`, `-MaxActive <n>` |
 | `scripts/sync-adapters.ps1` | Validates `SKILL.md` frontmatter and syncs `.agent/skills/` (+ external dirs to local mirrors only); leaves the project's own skills alone | `-Sync`, `-Check`, `-ExtraSkillDirs`, `-Targets` |
 | `scripts/tests/run-tests.ps1` | Regression tests for the gates above, run in a temporary Git repo (also in CI) | — |
 | `scripts/verify-adapters.ps1` | Smoke-tests adapter entrypoints, Claude hooks JSON, rules, prompts, and skill sync | `-CiOnly`, `-ExtraSkillDirs` |
@@ -270,3 +271,141 @@ Every rule costs context in each session, and a rule that helped an older model 
 **Keep in mind**:
 - Treat every harness file as high-risk: Standard Lane and a review by `@qa + @sec`. The validator enforces this for most of them, but not for documents such as `docs/roles/CODE_REVIEWER.md`.
 - A harness file you edited is no longer updated automatically (Section 8). If a simplification helps every project, propose it for the template repository instead.
+
+---
+
+## 10. Fresh Session Test
+
+Agents know only what is in the repository. This test shows whether that is enough. Run it before you leave Template Mode, after a large change, and when agents keep asking the same things.
+
+Open a **new** agent session in the project folder, explain nothing, and paste:
+
+```text
+Answer only from the files in this repository, and name the file behind each answer. Say "not documented" instead of guessing. Change nothing.
+1. What is this project?
+2. How is the directory structure organized?
+3. How do you run it locally?
+4. What commands verify changes?
+5. What is the current status, and what is the next step?
+```
+
+Any question the agent cannot answer from the repo, or answers wrongly, is a documentation gap. Fill it in the file that owns the answer, not in the chat:
+
+| Question | Where the answer belongs |
+| :--- | :--- |
+| 1 | `.agent/knowledge/01-project-overview.md`, `README.md` |
+| 2 | `README.md`; for a large module, its own `ARCHITECTURE.md` (Rule 01, item 8) |
+| 3 | `.agent/knowledge/02-tech-stack.md` (Environment & Startup Readiness) |
+| 4 | `harness.config.json`, `.agent/knowledge/02-tech-stack.md` |
+| 5 | `PROGRESS.md`, handoffs in `docs/handoffs/` |
+
+Then repeat the test in another new session: the first one has already seen the answers.
+
+---
+
+## 11. Optional Machine-Readable Feature List
+
+For a Wave with many features, `02_Process/features.json` lists each one with a command that proves it works. Without the file, nothing changes. To start, copy `02_Process/features.example.json` to `02_Process/features.json` and replace the examples.
+
+| Field | Content |
+| :--- | :--- |
+| `id` | Unique, e.g. `F01` |
+| `behavior` | One behavior that can be verified |
+| `verification` | Command that proves it. It runs in PowerShell from the repository root and must end with exit code 0 only when the behavior works |
+| `state` | `not_started`, `active`, `blocked`, or `passing` |
+| `handoff` | Path of the handoff file. May be empty only while `not_started` |
+| `owned_paths` | Optional list of path prefixes, e.g. `["src/billing/"]`, without wildcards. Required for every active feature when more than one is active |
+| `evidence` | Filled in by the script: UTC time and commit. Required for `passing` |
+
+```powershell
+# Check the list and show a summary (changes nothing)
+powershell -ExecutionPolicy Bypass -File scripts\verify-features.ps1
+# Run the verification of one feature; when it passes, set "passing" and the evidence
+powershell -ExecutionPolicy Bypass -File scripts\verify-features.ps1 -FeatureId F01
+```
+
+By default only 1 feature may be `active`; `-MaxActive 2` allows two (Section 12). When a verification fails, the script leaves the file unchanged and exits with an error, also for a feature that was `passing` before: set that one back to `active` yourself.
+
+### Who Owns Which Data
+
+| Question | Source of truth |
+| :--- | :--- |
+| Does the feature work, as far as its command can tell? | `state` in `02_Process/features.json` (Wave level) |
+| Was the task reviewed and approved? | `status` in the handoff in `docs/handoffs/` (task level) |
+
+`"passing"` means only that the verification command succeeded. It does **not** replace `REVIEW_PASSED` or `APPROVED`, and no gate reads it.
+
+### When to Update the File
+
+Change `features.json` in commits that contain only planning files, not on a task branch:
+1. **Before the tasks start**: set the features to `active`, with `handoff` and `owned_paths`, and commit this together with the Wave plan and the `PENDING` handoffs. Create the task branches after that.
+2. **During the tasks**: leave the file alone. `validate-handoff.ps1` reports a `File conflict` when two tasks in progress change it, and a change after `verification.commit` makes that verification stale.
+3. **After the merge**: update the main branch, create a new branch from it, run `-FeatureId` for each finished feature, and commit the result. The evidence then names a commit of the main branch.
+
+**Read the commands before you run them.** `-FeatureId` executes whatever `verification` contains, and a pull request with only planning files needs no reviewed handoff. Run it only on a list whose changes you have read. Keep secrets out of the commands: they are stored in Git and printed.
+
+---
+
+## 12. Parallel Tasks with Git Worktrees
+
+Two agents in one folder overwrite each other's files and switch each other's branches. A Git worktree gives each task its own folder and branch, with one shared history.
+
+> **Your review time is the bottleneck, not the number of agents.** Do not run more agents in parallel than you can review thoroughly. Two is a good start and three is a lot; if finished tasks wait for you, start fewer.
+
+1. **Plan tasks that do not overlap.** Ask `@arch` for whitelists without common files. With a feature list, set `owned_paths` and check it:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\verify-features.ps1 -MaxActive 2
+   ```
+2. **Commit the plan** and the handoffs, then create one folder per extra task, from the project folder and the commit that holds the plan:
+   ```powershell
+   git worktree add ../<project>-task2 -b feat/task2
+   ```
+3. **Prepare the new folder.** Files that Git ignores are not in it: run `scripts\init.ps1` there (it creates the skill copies for each AI tool), restore the dependencies, and add local settings. Two running apps also need different ports and test databases.
+4. **Open each folder in its own window** with its own agent session. Each task follows the normal flow with its own handoff and independent review.
+5. **Merge one task at a time.** Then merge the main branch into the other task branches and run `scripts\preflight.ps1 -Test` again.
+6. **Clean up** after the merge. Git refuses to remove a folder with uncommitted changes; look at them instead of forcing it:
+   ```powershell
+   git worktree remove ../<project>-task2
+   ```
+
+Two checks work together:
+
+| Check | Compares | When |
+| :--- | :--- | :--- |
+| `verify-features.ps1 -MaxActive <n>` | `owned_paths` of all active features | Before the work starts |
+| `validate-handoff.ps1 -CheckGitDiff` | Files the task changed with the whitelists of tasks in progress, also on other local and fetched branches. The task that started first keeps the file | During the work, before each status commit |
+
+The second check sees only **committed** handoffs, so commit `IN_PROGRESS` before editing code. On another computer, push the branch and fetch it here first. Neither check finds tasks that change different files but depend on each other, such as an API and its caller: do those one after the other.
+
+---
+
+## 13. Goal vs. Scheduled Automations
+
+| | One-shot goal | Scheduled run |
+| :--- | :--- | :--- |
+| **Use for** | One task with a clear end | The same check again and again |
+| **Ends** | When the condition is met, or at a limit you set | Never by itself; you stop it |
+| **Tools** | `/goal` ([prompt and support per tool](QUICKSTART.md#give-a-whole-task-at-once-with-a-goal)) | See below |
+| **Examples** | "Complete TASK-001 up to `REVIEW_PASSED`" | Watch a CI run, nightly tests, weekly search for dead code |
+| **Main danger** | It weakens the goal to reach it | Nobody reads the results any more |
+
+| Scheduled with | Good for | Keep in mind |
+| :--- | :--- | :--- |
+| `/loop` in Claude Code | Watching something for some hours, e.g. a CI run or a deployment | Runs only while that session is open and idle. Recurring runs expire after some days |
+| Scheduled tasks in the Claude desktop app | Daily or weekly checks that need your local files | The app must be open and the computer awake. Each run starts a fresh session |
+| GitHub Actions `schedule` (cron) | CI hygiene and cleanup reports: nightly tests, dependency audits, flaky test search | Runs without your computer, on the latest commit of the default branch, in UTC. Prefer plain scripts; an AI step needs its own credentials and a cost limit |
+
+Rules for both:
+- **A schedule is not a yes.** Nobody is there to confirm a summary, so a scheduled run only looks and reports. Changes start as a normal task with the user's yes. For the Weekly Cleanup Loop (Section 9), schedule at most step 1.
+- **Set limits**: a done condition that a command can check, a maximum number of turns or minutes, and what it must not do.
+- **Changes to `.github/workflows/`** are high-risk: Standard Lane, and always ask before pushing them.
+- **Switch it off** when nobody has read its reports for two weeks.
+
+### Self-Check: 4 Risks of Long-Running Automation
+
+Go through this list before you start a long run, and weekly while one is active. If you cannot tick a box, stop the automation and close that gap first.
+
+- [ ] **Verification Debt**: skipping real verification because the output "looks right". *Check*: every finished task has the exit codes of commands that really ran, and nothing marked `NOT VERIFIED` was accepted silently.
+- [ ] **Comprehension Rot**: merging faster than the team can understand the codebase. *Check*: someone on the team can explain each change merged this week without asking the AI. The Fresh Session Test (Section 10) shows the same for the documentation.
+- [ ] **Cognitive Surrender**: rubber-stamping AI output without critical review. *Check*: you opened the diff and tried the feature before `APPROVED`, and you can remember the last time you rejected something.
+- [ ] **Context / Token Bloat**: stretching long sessions instead of resetting cleanly via handoffs. *Check*: each task starts in a new session, and a long one ends with a `Session Checkpoint` in the handoff (Rule 07).

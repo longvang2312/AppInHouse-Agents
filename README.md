@@ -26,7 +26,7 @@ AppInHouse-Agents/
 │   └── local.config.example.json # Example for external/temporary skill folders (gitignored)
 │
 ├── 01_Input/                   # [USER-OWNED] Source docs: users edit freely, agents only read
-├── 02_Process/                 # [WAVE PLANNING] plans/ & audits/
+├── 02_Process/                 # [WAVE PLANNING] plans/, audits/ & optional features.json (from features.example.json)
 ├── 03_Output/                  # [HUMAN-FACING DELIVERABLES] guides/ & reports/
 │
 ├── docs/                       # [ENGINEERING RECORDS IN GIT]
@@ -45,6 +45,7 @@ AppInHouse-Agents/
 │   ├── preflight.ps1           # Git status + Handoff + Build/Test
 │   ├── validate-handoff.ps1    # Enforces YAML schema, review_history, commit binding & full Git diff whitelist
 │   ├── handoff-status.ps1      # Scans YAML frontmatter for status, AC progress, stale commit & alerts
+│   ├── verify-features.ps1     # Optional feature list: schema, active limit, owned paths, verify one feature
 │   ├── sync-adapters.ps1       # Validates SKILL.md & syncs (-Sync / -Check; .github/skills/ committed for CI)
 │   ├── verify-adapters.ps1     # Smoke-tests adapter entrypoints, hooks JSON, rules & skill sync
 │   ├── lib/                    # Shared helpers (config loading, Git calls)
@@ -81,3 +82,10 @@ AppInHouse-Agents/
 To update a project later, pull this template and run the same install command again.
 
 See **[docs/USAGE_GUIDE.md](docs/USAGE_GUIDE.md)** for full daily workflows and prompt templates.
+
+## Advanced Operations (Optional)
+
+- **[Fresh Session Test](docs/USAGE_GUIDE.md#10-fresh-session-test)**: 5 questions that show whether the repository explains itself.
+- **[Feature list](docs/USAGE_GUIDE.md#11-optional-machine-readable-feature-list)**: `02_Process/features.json` with one verification command per feature, checked by `scripts/verify-features.ps1`. It does not replace the review of a task.
+- **[Parallel tasks](docs/USAGE_GUIDE.md#12-parallel-tasks-with-git-worktrees)**: 2–3 tasks at once in separate Git worktrees, never more than you can review.
+- **[Goals and scheduled runs](docs/USAGE_GUIDE.md#13-goal-vs-scheduled-automations)**: which one to use, and 4 risks to check in long-running automation.

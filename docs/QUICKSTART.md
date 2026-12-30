@@ -210,7 +210,16 @@ Done when: the handoff has status READY_FOR_REVIEW, and you printed exit 0 of "p
 
 A goal cannot move between tools, but the progress is in the handoff file, so another AI can open the repo and continue. For example: Codex writes the code up to `READY_FOR_REVIEW`, then Claude Code reviews on the same branch. The review is more objective when the writer and the reviewer are different.
 
-Do not let two AIs change the same folder at the same time. Wait until one is done and has committed before you switch to the other.
+Do not let two AIs change the same folder at the same time. Wait until one is done and has committed before you switch to the other. To run two tasks at the same time, give each one its own folder (next section).
+
+## Advanced: Parallel Tasks, Feature List, and Scheduled Runs
+
+You need none of this for daily work. Details are in [USAGE_GUIDE.md](USAGE_GUIDE.md):
+
+- **Two or three tasks at once** ([Section 12](USAGE_GUIDE.md#12-parallel-tasks-with-git-worktrees)): `git worktree add ../<project>-task2 -b feat/task2` creates a second folder with its own branch. Start only as many tasks as you can review thoroughly.
+- **Feature list** ([Section 11](USAGE_GUIDE.md#11-optional-machine-readable-feature-list)): `02_Process/features.json` holds one verification command per feature, and `scripts/verify-features.ps1` checks it. `passing` means that this command succeeded, not that the task was reviewed or approved.
+- **Goal or schedule** ([Section 13](USAGE_GUIDE.md#13-goal-vs-scheduled-automations)): `/goal` does one task until it is done; a schedule repeats a check. Read the 4 risks there before you let anything run for long.
+- **Does the repo explain itself?** ([Section 10](USAGE_GUIDE.md#10-fresh-session-test)): ask a new session 5 questions.
 
 ## Whom to Call and When
 
@@ -247,7 +256,7 @@ If two open tasks change the same file, the one that started later is blocked (`
 
 ## Tips
 
-- Do one task at a time. Small tasks are reviewed faster and have fewer bugs.
+- Do one task at a time, unless you use separate worktrees. Small tasks are reviewed faster and have fewer bugs.
 - The more specific the requirement, the better the result. Add sample input and the expected output.
 - If the AI goes out of scope, remind it: `Only change files in the whitelist of TASK-001.`
 - Commit documents in `01_Input/` right after adding them, so you can always get them back.

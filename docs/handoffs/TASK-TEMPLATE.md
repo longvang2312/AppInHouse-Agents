@@ -108,6 +108,7 @@ Define the business goal, API/DB/UI contracts, security constraints, and edge-ca
 
 ### Independent Verification
 - Context read: ...
+- Parallel workers (`docs/roles/CODE_REVIEWER.md`, Section 4): `None` or, for each: `<role, part, commit, Blockers / Majors reported>`; `<reason for each one dismissed or downgraded>`
 - Re-run `scripts/preflight.ps1 -Test`: `<exit code & summary>`
 - Whitelist & Commit Check (`scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit`): `<PASS / VIOLATION>`
 - Runtime Evidence, own run (Rule 03, item 6): `<startup command & ready signal>`; `<main flow & observed result>`; `<log checked, no unhandled exception/error>` or `N/A` + reason

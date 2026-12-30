@@ -13,7 +13,7 @@ Applies to every agent in every IDE. The state of a task is the YAML frontmatter
 | :--- | :--- |
 | `@arch` | `PENDING`, `APPROVED`, `FAILED`, `CANCELLED` |
 | Implementer | `IN_PROGRESS`, `READY_FOR_REVIEW` |
-| `@qa` / `@sec` | `REVIEW_PASSED`, `CHANGES_REQUESTED`, `BLOCKED_RESCOPE` (only the handoff file) |
+| `@qa` (one agent that acts as `@qa + @sec` counts as `@qa`) | `REVIEW_PASSED`, `CHANGES_REQUESTED`, `BLOCKED_RESCOPE` (only the handoff file) |
 
 **Verification became stale after `REVIEW_PASSED` or `APPROVED`**: go back to `READY_FOR_REVIEW` with a new verified commit and get a new review. This needs a free round. If 3 rounds are used, tell the user, close the task as `CANCELLED` (not `FAILED`: it did pass), and continue in a new handoff.
 

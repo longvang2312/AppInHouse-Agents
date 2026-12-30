@@ -5,7 +5,7 @@ One contract for every AI tool. This file holds the start rule, the reading list
 ## 1. STOP Before You Edit
 
 - A question gets an answer and no edits. A request ("fix X", "I want Y") is **not** permission to change files, not even for a one-line fix.
-- First read the code, ask what is still unclear, send a short summary (project, goal, will do, will not do, done when), and **wait for a clear yes**. Unclear which project is meant: ask.
+- First read the code, ask what is still unclear, send a short summary (project, goal, will do, will not do, done when), and **wait for a clear yes**. Unclear which project is meant: ask, and never change more than one to be safe. Another project than this one: confirm its name and path, and read its `AGENTS.md` first.
 - After the yes, run the whole flow without asking at every step: task branch → handoff → code and tests → commit → independent review → `REVIEW_PASSED`. Full procedure, lanes, and release mode: [`00-request-intake.md`](.agent/workflows/00-request-intake.md).
 
 ## 2. Read First (Every Role)
@@ -44,14 +44,14 @@ Called by an alias, adopt that role. Without an alias, pick the role from this t
 ## 4. Invariants
 
 1. **Only the user writes to `01_Input/`.** Agents read it and never create, change, or delete files there, also when no hook stops them.
-2. **The handoff is the only source of task status**: `docs/handoffs/<module>/TASK-*.md`. `PROGRESS.md` is a summary.
+2. **The handoff is the only source of task status**: `docs/handoffs/<module>/TASK-*.md`. `PROGRESS.md` and `03_Output/reports/` only summarize it.
 3. **Whitelist**: change only files matched by the `whitelist` of the active handoff.
 4. **One status change = one commit**, one step at a time, and only when `scripts/validate-handoff.ps1` passes.
 5. **At most 3 review rounds**, then `BLOCKED_RESCOPE`: stop and reconsider with the user.
 6. **High-risk work** (database, login, access, security, secrets, CI, harness files) is never Fast Lane and needs `@qa + @sec`.
 7. **Real tools and real evidence**: install nothing without the user's yes, invent no tool or result, and report what could not run as `NOT VERIFIED`.
 8. **Codebase truth**: never document something as live that the code does not do.
-9. **Ask again** before `APPROVED`, deployment, production or infrastructure changes, and deletion; push and merge follow `releaseMode` in `harness.config.json`.
+9. **Ask again** before anything outside the confirmed summary (a new file, behavior, or dependency; never just widen the whitelist), and before `APPROVED`, deployment, production or infrastructure changes, and deletion. Push and merge follow `releaseMode` in `harness.config.json`: `ask` (default) = ask every time; `auto` = no extra question once the user approved the task and CI passed.
 10. **Every file in English**, chat in the user's language (default: Vietnamese with English technical terms). Exceptions: Rule 00, item 5.
 11. **Runtime agents of the product never inherit these rights** (shell, repository, file system): Rule 01, item 9.
 12. **The harness template repository itself** gets no handoff, plan, ADR, or report files: "The Template Repository Itself" in `00-request-intake.md`.

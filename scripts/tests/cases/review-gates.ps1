@@ -82,3 +82,10 @@ Write-Handoff -Status APPROVED -Commit $sha -ExtraWhitelist 'src/auth/**'
 Assert-Run 'a high-risk file needs @sec whatever the risk_level' 1 "Security review missing: high-risk file 'src/auth/login.txt'" $validator $localArgs
 Write-Handoff -Status APPROVED -Commit $sha -ExtraWhitelist 'src/auth/**' -Reviewer '@qa + @sec'
 Assert-Run 'a high-risk file reviewed by @sec passes' 0 '' $validator $localArgs
+
+# Last case of this group: it moves 'main'
+Start-Case
+Write-RepoFile 'src/core/a.txt' 'a'; $sha = Save-Commit 'code'
+Write-Handoff -Status APPROVED -Commit $sha -Reviewer '@sec'; $null = Save-Commit 'approved by an older version'
+$null = Invoke-GitQuiet branch -f main HEAD
+Assert-Run 'a finished handoff reviewed by @sec alone stays valid once it is in the base branch' 0 '' $validator $localArgs

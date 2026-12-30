@@ -9,7 +9,7 @@
     restoring what the project already declares does not.
     Changing releaseMode itself, or the Claude Code settings that start these hooks, needs a confirmation as well.
     Best effort, by design: it recognizes the command forms
-    listed in scripts/tests/run-tests.ps1 and cannot see inside scripts or Git aliases. Any internal error asks.
+    listed in scripts/tests/cases/release-guard.ps1 and cannot see inside scripts or Git aliases. Any internal error asks.
     Compatible with Windows PowerShell 5.1 and PowerShell 7+ (pwsh).
 #>
 $ErrorActionPreference = 'Stop'

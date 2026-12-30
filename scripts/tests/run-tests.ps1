@@ -244,4 +244,5 @@ finally {
 
 Write-Host "`n$($script:passed) passed, $($script:failures.Count) failed."
 if ($script:failures.Count -gt 0) { exit 1 }
+if ($script:passed -eq 0) { Write-Host "[FAIL] Group '$($groups[0])' ran no test." -ForegroundColor Red; exit 1 }
 exit 0

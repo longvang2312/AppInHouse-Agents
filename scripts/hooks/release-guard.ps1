@@ -39,18 +39,25 @@ function Resolve-Folder {
 function Test-WritesClaudeSettings {
     param([string]$Command)
     if ($Command -notmatch '\.claude') { return $false }
-    $start = '(?:"[^"]*|''[^'']*|[^\s;&|<>"'']*)'
+    # Bounded lengths: a very long line must not make the hook slow
+    $start = '(?:"[^"]{0,300}|''[^'']{0,300}|[^\s;&|<>"'']{0,300})'
+    $any = '.{0,500}?'
     $file = '\.claude[\\/]+(?:\.[\\/]+)*settings(?:\.local)?\.json'
-    if ($Command -match '\b(?:cd|pushd|sl|Set-Location|Push-Location)\s+["'']?[^;&|"'']*\.claude[\\/]*["'']?\s*(?:[;&|)\r\n]|$)') { $file = '\bsettings(?:\.local)?\.json' }
-    if ($Command -match ">\|?\s*$start$file") { return $true }
-    if ($Command -match $file -and $Command -match '\bsed\s+(-\S+\s+)*(-\S*i|--in-place)|\b(perl|python\d?|py|node)\s|WriteAll|\bgit\b.*\b(checkout|restore)\b') { return $true }
+    if ($Command -match '\b(?:cd|pushd|sl|Set-Location|Push-Location)\s+["'']?[^;&|"'']{0,300}\.claude[\\/]*["'']?\s*(?:[;&|)\r\n]|$)') { $file = '\bsettings(?:\.local)?\.json' }
     $remove = 'rm|rmdir|rd|del|erase|ri|mv|move|mi|ren|rni|Remove-Item|Move-Item|Rename-Item'
-    $write = 'tee|Tee-Object|truncate|touch|sc|ac|clc|ni|Set-Content|Add-Content|Out-File|Clear-Content|New-Item'
-    foreach ($segment in ($Command -split '\r?\n|[;&|(){}]')) {
-        if ($segment -match "(?<![\w./-])(?:$remove|$write)\s.*$file" -or
-            $segment -match "(?<![\w./-])(?:$remove)\s.*\.claude[\\/]*\*?[`"']?(?=\s|$)" -or
-            $segment -match "(?<![\w./-])(?:cp|copy|cpi|Copy-Item|ln|install|rsync)\s.*(?:$file|\s$start\.claude[\\/]*)[`"']?\s*$" -or
-            $segment -match "-Destination\s+$start(?:$file|\.claude[\\/]*)[`"']?(?=\s|$)") { return $true }
+    $write = 'tee|Tee-Object|truncate|touch|sc|ac|clc|ni|Set-Content|Add-Content|Out-File|Clear-Content|New-Item|perl|python\d?|py|node'
+    # Separators inside quotes do not end a command
+    $text = [regex]::Replace($Command, '"[^"]*"|''[^'']*''', { param($m) $m.Value -replace '[;&|{}\r\n]', '_' })
+    $segments = @($text -split '\r?\n|[;&|{}]')
+    if ($text -match '<<') { $segments += $text -replace '[\r\n]', ' ' } # the program is in the lines below
+    foreach ($segment in $segments) {
+        if ($segment -notmatch '\.claude|settings') { continue }
+        if ($segment -match ">\s*$start$file" -or
+            $segment -match "(?<![\w./-])(?:$remove|$write)\s$any$file" -or
+            $segment -match "(?:\bsed\s(?:$any\s)?(?:-\w*i|--in-place)|WriteAll|\bgit\s$any\b(?:checkout|restore)\b)$any$file" -or
+            $segment -match "(?<![\w./-])(?:$remove)\s$any\.claude[\\/]*\*?[`"']?(?=[\s)]|$)" -or
+            $segment -match "(?<![\w./-])(?:cp|copy|cpi|Copy-Item|ln|install|rsync)\s$any(?:$file|\s$start\.claude[\\/]*)[`"']?[\s)]*$" -or
+            $segment -match "-Destination\s+$start(?:$file|\.claude[\\/]*)[`"']?(?=[\s)]|$)") { return $true }
     }
     return $false
 }

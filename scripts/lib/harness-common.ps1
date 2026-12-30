@@ -57,27 +57,27 @@ function Get-HandoffStatus {
 
 # Checkboxes of a handoff. Done and Open: '- [x] **AC1**' at the start of a line, anywhere in the file.
 # OtherOpen: every other box inside an Acceptance Criteria section that is not checked, e.g. indented, not bold, with
-# another bullet, or '[~]'. Boxes in code blocks count too, so nothing can hide there.
-# Outside that section other boxes are notes, e.g. the indented bullets of a session checkpoint.
+# another bullet, '[~]', or '[TODO] **AC2**'. Outside that section other boxes are notes, e.g. in a session checkpoint.
+# Code blocks are not recognized on purpose: Markdown has too many forms of them, and a wrong guess would hide an open
+# box. So boxes inside them count, and a '# comment' in one never ends the section: a numbered section, as in the
+# templates, ends only at the next numbered heading of its level or above.
 function Get-AcCounts {
     param([string]$Text)
     $standard = '(?m)^-\s*\[ \]\s*\*\*AC'
+    $bullet = '(?:[-*+]|\w{1,3}[.)])\s*'
+    $box = "^[\s>]*(?:(?:$bullet)+\[(?:\s*|[^\w\]])\](?!\()|\[\s+\](?!\()|(?:$bullet)*\[(?!\s*x\s*\])[^\]]*\]\s*\*\*AC)"
     $otherOpen = 0
-    $level = 0  # of the heading of the section we are in; 0 = outside
-    $fence = '' # a '# comment' in a code block is not a heading
+    $level = 0 # of the heading of the section we are in; 0 = outside
+    $numbered = $false
     foreach ($line in ($Text -split '\r?\n')) {
-        if ($fence) {
-            if ($line -match '^\s*(`{3,}|~{3,})\s*$' -and $Matches[1].StartsWith($fence)) { $fence = '' }
-        } elseif ($line -match '^\s*(`{3,}(?=[^`]*$)|~{3,})') {
-            $fence = $Matches[1]
-        } elseif ($line -match '^(#{1,6})\s+(.*)$') {
+        if ($line -match '^(#{2,6})\s+(\d+[.)])?(.*)$') { # level 1 is the title of the task
             $depth = $Matches[1].Length
-            if ($level -and $depth -le $level) { $level = 0 }
-            # The title of the task (level 1) is not a section
-            if (-not $level -and $depth -gt 1 -and $Matches[2] -match 'Acceptance Criteria') { $level = $depth }
+            $hasNumber = [bool]$Matches[2]
+            $isAc = $Matches[3] -match 'Acceptance Criteria'
+            if ($level -and $depth -le $level -and ($hasNumber -or -not $numbered)) { $level = 0 }
+            if (-not $level -and $isAc) { $level = $depth; $numbered = $hasNumber }
         }
-        if ($level -and $line -notmatch $standard -and
-            $line -match '^[\s>]*(?:(?:[-*+]|\d+[.)])\s*\[(?:\s*|[^\w\]])\]|\[\s+\])(?!\()') { $otherOpen++ }
+        if ($level -and $line -notmatch $standard -and $line -match $box) { $otherOpen++ }
     }
     return @{
         Done      = [regex]::Matches($Text, '(?m)^-\s*\[[xX]\]\s*\*\*AC').Count

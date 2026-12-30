@@ -43,12 +43,12 @@ try {
 
     $psExe = (Get-Process -Id $PID).Path
     $ErrorActionPreference = 'Continue'
-    $output = @(& $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repoRoot "$($HarnessPaths.Scripts)/validate-handoff.ps1") -CheckGitDiff -CheckCommit 2>&1 | ForEach-Object { "$_" })
-    $validatorCode = $LASTEXITCODE
+    $output = @(& $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repoRoot "$($HarnessPaths.Scripts)/verify.ps1") -Quick 2>&1 | ForEach-Object { "$_" })
+    $verifyCode = $LASTEXITCODE
     $ErrorActionPreference = 'Stop'
-    if ($validatorCode -ne 0) {
+    if ($verifyCode -ne 0) {
         foreach ($line in $output) { if ($line -match '^\s*(\[FAIL\]|- )') { $problems.Add($line.Trim()) } }
-        if ($problems.Count -eq 0) { $problems.Add("$($HarnessPaths.Scripts)/validate-handoff.ps1 -CheckGitDiff -CheckCommit failed.") }
+        if ($problems.Count -eq 0) { $problems.Add("$($HarnessPaths.Scripts)/verify.ps1 -Quick failed.") }
     }
 
     # Handoffs touched during this turn

@@ -756,8 +756,22 @@ if ($hasGit -and ($CheckGitDiff -or $CheckCommit) -and $globalErrors.Count -eq 0
         }
     }
 
-    # 2c. Whitelist & Fast Lane diff checks
+    # 2c. Plan checkbox check, owned_paths & Fast Lane diff checks
     if ($CheckGitDiff) {
+        # Plans in the diff must use plain '-' bullets, never checkboxes (runs even on planning-only PRs)
+        foreach ($ce in $nonInputChanges) {
+            if ($ce.Status -eq 'D') { continue }
+            if ($ce.Path -notmatch "^$($HarnessPathRegex.Plans)/" -or $ce.Path -match $HarnessTemplateRegex) { continue }
+            $planFull = Join-Path $repoRoot $ce.Path
+            if (-not (Test-Path -LiteralPath $planFull -PathType Leaf)) { continue }
+            $planLines = [System.IO.File]::ReadAllLines($planFull)
+            for ($li = 0; $li -lt $planLines.Count; $li++) {
+                if ($planLines[$li] -match '^\s*(?:[-*+]|\d+[.)])\s*\[[ xX~]\]') {
+                    $globalErrors.Add("Plan checkbox violation: '$($ce.Path)' line $($li + 1) has a checkbox. Plans use plain '-' bullets: change '- [ ]' to '-', or move the check into a task's Acceptance Criteria.")
+                }
+            }
+        }
+
         $planningOnly = @($nonInputChanges | Where-Object {
             $_.Path -inotmatch $planningRegex -or
             ($_.OldPath -and $_.OldPath -inotmatch $planningRegex) -or

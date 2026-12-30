@@ -253,6 +253,20 @@ try {
 }
 '@
 
+# 'src\billing\', './src/billing' and 'src//billing' are the same prefix: 'src/billing'. '' = the whole repository.
+# Windows ignores dots and spaces at the end of a folder name, so they are dropped too.
+function Get-NormalizedPrefix {
+    param([string]$Prefix)
+    return (@($Prefix.Trim().Replace('\', '/') -split '/' | ForEach-Object { $_.TrimEnd('.', ' ') } | Where-Object { $_ }) -join '/')
+}
+
+# Case is ignored: on Windows and macOS 'src/A' and 'src/a' are the same folder
+function Test-PrefixOverlap {
+    param([string]$A, [string]$B)
+    if (-not $A -or -not $B) { return $true }
+    return ("$A/".StartsWith("$B/", [System.StringComparison]::OrdinalIgnoreCase) -or "$B/".StartsWith("$A/", [System.StringComparison]::OrdinalIgnoreCase))
+}
+
 # Runs one command in its own PowerShell process and sets $script:commandExitCode of the calling script. An 'exit', a 'cd',
 # or a missing tool in the command can then not stop or change what the caller does after it.
 # The output is not piped or captured: a pipe would wait for background processes the command leaves behind.

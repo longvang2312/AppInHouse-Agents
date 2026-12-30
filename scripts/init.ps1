@@ -16,7 +16,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$repoRoot = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot 'lib\harness-common.ps1')
+$repoRoot = $HarnessRoot
 
 $version = (Get-Content -Path (Join-Path $PSScriptRoot 'VERSION') -Raw).Trim()
 Write-Host "=== AppInHouse-Agents v$version Workspace Init ===" -ForegroundColor Cyan
@@ -45,17 +46,16 @@ Write-Host "`n[3/3] Running Preflight..." -ForegroundColor Cyan
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 # 4. Friendly onboarding check for template placeholders
-$overview = Join-Path $repoRoot '.agent\knowledge\01-project-overview.md'
+$overview = Join-Path $repoRoot $HarnessPaths.Overview
 if ((Test-Path $overview) -and ((Get-Content -Path $overview -Raw -Encoding UTF8) -match '<Project Name>')) {
-    Write-Host "`n[TODO] Fill in .agent/knowledge/01-project-overview.md and 02-tech-stack.md, including its readiness checklist, before you leave Template Mode." -ForegroundColor Yellow
+    Write-Host "`n[TODO] Fill in $($HarnessPaths.Overview) and 02-tech-stack.md, including its readiness checklist, before you leave Template Mode." -ForegroundColor Yellow
 }
 
 # 5. Commands still missing in harness.config.json. Information only: preflight decides what fails.
-. (Join-Path $PSScriptRoot 'lib\harness-common.ps1')
 $config = Get-HarnessConfig -Root $repoRoot
 $missing = @(@('buildCommand', 'testCommand') | Where-Object { -not $config[$_] })
 if ($missing.Count -gt 0) {
-    Write-Host "`n[TODO] Not set in harness.config.json: $($missing -join ', '). Outside Template Mode, preflight fails without buildCommand, and with -Test also without testCommand." -ForegroundColor Yellow
+    Write-Host "`n[TODO] Not set in $($HarnessPaths.Config): $($missing -join ', '). Outside Template Mode, preflight fails without buildCommand, and with -Test also without testCommand." -ForegroundColor Yellow
 }
 
 Write-Host "`nWorkspace initialization complete." -ForegroundColor Green

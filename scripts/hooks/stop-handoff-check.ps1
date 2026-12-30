@@ -29,7 +29,7 @@ try {
     # Files that only changed because of a branch switch, pull or merge do not count.
     $uncommitted = @(Invoke-GitQuiet -C $repoRoot -c core.quotepath=off diff-tree -r --name-only --no-renames 'HEAD^{tree}' $tree)
     $committed = @(Invoke-GitQuiet -C $repoRoot -c core.quotepath=off log --no-merges --no-renames --name-only --format= "--since=$($state.started)" HEAD)
-    $isCode = { $_ -and $_ -notmatch $HarnessPlanningRegex -and $_ -notmatch '^01_Input/' }
+    $isCode = { $_ -and $_ -notmatch $HarnessPlanningRegex -and $_ -notmatch "^$($HarnessPathRegex.Input)/" }
     $code = @(Invoke-GitQuiet -C $repoRoot -c core.quotepath=off diff-tree -r --name-only --no-renames $state.tree $tree |
         Where-Object $isCode | Where-Object { $uncommitted -contains $_ -or $committed -contains $_ })
     if ($code.Count -eq 0) { exit 0 }
@@ -42,18 +42,18 @@ try {
 
     $psExe = (Get-Process -Id $PID).Path
     $ErrorActionPreference = 'Continue'
-    $output = @(& $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repoRoot 'scripts/validate-handoff.ps1') -CheckGitDiff -CheckCommit 2>&1 | ForEach-Object { "$_" })
+    $output = @(& $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repoRoot "$($HarnessPaths.Scripts)/validate-handoff.ps1") -CheckGitDiff -CheckCommit 2>&1 | ForEach-Object { "$_" })
     $validatorCode = $LASTEXITCODE
     $ErrorActionPreference = 'Stop'
     if ($validatorCode -ne 0) {
         foreach ($line in $output) { if ($line -match '^\s*(\[FAIL\]|- )') { $problems.Add($line.Trim()) } }
-        if ($problems.Count -eq 0) { $problems.Add('scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit failed.') }
+        if ($problems.Count -eq 0) { $problems.Add("$($HarnessPaths.Scripts)/validate-handoff.ps1 -CheckGitDiff -CheckCommit failed.") }
     }
 
     # Handoffs touched during this turn
     $statuses = @{}
     foreach ($rel in @(Invoke-GitQuiet -C $repoRoot -c core.quotepath=off diff-tree -r --name-only --no-renames $state.tree $tree)) {
-        if ($rel -notmatch '^docs/handoffs/.*\.md$' -or $rel -match 'TEMPLATE\.md$') { continue }
+        if ($rel -notmatch "^$($HarnessPathRegex.Handoffs)/.*\.md$" -or $rel -match 'TEMPLATE\.md$') { continue }
         $full = Join-Path $repoRoot $rel
         $status = if (Test-Path $full) { Get-HandoffStatus ([System.IO.File]::ReadAllText($full)) } else { '' }
         if ($status) { $statuses[$rel] = $status }
@@ -89,7 +89,7 @@ try {
         [Console]::Error.WriteLine("[harness] The task is not finished: $($unfinished -join '; '). Continue the flow (preflight, commit, verification fields, independent review by the qa-agent subagent) up to REVIEW_PASSED. If you need a decision from the user or a step cannot run, tell the user exactly that and stop.")
     } else {
         $shown = @($code | Select-Object -First 10) -join ', '
-        [Console]::Error.WriteLine("[harness] You changed code in this turn ($shown) but the task flow is incomplete:`n- $($problems -join "`n- ")`nFix this now without asking the user again. Order: task branch -> handoff from docs/handoffs/MINI-TASK-TEMPLATE.md or TASK-TEMPLATE.md with requirements_confirmed -> scripts/preflight.ps1 -Test -> commit the code -> record verification.commit and preflight: PASSED -> READY_FOR_REVIEW -> qa-agent subagent reviews. Record only what really happened. If the user never agreed to this change, tell them now what you changed and ask whether to keep it; do not invent requirements_confirmed. If a step cannot run, tell the user which one and why.")
+        [Console]::Error.WriteLine("[harness] You changed code in this turn ($shown) but the task flow is incomplete:`n- $($problems -join "`n- ")`nFix this now without asking the user again. Order: task branch -> handoff from $($HarnessPaths.MiniTemplate) or TASK-TEMPLATE.md with requirements_confirmed -> $($HarnessPaths.Scripts)/preflight.ps1 -Test -> commit the code -> record verification.commit and preflight: PASSED -> READY_FOR_REVIEW -> qa-agent subagent reviews. Record only what really happened. If the user never agreed to this change, tell them now what you changed and ask whether to keep it; do not invent requirements_confirmed. If a step cannot run, tell the user which one and why.")
     }
     exit 2
 } catch {

@@ -24,9 +24,9 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$handoffsRoot = Join-Path $repoRoot 'docs\handoffs'
 . (Join-Path $PSScriptRoot 'lib\harness-common.ps1')
+$repoRoot = $HarnessRoot
+$handoffsRoot = Join-Path $repoRoot $HarnessPaths.Handoffs
 $config = Get-HarnessConfig -Root $repoRoot
 
 # Maps the aliases used before one-alias-per-role to the standard one, so old handoffs stay valid and '@coder' cannot review '@be'.
@@ -137,11 +137,11 @@ function Test-GlobMatch {
 function Get-LegacyHandoffPaths {
     param([string]$Root, [string]$Ref)
     $legacy = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
-    foreach ($p in @(Invoke-GitQuiet -C $Root -c core.quotepath=off ls-tree -r --name-only $Ref '--' docs/handoffs)) {
+    foreach ($p in @(Invoke-GitQuiet -C $Root -c core.quotepath=off ls-tree -r --name-only $Ref '--' $HarnessPaths.Handoffs)) {
         if ($p) { [void]$legacy.Add($p.Trim('"')) }
     }
     # Unchanged files are the same in the base; only changed and moved ones need a look at the base content
-    foreach ($line in @(Invoke-GitQuiet -C $Root -c core.quotepath=off diff --name-status -M $Ref '--' docs/handoffs)) {
+    foreach ($line in @(Invoke-GitQuiet -C $Root -c core.quotepath=off diff --name-status -M $Ref '--' $HarnessPaths.Handoffs)) {
         $cols = @("$line" -split "`t" | ForEach-Object { $_.Trim('"') })
         if ($cols.Count -lt 2 -or -not $legacy.Contains($cols[1])) { continue }
         $baseText = @(Invoke-GitQuiet -C $Root show "${Ref}:$($cols[1])") -join "`n"
@@ -237,7 +237,7 @@ function Test-CommitBinding {
 
     $disallowed = @(Get-StalePaths -Root $Root -Commit $RecordedSha -CompareRef $CompareRef -Allowed (@($HandoffRelPath) + $OtherHandoffs))
     if ($disallowed.Count -gt 0) {
-        return "Stale verification: file(s) modified after verification.commit '$RecordedSha': $($disallowed -join ', '). Only '$HandoffRelPath', 'PROGRESS.md', unverified handoffs of other tasks, and files merged unchanged from the base branch may change after preflight. For a task based on another branch than the main branch, pass -BaseRef."
+        return "Stale verification: file(s) modified after verification.commit '$RecordedSha': $($disallowed -join ', '). Only '$HandoffRelPath', '$($HarnessPaths.Progress)', unverified handoffs of other tasks, and files merged unchanged from the base branch may change after preflight. For a task based on another branch than the main branch, pass -BaseRef."
     }
 
     return $null
@@ -286,7 +286,7 @@ $validVerdicts  = @('PENDING', 'REVIEW_PASSED', 'CHANGES_REQUESTED', 'BLOCKED_RE
 $validResults   = @('REVIEW_PASSED', 'CHANGES_REQUESTED', 'BLOCKED_RESCOPE')
 $validPreflight = @('NOT_RUN', 'PASSED', 'FAILED')
 # Built-in patterns also cover the harness itself; harness.config.json can only add patterns, never remove these
-$highRiskRegex  = '(migration|schema|auth|security|secret|\.github/workflows|^scripts/|^\.agent/|^\.claude/|^\.cursor/|^\.github/(skills|instructions|prompts)/|^\.github/copilot-instructions\.md$|^(AGENTS|CLAUDE|GEMINI)\.md$|^\.windsurfrules$|^harness\.config\.json$|^\.harness-lock$|^docs/handoffs/.*TEMPLATE\.md$)'
+$highRiskRegex  = $HarnessHighRiskRegex
 foreach ($pattern in $config.extraHighRiskPatterns) { $highRiskRegex += "|($pattern)" }
 $planningRegex  = $HarnessPlanningRegex
 
@@ -327,7 +327,7 @@ if ($hasGit -and ($CheckGitDiff -or $CheckCommit) -and [string]::IsNullOrWhiteSp
     }
     $compareRef = Resolve-BranchCompareRef -Root $repoRoot -Branch $baseBranch
     if ($null -eq $compareRef) {
-        $globalErrors.Add("Base branch '$baseBranch' does not exist in Git (tried 'origin/$baseBranch' and '$baseBranch'). Pass -BaseRef or set mainBranch in harness.config.json.")
+        $globalErrors.Add("Base branch '$baseBranch' does not exist in Git (tried 'origin/$baseBranch' and '$baseBranch'). Pass -BaseRef or set mainBranch in $($HarnessPaths.Config).")
         $compareRef = ''
     }
 }
@@ -373,7 +373,7 @@ if ($CheckGitDiff -or $CheckCommit) {
 }
 
 foreach ($ah in $activeHandoffs) {
-    if ($ah.Legacy) { $globalWarnings.Add("'$($ah.RelPath)' has no YAML frontmatter, so it cannot authorize any change. Add the YAML from docs/handoffs/TASK-TEMPLATE.md if this task is still in progress.") }
+    if ($ah.Legacy) { $globalWarnings.Add("'$($ah.RelPath)' has no YAML frontmatter, so it cannot authorize any change. Add the YAML from $($HarnessPaths.TaskTemplate) if this task is still in progress.") }
 }
 
 # Where this handoff was in the base branch before a possible rename
@@ -502,7 +502,7 @@ foreach ($ph in $parsedHandoffs) {
     # Handoffs created before this field existed do not have the key and are accepted
     # A task may be dropped before the user ever confirmed it
     if ($meta.ContainsKey('requirements_confirmed') -and $status -notin @('PENDING', 'CANCELLED') -and $meta['requirements_confirmed'] -notmatch '^\d{4}-\d{2}-\d{2}$') {
-        $errors.Add("Status '$status' requires 'requirements_confirmed: YYYY-MM-DD' (the date the user confirmed the request summary, see .agent/workflows/00-request-intake.md).")
+        $errors.Add("Status '$status' requires 'requirements_confirmed: YYYY-MM-DD' (the date the user confirmed the request summary, see $($HarnessPaths.Intake)).")
     } elseif (-not $meta.ContainsKey('requirements_confirmed') -and $status -ne 'CANCELLED' -and $isActive -and -not (Test-BaseLacksConfirmation $ph.RelPath)) {
         $errors.Add("This handoff requires 'requirements_confirmed: YYYY-MM-DD' (the date the user confirmed the request summary; 'null' while PENDING).")
     }
@@ -673,7 +673,7 @@ function Get-HeldElsewhere {
         param($Statuses, $In)
         for ($i = 0; $i -lt $In.Count; $i += 150) {
             $part = @($In[$i..([Math]::Min($i + 149, $In.Count - 1))])
-            Invoke-GitQuiet -C $repoRoot grep -l -E "^status: *.?($($Statuses -join '|'))" @part '--' docs/handoffs
+            Invoke-GitQuiet -C $repoRoot grep -l -E "^status: *.?($($Statuses -join '|'))" @part '--' $HarnessPaths.Handoffs
         }
     }
     $hits = @(& $find $HarnessHoldingStatuses $open | Where-Object { $_ -match '\.md$' -and $_ -notmatch 'TEMPLATE\.md$' })
@@ -724,8 +724,8 @@ if ($hasGit -and ($CheckGitDiff -or $CheckCommit) -and $globalErrors.Count -eq 0
     # For a file moved into or out of it, the path outside 01_Input/ is still checked.
     $nonInputChanges = New-Object System.Collections.Generic.List[object]
     foreach ($ce in $changedEntries) {
-        $newInInput = $ce.Path -imatch '^01_Input/'
-        $oldInInput = $ce.OldPath -imatch '^01_Input/'
+        $newInInput = $ce.Path -imatch "^$($HarnessPathRegex.Input)/"
+        $oldInInput = $ce.OldPath -imatch "^$($HarnessPathRegex.Input)/"
         if ($newInInput -and $ce.OldPath -and -not $oldInInput) {
             $nonInputChanges.Add([pscustomobject]@{ Status = 'D'; Path = $ce.OldPath; OldPath = '' })
         } elseif ($oldInInput -and -not $newInInput) {
@@ -758,7 +758,7 @@ if ($hasGit -and ($CheckGitDiff -or $CheckCommit) -and $globalErrors.Count -eq 0
         $planningOnly = @($nonInputChanges | Where-Object {
             $_.Path -inotmatch $planningRegex -or
             ($_.OldPath -and $_.OldPath -inotmatch $planningRegex) -or
-            ($_.Status -in @('D', 'R') -and "$($_.Path) $($_.OldPath)" -imatch 'docs/handoffs/')
+            ($_.Status -in @('D', 'R') -and "$($_.Path) $($_.OldPath)" -imatch "$($HarnessPathRegex.Handoffs)/")
         }).Count -eq 0
 
         # Handoffs that authorize changes: all active open ones locally, only APPROVED ones with -RequireApproved
@@ -775,7 +775,7 @@ if ($hasGit -and ($CheckGitDiff -or $CheckCommit) -and $globalErrors.Count -eq 0
             if ($isTemplateMode) {
                 $globalWarnings.Add("Diff has $($nonInputChanges.Count) changed file(s) without an added/modified handoff (Template Mode: WARN only).")
             } else {
-                $globalErrors.Add("Diff has $($nonInputChanges.Count) changed file(s) without any added or modified handoff in docs/handoffs/.")
+                $globalErrors.Add("Diff has $($nonInputChanges.Count) changed file(s) without any added or modified handoff in $($HarnessPaths.Handoffs)/.")
             }
         } elseif ($activeHandoffs.Count -gt 0) {
             # Every changed non-input file must match the whitelist of at least one authorizing handoff.
@@ -785,7 +785,7 @@ if ($hasGit -and ($CheckGitDiff -or $CheckCommit) -and $globalErrors.Count -eq 0
                 if (-not [string]::IsNullOrWhiteSpace($ce.OldPath)) { $pathsToCheck += $ce.OldPath }
 
                 foreach ($p in $pathsToCheck) {
-                    if ($p -ieq 'PROGRESS.md' -or $activeHandoffPaths.Contains($p)) { continue }
+                    if ($p -ieq $HarnessPaths.Progress -or $activeHandoffPaths.Contains($p)) { continue }
                     $matched = $false
                     foreach ($ah in $authorizing) {
                         foreach ($pat in $ah.Meta['whitelist']) {
@@ -815,7 +815,7 @@ if ($hasGit -and ($CheckGitDiff -or $CheckCommit) -and $globalErrors.Count -eq 0
                     $meta = Parse-HandoffFrontmatter -Content (@(Invoke-GitQuiet -C $repoRoot show "$($item.Value):$($item.Key)") -join "`n")
                     if ($null -ne $meta) { $holders += [pscustomobject]@{ RelPath = $item.Key; Ref = $item.Value; Meta = $meta } }
                 }
-                $paths = @($nonInputChanges | ForEach-Object { $_.Path; $_.OldPath } | Where-Object { $_ -and $_ -ine 'PROGRESS.md' -and -not $activeHandoffPaths.Contains($_) } | Select-Object -Unique)
+                $paths = @($nonInputChanges | ForEach-Object { $_.Path; $_.OldPath } | Where-Object { $_ -and $_ -ine $HarnessPaths.Progress -and -not $activeHandoffPaths.Contains($_) } | Select-Object -Unique)
                 foreach ($ah in $working) {
                     $own = @($paths | Where-Object { $p = $_; @($ah.Meta['whitelist'] | Where-Object { Test-GlobMatch -FilePath $p -Pattern $_ }).Count -gt 0 })
                     $mine = $null
@@ -861,7 +861,7 @@ if ($hasGit -and ($CheckGitDiff -or $CheckCommit) -and $globalErrors.Count -eq 0
                 $fastCodeFiles = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
                 foreach ($ce in $nonInputChanges) {
                     $p = $ce.Path
-                    if ($activeHandoffPaths.Contains($p) -or $p -ieq 'PROGRESS.md') { continue }
+                    if ($activeHandoffPaths.Contains($p) -or $p -ieq $HarnessPaths.Progress) { continue }
 
                     # Check if this changed file belongs to this Fast Lane handoff (or if it's the only active handoff)
                     $belongs = ($activeHandoffs.Count -eq 1)
@@ -882,7 +882,7 @@ if ($hasGit -and ($CheckGitDiff -or $CheckCommit) -and $globalErrors.Count -eq 0
                 }
 
                 if ($fastCodeFiles.Count -gt 3) {
-                    $ah.Errors.Add("Fast Lane violation: diff contains $($fastCodeFiles.Count) changed file(s) (max 3 excluding handoff and PROGRESS.md). Must use lane: STANDARD.")
+                    $ah.Errors.Add("Fast Lane violation: diff contains $($fastCodeFiles.Count) changed file(s) (max 3 excluding handoff and $($HarnessPaths.Progress)). Must use lane: STANDARD.")
                 }
             }
         }

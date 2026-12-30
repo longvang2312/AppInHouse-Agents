@@ -31,17 +31,19 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$source = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'lib\harness-common.ps1')
+$source = $HarnessRoot
 
-$lockName = '.harness-lock'
+$lockName = $HarnessPaths.Lock
 $latin1 = [System.Text.Encoding]::GetEncoding(28591)
 
 # Belong to the template repository itself; never copied
-$excludePatterns = @('^README\.md$', '^INSTALL\.md$', '^\.gitignore$', '^\.github/skills/\.harness-synced$', '^scripts/install-harness\.ps1$', '^scripts/tests/install-tests\.ps1$', '^docs/handoffs/.*(?<!TEMPLATE)\.md$')
+$excludePatterns = @('^README\.md$', '^INSTALL\.md$', '^\.gitignore$', '^\.github/skills/\.harness-synced$', "^$($HarnessPathRegex.Scripts)/install-harness\.ps1$", "^$($HarnessPathRegex.Scripts)/tests/install-tests\.ps1$", "^$($HarnessPathRegex.Handoffs)/.*(?<!TEMPLATE)\.md$")
 # Belong to the project once created
-$seedPattern = '^(PROGRESS\.md$|harness\.config\.json$|\.agent/knowledge/|\.agent/rules/06-lessons-learned\.md$|01_Input/|02_Process/|03_Output/|docs/runbooks/)'
-$ignoreEntries = @('.agent/local.config.json', '.agent/mcp.local.json')
+$seedFiles = @('Progress', 'Config', 'Lessons' | ForEach-Object { $HarnessPathRegex[$_] + '$' })
+$seedFolders = @('Knowledge', 'Input', 'Process', 'Output', 'Runbooks' | ForEach-Object { $HarnessPathRegex[$_] + '/' })
+$seedPattern = "^($(($seedFiles + $seedFolders) -join '|'))"
+$ignoreEntries = @($HarnessPaths.LocalConfig, $HarnessPaths.LocalMcp)
 
 function Stop-Install {
     param([string]$Message)
@@ -108,7 +110,7 @@ if ((-not $DryRun) -and @(Invoke-GitQuiet -C $Target status --porcelain).Count -
 }
 
 # The project's releaseMode ('' when it has none)
-$configName = 'harness.config.json'
+$configName = $HarnessPaths.Config
 $configPath = Join-Path $Target $configName
 $projectMode = ''
 if ($Mode) { $Mode = $Mode.ToLowerInvariant() }
@@ -156,7 +158,7 @@ $unchanged = 0
 $newLock = New-Object System.Collections.Generic.List[string]
 $newLock.Add("version $version")
 $managed = @{}
-$hasInputFolder = Test-Path (Join-Path $Target '01_Input')
+$hasInputFolder = Test-Path (Join-Path $Target $HarnessPaths.Input)
 
 foreach ($rel in @(Invoke-GitQuiet -C $source -c core.quotepath=off ls-files)) {
     if (@($excludePatterns | Where-Object { $rel -cmatch $_ }).Count -gt 0) { continue }
@@ -165,7 +167,7 @@ foreach ($rel in @(Invoke-GitQuiet -C $source -c core.quotepath=off ls-files)) {
     if ($rel -cmatch $seedPattern) {
         $newLock.Add("seed $rel")
         # An existing 01_Input/ is the user's: add nothing to it
-        $skip = $hasInputFolder -and $rel -clike '01_Input/*'
+        $skip = $hasInputFolder -and $rel -clike "$($HarnessPaths.Input)/*"
         if (-not (Test-Path $dest) -and -not $lockedSeeds.ContainsKey($rel) -and -not $skip) {
             Write-TargetFile $rel (Read-Normalized (Join-Path $source $rel))
             $added += $rel
@@ -265,11 +267,11 @@ if ($conflicts.Count -gt 0) {
     $conflicts | ForEach-Object { Write-Host "  $_" }
     Write-Host '  Merge each one, then delete the .harness-new file.'
 }
-Write-Host "`nRelease mode: $releaseMode$modeNote. To change it later, edit releaseMode in harness.config.json."
+Write-Host "`nRelease mode: $releaseMode$modeNote. To change it later, edit releaseMode in $configName."
 Write-Host "`n$($added.Count) added, $($updated.Count) updated, $($removed.Count) removed, $($kept.Count) kept, $($conflicts.Count) to merge, $unchanged unchanged."
 if ($DryRun) {
     Write-Host 'Dry run: nothing was written.' -ForegroundColor Cyan
 } else {
-    Write-Host 'Next, in the target repository: review with git diff, run scripts/init.ps1, then commit.' -ForegroundColor Cyan
+    Write-Host "Next, in the target repository: review with git diff, run $($HarnessPaths.Scripts)/init.ps1, then commit." -ForegroundColor Cyan
 }
 exit 0

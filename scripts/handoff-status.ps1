@@ -16,9 +16,9 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$handoffsRoot = Join-Path $repoRoot 'docs\handoffs'
 . (Join-Path $PSScriptRoot 'lib\harness-common.ps1')
+$repoRoot = $HarnessRoot
+$handoffsRoot = Join-Path $repoRoot $HarnessPaths.Handoffs
 
 if (-not (Test-Path $handoffsRoot)) {
     throw "Directory not found: $handoffsRoot"
@@ -130,7 +130,7 @@ if ($Json) {
     exit 0
 }
 
-Write-Host "=== Handoff Status (Single Source: docs/handoffs/ YAML Frontmatter) ===" -ForegroundColor Cyan
+Write-Host "=== Handoff Status (Single Source: $($HarnessPaths.Handoffs)/ YAML Frontmatter) ===" -ForegroundColor Cyan
 if ($rows.Count -eq 0) {
     Write-Host "No active handoffs yet (only templates found). Create your first task with @arch." -ForegroundColor Yellow
     exit 0

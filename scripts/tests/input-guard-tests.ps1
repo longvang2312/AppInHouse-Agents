@@ -93,6 +93,16 @@ $keeps = @(
 foreach ($c in $discards) { Assert "should count as discarding: $c" ([bool](Get-CommandDiscards $c)) }
 foreach ($c in $keeps) { Assert "should not count as discarding: $c" (-not (Get-CommandDiscards $c)) }
 
+# The guard follows $HarnessPaths: the same samples with the folder at another path, written with either slash
+$usualPath = $HarnessPaths.Input
+$HarnessPaths.Input = 'docs/inputs'
+$HarnessPathRegex.Input = [regex]::Escape('docs/inputs')
+foreach ($c in $blocked) { Assert "should block at another path: $c" (Test-CommandWritesInput $c.Replace('01_Input\', 'docs\inputs\').Replace('01_Input', 'docs/inputs')) }
+foreach ($c in $allowed) { Assert "should allow at another path: $c" (-not (Test-CommandWritesInput $c.Replace('01_Input\', 'docs\inputs\').Replace('01_Input', 'docs/inputs'))) }
+Assert 'a file path is recognized at another path' ((Test-InputPath 'D:\app\docs\inputs\a.md') -and -not (Test-InputPath 'docs/inputs-old/a.md'))
+$HarnessPaths.Input = $usualPath
+$HarnessPathRegex.Input = [regex]::Escape($usualPath)
+
 # The hook itself, as Claude Code calls it
 $psExe = (Get-Process -Id $PID).Path
 function Invoke-Hook { param([string]$Tool, [hashtable]$ToolInput, [string]$Hooks = (Join-Path $scripts 'hooks'), [string]$Cwd = '')

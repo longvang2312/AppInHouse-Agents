@@ -12,7 +12,7 @@ $ErrorActionPreference = 'SilentlyContinue'
 
 $payload = $null
 try { $payload = Read-HookPayload } catch {
-    $decision = @{ hookEventName = 'PreToolUse'; permissionDecision = 'ask'; permissionDecisionReason = '[harness] The guard of 01_Input/ could not read this tool call, so it was not checked.' }
+    $decision = @{ hookEventName = 'PreToolUse'; permissionDecision = 'ask'; permissionDecisionReason = "[harness] The guard of $($HarnessPaths.Input)/ could not read this tool call, so it was not checked." }
     [Console]::Out.WriteLine((@{ hookSpecificOutput = $decision } | ConvertTo-Json -Compress))
     exit 0
 }
@@ -33,15 +33,15 @@ if ($payload.tool_name -in @('Edit', 'Write', 'NotebookEdit')) {
     $lost = if ($blocked -or -not $here) { '' } else { Get-CommandDiscards $command }
     if ($lost) {
         $show = @(switch ($lost) { 'tracked' { '-uno' } 'untracked' { '-uall' } default { '-uall'; '--ignored' } })
-        if (@(Invoke-GitQuiet -C $root status --porcelain @show '--' 01_Input).Count -gt 0) {
-            [Console]::Error.WriteLine('[BLOCKED] 01_Input/ holds documents the user has not committed yet, and this command would remove or hide them. Limit it to other paths (e.g. git clean -fd -e 01_Input), or ask the user to commit them first.')
+        if (@(Invoke-GitQuiet -C $root status --porcelain @show '--' $HarnessPaths.Input).Count -gt 0) {
+            [Console]::Error.WriteLine("[BLOCKED] $($HarnessPaths.Input)/ holds documents the user has not committed yet, and this command would remove or hide them. Limit it to other paths (e.g. git clean -fd -e $($HarnessPaths.Input)), or ask the user to commit them first.")
             exit 2
         }
     }
 }
 
 if ($blocked) {
-    [Console]::Error.WriteLine('[BLOCKED] 01_Input/ belongs to the user and is READ-ONLY for agents (AGENTS.md). Reading it and copying files out of it is fine; writing, moving or deleting in it is not.')
+    [Console]::Error.WriteLine("[BLOCKED] $($HarnessPaths.Input)/ belongs to the user and is READ-ONLY for agents (AGENTS.md). Reading it and copying files out of it is fine; writing, moving or deleting in it is not.")
     exit 2
 }
 exit 0

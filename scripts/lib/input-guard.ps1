@@ -8,9 +8,19 @@
     Compatible with Windows PowerShell 5.1 and PowerShell 7+ (pwsh).
 #>
 
+if (-not $HarnessPaths) { . (Join-Path $PSScriptRoot 'harness-common.ps1') }
+
+# The patterns in this file call the folder '01_Input'. Its real path comes from $HarnessPaths: a command that names
+# the folder by that path is rewritten first, so only this function has to know where the folder is.
+function ConvertTo-GuardText {
+    param([string]$Text)
+    $folder = $HarnessPathRegex.Input.Replace('/', '[\\/]+')
+    return [regex]::Replace($Text, "(?i)$folder", { param($m) if ($m.Value -ieq '01_Input') { $m.Value } else { '01_Input' } })
+}
+
 function Test-InputPath {
     param([string]$TargetPath)
-    return ($TargetPath.Replace('\', '/') -imatch '(^|/)01_Input(/|$)')
+    return ((ConvertTo-GuardText $TargetPath).Replace('\', '/') -imatch '(^|/)01_Input(/|$)')
 }
 
 # Puts the commands inside bash -c "...", powershell -Command "..." and cmd /c "..." next to the others
@@ -26,6 +36,7 @@ function Expand-ShellCommand {
 
 function Test-CommandWritesInput {
     param([string]$Command)
+    $Command = ConvertTo-GuardText $Command
     if ($Command -inotmatch '01_Input') { return $false }
 
     # One path argument that contains 01_Input, quoted or not
@@ -145,7 +156,7 @@ function Test-CommandWritesInput {
 function Get-CommandDiscards {
     param([string]$Command)
     # Look inside bash -c "...", then keep other quoted texts such as commit messages out of the way
-    $Command = Expand-ShellCommand $Command
+    $Command = Expand-ShellCommand (ConvertTo-GuardText $Command)
     $Command = $Command -replace '(["''])([^\s"'']*)\1', '$2' -replace '"[^"\r\n]*"|''[^''\r\n]*''', 'QUOTED'
     $lost = ''
     foreach ($part in ($Command -split '\r?\n|;|&&|\|\||\||(?<![>&\d])&(?![>&\d])|[(){}]')) {

@@ -33,10 +33,10 @@ if (-not $Check) {
     $Sync = $true
 }
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'lib\harness-common.ps1')
-$sourceSkills = Join-Path $repoRoot '.agent\skills'
-$localConfigPath = Join-Path $repoRoot '.agent\local.config.json'
+$repoRoot = $HarnessRoot
+$sourceSkills = Join-Path $repoRoot $HarnessPaths.Skills
+$localConfigPath = Join-Path $repoRoot $HarnessPaths.LocalConfig
 
 if (-not (Test-Path $sourceSkills)) {
     throw "Source skills folder not found: $sourceSkills"
@@ -122,7 +122,7 @@ if (Test-Path $localConfigPath) {
             }
         }
     } catch {
-        Write-Host "[WARN] Failed to parse .agent/local.config.json: $_" -ForegroundColor Yellow
+        Write-Host "[WARN] Failed to parse $($HarnessPaths.LocalConfig): $_" -ForegroundColor Yellow
     }
 }
 foreach ($d in $ExtraSkillDirs) {
@@ -289,7 +289,7 @@ if ($Check) {
     exit 0
 }
 
-Write-Host "=== Sync Skills Adapter (Core: .agent/skills/ + Local External Dirs) ===" -ForegroundColor Cyan
+Write-Host "=== Sync Skills Adapter (Core: $($HarnessPaths.Skills)/ + Local External Dirs) ===" -ForegroundColor Cyan
 
 foreach ($t in $Targets) {
     $dest = $targetMap[$t]
@@ -325,5 +325,5 @@ foreach ($t in $Targets) {
     Write-Host "[SYNC] -> $dest ($($copied.Count) skill(s); $kind)" -ForegroundColor Green
 }
 
-Write-Host "Done. Edit core skills in .agent/skills/ or configure external paths in .agent/local.config.json." -ForegroundColor Cyan
+Write-Host "Done. Edit core skills in $($HarnessPaths.Skills)/ or configure external paths in $($HarnessPaths.LocalConfig)." -ForegroundColor Cyan
 exit 0

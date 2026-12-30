@@ -4,11 +4,51 @@
     Compatible with Windows PowerShell 5.1 and PowerShell 7+ (pwsh).
 #>
 
+# The repository this library belongs to. Only this line knows how deep the library lies in it.
+$HarnessRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+
+# Where the harness and the project files it works with live, relative to the repository root and with '/'.
+# Scripts and hooks take these paths from here, also in messages. Not listed: folders whose place an AI tool or GitHub
+# decides (.claude/, .cursor/, .github/, AGENTS.md, ...), and the path of this library in the scripts that load it.
+$HarnessPaths = @{
+    Config          = 'harness.config.json'
+    Lock            = '.harness-lock'
+    Progress        = 'PROGRESS.md'
+    Input           = '01_Input'
+    Process         = '02_Process'
+    Features        = '02_Process/features.json'
+    FeaturesExample = '02_Process/features.example.json'
+    Output          = '03_Output'
+    Handoffs        = 'docs/handoffs'
+    TaskTemplate    = 'docs/handoffs/TASK-TEMPLATE.md'
+    MiniTemplate    = 'docs/handoffs/MINI-TASK-TEMPLATE.md'
+    Decisions       = 'docs/architecture'
+    Runbooks        = 'docs/runbooks'
+    ReviewerGuide   = 'docs/roles/CODE_REVIEWER.md'
+    AdapterMatrix   = 'docs/compatibility/IDE-ADAPTER-MATRIX.md'
+    Agent           = '.agent'
+    LocalConfig     = '.agent/local.config.json'
+    LocalMcp        = '.agent/mcp.local.json'
+    Skills          = '.agent/skills'
+    Rules           = '.agent/rules'
+    Lessons         = '.agent/rules/06-lessons-learned.md'
+    Workflows       = '.agent/workflows'
+    Intake          = '.agent/workflows/00-request-intake.md'
+    IntakeReminder  = '.agent/workflows/intake-reminder.txt'
+    Knowledge       = '.agent/knowledge'
+    Overview        = '.agent/knowledge/01-project-overview.md'
+    TechStack       = '.agent/knowledge/02-tech-stack.md'
+    Scripts         = 'scripts'
+}
+# The same paths, escaped for use inside a regular expression
+$HarnessPathRegex = @{}
+$HarnessPaths.GetEnumerator() | ForEach-Object { $HarnessPathRegex[$_.Key] = [regex]::Escape($_.Value) }
+
 # True while the project has not filled in its name. With -BaseRefs, the base branch must agree, so a branch
 # cannot switch the gates off by putting the placeholder back. A base without the file is a first installation.
 function Test-TemplateMode {
     param([string]$Root, [string[]]$BaseRefs = @())
-    $overviewPath = Join-Path $Root '.agent\knowledge\01-project-overview.md'
+    $overviewPath = Join-Path $Root $HarnessPaths.Overview
     if (-not (Test-Path $overviewPath)) { return $false }
     $raw = Get-Content -Path $overviewPath -Raw -Encoding UTF8
     if ($raw -notmatch '<Project Name>') { return $false }
@@ -18,13 +58,13 @@ function Test-TemplateMode {
         $null = Invoke-GitQuiet -C $Root rev-parse --verify "$ref^{commit}"
         if ($LASTEXITCODE -ne 0) { continue }
         $found = $true
-        $base = @(Invoke-GitQuiet -C $Root show "${ref}:.agent/knowledge/01-project-overview.md") -join "`n"
+        $base = @(Invoke-GitQuiet -C $Root show "${ref}:$($HarnessPaths.Overview)") -join "`n"
         if ($LASTEXITCODE -eq 0 -and $base -notmatch '<Project Name>') { return $false }
     }
     if ($BaseRefs.Count -gt 0 -and -not $found) {
         # No base branch to ask (e.g. mainBranch not configured yet): look at the earlier versions on this branch
-        foreach ($sha in @(Invoke-GitQuiet -C $Root log --format=%H HEAD '--' .agent/knowledge/01-project-overview.md)) {
-            $old = @(Invoke-GitQuiet -C $Root show "${sha}:.agent/knowledge/01-project-overview.md") -join "`n"
+        foreach ($sha in @(Invoke-GitQuiet -C $Root log --format=%H HEAD '--' $HarnessPaths.Overview)) {
+            $old = @(Invoke-GitQuiet -C $Root show "${sha}:$($HarnessPaths.Overview)") -join "`n"
             if ($LASTEXITCODE -eq 0 -and $old -notmatch '<Project Name>') { return $false }
         }
     }
@@ -117,19 +157,25 @@ $HarnessTransitions = @{
 
 # Planning and reporting artifacts: a diff containing only these needs no task handoff.
 # Handoff templates are part of the harness, not planning artifacts.
-$HarnessPlanningRegex = '^(PROGRESS\.md$|docs/handoffs/(?!.*TEMPLATE\.md$)|docs/architecture/|02_Process/|03_Output/)'
+$HarnessPlanningRegex = "^($($HarnessPathRegex.Progress)`$|$($HarnessPathRegex.Handoffs)/(?!.*TEMPLATE\.md`$)|$($HarnessPathRegex.Decisions)/|$($HarnessPathRegex.Process)/|$($HarnessPathRegex.Output)/)"
+
+# Files whose change always needs the Standard Lane and '@sec': data, access, CI, and the harness itself
+$HarnessHighRiskRegex = '(migration|schema|auth|security|secret|\.github/workflows' +
+    "|^$($HarnessPathRegex.Scripts)/|^$($HarnessPathRegex.Agent)/" +
+    '|^\.claude/|^\.cursor/|^\.github/(skills|instructions|prompts)/|^\.github/copilot-instructions\.md$|^(AGENTS|CLAUDE|GEMINI)\.md$|^\.windsurfrules$' +
+    "|^$($HarnessPathRegex.Config)`$|^$($HarnessPathRegex.Lock)`$|^$($HarnessPathRegex.Handoffs)/.*TEMPLATE\.md`$)"
 
 # Reads harness.config.json. A missing file yields defaults; invalid JSON or an invalid pattern throws.
 function Get-HarnessConfig {
     param([string]$Root)
     $config = @{ mainBranch = 'main'; lintCommand = ''; buildCommand = ''; testCommand = ''; e2eCommand = ''; extraHighRiskPatterns = @(); releaseMode = 'ask' }
-    $configPath = Join-Path $Root 'harness.config.json'
+    $configPath = Join-Path $Root $HarnessPaths.Config
     if (-not (Test-Path $configPath)) { return $config }
 
     try {
         $json = Get-Content -Path $configPath -Raw -Encoding UTF8 | ConvertFrom-Json
     } catch {
-        throw "harness.config.json is not valid JSON: $_"
+        throw "$($HarnessPaths.Config) is not valid JSON: $_"
     }
     foreach ($key in @('mainBranch', 'lintCommand', 'buildCommand', 'testCommand', 'e2eCommand')) {
         if ($json.PSObject.Properties[$key] -and -not [string]::IsNullOrWhiteSpace($json.$key)) {
@@ -138,12 +184,12 @@ function Get-HarnessConfig {
     }
     if ($json.PSObject.Properties['releaseMode']) {
         $config.releaseMode = "$($json.releaseMode)".Trim().ToLowerInvariant()
-        if ($config.releaseMode -notin @('ask', 'auto')) { throw "harness.config.json: releaseMode must be 'ask' or 'auto', not '$($json.releaseMode)'" }
+        if ($config.releaseMode -notin @('ask', 'auto')) { throw "$($HarnessPaths.Config): releaseMode must be 'ask' or 'auto', not '$($json.releaseMode)'" }
     }
     if ($json.PSObject.Properties['extraHighRiskPatterns']) {
         $config.extraHighRiskPatterns = @($json.extraHighRiskPatterns | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
         foreach ($pattern in $config.extraHighRiskPatterns) {
-            try { $null = [regex]::new($pattern) } catch { throw "harness.config.json: invalid regex in extraHighRiskPatterns: '$pattern'" }
+            try { $null = [regex]::new($pattern) } catch { throw "$($HarnessPaths.Config): invalid regex in extraHighRiskPatterns: '$pattern'" }
         }
     }
     return $config
@@ -224,7 +270,7 @@ function Get-StalePaths {
     }
     foreach ($entry in @($changed | Where-Object { $_ } | Sort-Object -Unique)) {
         $p = $entry.Trim('"').Replace('\', '/')
-        if ($p -ieq 'PROGRESS.md' -or $p -imatch '^01_Input/' -or $Allowed -contains $p) { continue }
+        if ($p -ieq $HarnessPaths.Progress -or $p -imatch "^$($HarnessPathRegex.Input)/" -or $Allowed -contains $p) { continue }
         if ($null -ne $ownOrDifferent -and $ownOrDifferent -notcontains $entry) { continue }
         $p
     }

@@ -1001,6 +1001,28 @@ try {
     $updated = [System.IO.File]::ReadAllText((Join-Path $work $featureList))
     Assert-That 'the update keeps the layout of the file' (($updated -replace '"passing"', '"active"' -replace '"evidence": "2[^"]*"', '"evidence": ""') -ceq $example)
 
+    # --- Paths: named once, in harness-common.ps1 ---
+    # Template repository only: a project may delete folders it does not use, and add scripts of its own
+    if (Test-Path (Join-Path $work 'scripts/install-harness.ps1')) {
+        foreach ($key in $HarnessPaths.Keys) {
+            if ($key -in @('Lock', 'Features', 'LocalConfig', 'LocalMcp')) { continue } # do not exist in a fresh checkout
+            Assert-That "the path '$key' of the harness exists: $($HarnessPaths[$key])" (Test-Path -LiteralPath (Join-Path $work $HarnessPaths[$key]))
+        }
+        $movable = '(?i)01_Input|02_Process|03_Output|PROGRESS\\?\.md|harness\\?\.config\\?\.json|\.harness-lock|\.agent[\\/]|docs[\\/]+(handoffs|architecture|runbooks|roles|compatibility)'
+        $known = @('input-guard.ps1: 01_Input', 'request-intake.ps1: .agent/workflows/intake-reminder.txt') # the name used inside the guard; must work without the library
+        $literals = @(foreach ($file in @(Get-ChildItem -Path (Join-Path $work 'scripts') -Filter '*.ps1') + @(Get-ChildItem -Path (Join-Path $work 'scripts/lib'), (Join-Path $work 'scripts/hooks') -Filter '*.ps1')) {
+            if ($file.Name -eq 'harness-common.ps1') { continue }
+            $parseErrors = $null
+            foreach ($token in [System.Management.Automation.PSParser]::Tokenize([System.IO.File]::ReadAllText($file.FullName), [ref]$parseErrors)) {
+                if ($token.Type -notin @('String', 'CommandArgument') -or $token.Content -notmatch $movable) { continue }
+                $entry = "$($file.Name): $(if ($file.Name -eq 'input-guard.ps1') { $Matches[0] } else { $token.Content })"
+                if ($known -notcontains $entry) { "$entry (line $($token.StartLine))" }
+            }
+        })
+        $literals | ForEach-Object { Write-Host "  $_" }
+        Assert-That 'scripts and hooks take movable paths from $HarnessPaths' ($literals.Count -eq 0)
+    }
+
     # --- CI workflow: a later script in the same step would overwrite the exit code of an earlier one ---
     $ci = [System.IO.File]::ReadAllText((Join-Path $work '.github/workflows/ci-pr.yml'))
     $shared = @(($ci -split '(?m)^\s+- name:') | Where-Object { [regex]::Matches($_, '(?m)^\s*(run:\s*)?\./scripts/\S+\.ps1').Count -gt 1 })

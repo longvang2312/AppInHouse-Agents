@@ -114,7 +114,7 @@ try {
         if ($path -match '(^|[\\/])\.claude[\\/]+(\.[\\/]+)*settings(\.local)?\.json$') {
             Request-Confirmation 'This edit changes the Claude Code settings, which can switch off the harness hooks.'
         }
-        if ($path -match '(^|[\\/])harness\.config\.json$') {
+        if ($path -match "(^|[\\/])$($HarnessPathRegex.Config.Replace('/', '[\\/]+'))$") {
             $text = $payload.tool_input | ConvertTo-Json -Depth 5
             # Write replaces the whole file, so it can also drop the setting
             if ($payload.tool_name -eq 'Write' -and (Test-Path -LiteralPath $path)) { $text += [System.IO.File]::ReadAllText($path) }
@@ -138,8 +138,8 @@ try {
     if ($command -notmatch 'git|gh|/merge|harness|\.claude') { exit 0 }
 
     $writes = '>|\bsed\s+(-\S+\s+)*(-\S*i|--in-place)|\b(perl|python\d?|py|node|jq|tee|cp|mv|rm|sc|Copy-Item|Move-Item|Remove-Item|Set-Content|Add-Content|Out-File)\b|WriteAll|\bgit\b.*\b(checkout|restore)\b'
-    if (($command -match 'harness\.config\.json' -and $command -match $writes) -or $command -match 'install-harness\.ps1\b[^;|\r\n]*\s-M') {
-        Request-Confirmation 'This command seems to write to harness.config.json, where releaseMode decides whether agents may push and merge without asking.'
+    if (($command -match $HarnessPathRegex.Config.Replace('/', '[\\/]+') -and $command -match $writes) -or $command -match 'install-harness\.ps1\b[^;|\r\n]*\s-M') {
+        Request-Confirmation "This command seems to write to $($HarnessPaths.Config), where releaseMode decides whether agents may push and merge without asking."
     }
 
     if (Test-WritesClaudeSettings $command) {

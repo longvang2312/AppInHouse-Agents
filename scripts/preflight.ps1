@@ -24,10 +24,9 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$repoRoot = Split-Path -Parent $PSScriptRoot
-Push-Location $repoRoot
-
 . (Join-Path $PSScriptRoot 'lib\harness-common.ps1')
+$repoRoot = $HarnessRoot
+Push-Location $repoRoot
 
 # Project-specific commands live in harness.config.json, so harness updates never overwrite them
 $config = Get-HarnessConfig -Root $repoRoot
@@ -88,7 +87,7 @@ try {
         Write-Host "`n[LINT]  $LintCommand" -ForegroundColor Cyan
         Invoke-IsolatedCommand $LintCommand
         if ($commandExitCode -ne 0) {
-            Write-Host "[FAIL] Lint failed (exit code $commandExitCode). Code must pass lintCommand from harness.config.json before review. Fix the findings above and run preflight again." -ForegroundColor Red
+            Write-Host "[FAIL] Lint failed (exit code $commandExitCode). Code must pass lintCommand from $($HarnessPaths.Config) before review. Fix the findings above and run preflight again." -ForegroundColor Red
             $failed = $true
         } else {
             Write-Host "[PASS] Lint clean." -ForegroundColor Green
@@ -106,10 +105,10 @@ try {
             Write-Host "[PASS] Build clean." -ForegroundColor Green
         }
     } elseif ($isTemplateMode) {
-        Write-Host "`n[WARN] buildCommand is not configured in harness.config.json (Template Mode: skipped)." -ForegroundColor Yellow
+        Write-Host "`n[WARN] buildCommand is not configured in $($HarnessPaths.Config) (Template Mode: skipped)." -ForegroundColor Yellow
         $skippedSteps.Add('Build')
     } else {
-        Write-Host "`n[FAIL] buildCommand is not configured in harness.config.json (required outside Template Mode)." -ForegroundColor Red
+        Write-Host "`n[FAIL] buildCommand is not configured in $($HarnessPaths.Config) (required outside Template Mode)." -ForegroundColor Red
         $failed = $true
     }
 
@@ -125,10 +124,10 @@ try {
                 Write-Host "[PASS] All tests passed." -ForegroundColor Green
             }
         } elseif ($isTemplateMode) {
-            Write-Host "[WARN] testCommand is not configured in harness.config.json (Template Mode: skipped)." -ForegroundColor Yellow
+            Write-Host "[WARN] testCommand is not configured in $($HarnessPaths.Config) (Template Mode: skipped)." -ForegroundColor Yellow
             $skippedSteps.Add('Test')
         } else {
-            Write-Host "[FAIL] testCommand is not configured in harness.config.json (required with -Test outside Template Mode)." -ForegroundColor Red
+            Write-Host "[FAIL] testCommand is not configured in $($HarnessPaths.Config) (required with -Test outside Template Mode)." -ForegroundColor Red
             $failed = $true
         }
     }
@@ -137,10 +136,10 @@ try {
     if ($E2E) {
         if ([string]::IsNullOrWhiteSpace($E2ECommand)) {
             if ($isTemplateMode) {
-                Write-Host "`n[WARN] e2eCommand is not configured in harness.config.json (Template Mode: skipped)." -ForegroundColor Yellow
+                Write-Host "`n[WARN] e2eCommand is not configured in $($HarnessPaths.Config) (Template Mode: skipped)." -ForegroundColor Yellow
                 $skippedSteps.Add('E2E')
             } else {
-                Write-Host "`n[FAIL] e2eCommand is not configured in harness.config.json (required with -E2E outside Template Mode). Set e2eCommand, or run preflight without -E2E." -ForegroundColor Red
+                Write-Host "`n[FAIL] e2eCommand is not configured in $($HarnessPaths.Config) (required with -E2E outside Template Mode). Set e2eCommand, or run preflight without -E2E." -ForegroundColor Red
                 $failed = $true
             }
         } elseif ($failed) {

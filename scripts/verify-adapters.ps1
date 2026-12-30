@@ -16,7 +16,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$repoRoot = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot 'lib\harness-common.ps1')
+$repoRoot = $HarnessRoot
 $errors = New-Object System.Collections.Generic.List[string]
 
 function Assert-FileContains {
@@ -35,8 +36,8 @@ function Assert-FileContains {
 Write-Host "=== Verify IDE Adapters (Smoke Test) ===" -ForegroundColor Cyan
 
 # 1. Core Contract
-Assert-FileContains -RelPath 'AGENTS.md' -Pattern '01_Input/' -Label 'Core'
-Assert-FileContains -RelPath 'docs\compatibility\IDE-ADAPTER-MATRIX.md' -Pattern 'IDE Adapter Compatibility Matrix' -Label 'Core'
+Assert-FileContains -RelPath 'AGENTS.md' -Pattern "$($HarnessPathRegex.Input)/" -Label 'Core'
+Assert-FileContains -RelPath $HarnessPaths.AdapterMatrix -Pattern 'IDE Adapter Compatibility Matrix' -Label 'Core'
 
 # 2. Antigravity / Gemini Adapter
 Assert-FileContains -RelPath 'GEMINI.md' -Pattern 'AGENTS\.md' -Label 'Gemini'
@@ -69,7 +70,7 @@ if (-not (Test-Path $claudeSettingsPath)) {
             $errors.Add("[Claude] No hook commands found in .claude/settings.json")
         }
         foreach ($cmd in $hookCommands) {
-            if ($cmd -match '(scripts[\\/][^\s"]+\.ps1)') {
+            if ($cmd -match "($($HarnessPathRegex.Scripts.Replace('/', '[\\/]'))[\\/][^\s`"]+\.ps1)") {
                 $scriptRel = $Matches[1]
                 if (-not (Test-Path (Join-Path $repoRoot $scriptRel))) {
                     $errors.Add("[Claude] Hook script referenced in settings.json not found: $scriptRel")
@@ -102,7 +103,7 @@ Assert-FileContains -RelPath '.windsurfrules' -Pattern 'AGENTS\.md' -Label 'Wind
 
 # Every adapter should carry the "ask before editing" rule; agents often skip rules that are only linked.
 # A warning, not an error: a project may keep its own version of these files
-foreach ($rel in @('AGENTS.md', 'CLAUDE.md', 'GEMINI.md', '.windsurfrules', '.github\copilot-instructions.md', '.cursor\rules\00-core-agents.mdc', '.agent\workflows\intake-reminder.txt')) {
+foreach ($rel in @('AGENTS.md', 'CLAUDE.md', 'GEMINI.md', '.windsurfrules', '.github\copilot-instructions.md', '.cursor\rules\00-core-agents.mdc', $HarnessPaths.IntakeReminder)) {
     $full = Join-Path $repoRoot $rel
     if (-not (Test-Path $full) -or (Get-Content -Path $full -Raw -Encoding UTF8) -notmatch '00-request-intake\.md') {
         Write-Host "[WARN] '$rel' does not tell agents to ask before editing. Copy the 'STOP Before You Edit' section from the template." -ForegroundColor Yellow
@@ -111,25 +112,26 @@ foreach ($rel in @('AGENTS.md', 'CLAUDE.md', 'GEMINI.md', '.windsurfrules', '.gi
 
 # 7. One reading list per role: the 'Read First' section of its SKILL.md. Adapters only point there.
 # Only the files shipped by the harness are checked; agents, commands and skills the project adds are its own.
-$sharedReading = @('AGENTS.md', 'PROGRESS.md', '.agent/knowledge/01-project-overview.md', '.agent/knowledge/02-tech-stack.md', '.agent/rules/00-cowork-and-handoff-rules.md', '.agent/rules/01-architecture-and-code-rules.md', '.agent/rules/03-qa-and-security-rules.md', '.agent/rules/06-lessons-learned.md', '.agent/rules/07-agent-state-rules.md')
+$rules = $HarnessPaths.Rules
+$sharedReading = @('AGENTS.md', $HarnessPaths.Progress, $HarnessPaths.Overview, $HarnessPaths.TechStack, "$rules/00-cowork-and-handoff-rules.md", "$rules/01-architecture-and-code-rules.md", "$rules/03-qa-and-security-rules.md", $HarnessPaths.Lessons, "$rules/07-agent-state-rules.md")
 $roleSkills = @('01-orchestrator-architect', '02-implementation-backend', '03-data-engineer', '04-qa-engineer', '05-security-reviewer', '06-documentation-engineer', '07-frontend-ui-ux', '08-devops-deployment')
 
 # What a role reads on top of that
 $roleReading = @{
-    '01-orchestrator-architect' = @('.agent/rules/05-documentation-code-truth-rules.md', '.agent/workflows/00-request-intake.md'); '03-data-engineer' = @('.agent/rules/02-database-rules.md')
-    '04-qa-engineer' = @('docs/roles/CODE_REVIEWER.md'); '05-security-reviewer' = @('docs/roles/CODE_REVIEWER.md')
-    '06-documentation-engineer' = @('.agent/rules/05-documentation-code-truth-rules.md'); '07-frontend-ui-ux' = @('.agent/rules/04-frontend-ui-ux-rules.md')
+    '01-orchestrator-architect' = @("$rules/05-documentation-code-truth-rules.md", $HarnessPaths.Intake); '03-data-engineer' = @("$rules/02-database-rules.md")
+    '04-qa-engineer' = @($HarnessPaths.ReviewerGuide); '05-security-reviewer' = @($HarnessPaths.ReviewerGuide)
+    '06-documentation-engineer' = @("$rules/05-documentation-code-truth-rules.md"); '07-frontend-ui-ux' = @("$rules/04-frontend-ui-ux-rules.md")
 }
 
 function Get-MissingLinks {
     param([string]$RelPath, [string]$Text)
-    foreach ($m in [regex]::Matches($Text, '(?<![\w/.])(\.agent|docs)/[\w./-]+\.md\b')) {
+    foreach ($m in [regex]::Matches($Text, "(?<![\w/.])($($HarnessPathRegex.Agent)|docs)/[\w./-]+\.md\b")) {
         if (-not (Test-Path (Join-Path $repoRoot $m.Value))) { "[Read First] '$RelPath' names a file that does not exist: $($m.Value)" }
     }
 }
 
 foreach ($skill in $roleSkills) {
-    $rel = ".agent/skills/$skill/SKILL.md"
+    $rel = "$($HarnessPaths.Skills)/$skill/SKILL.md"
     if (-not (Test-Path (Join-Path $repoRoot $rel))) { $errors.Add("[Read First] Missing role skill: $rel"); continue }
     $text = Get-Content -Path (Join-Path $repoRoot $rel) -Raw -Encoding UTF8
     $section = [regex]::Match($text, '(?ms)^## Read First\s*$(.*?)(?=^## |\z)').Groups[1].Value
@@ -159,11 +161,11 @@ foreach ($name in $commandSkills.Keys) {
 foreach ($rel in $pointers.Keys) {
     if (-not (Test-Path (Join-Path $repoRoot $rel))) { continue } # the project may not use this tool
     $text = Get-Content -Path (Join-Path $repoRoot $rel) -Raw -Encoding UTF8
-    $skillPaths = @($pointers[$rel] | ForEach-Object { ".agent/skills/$_/SKILL.md" })
+    $skillPaths = @($pointers[$rel] | ForEach-Object { "$($HarnessPaths.Skills)/$_/SKILL.md" })
     $found = @(foreach ($needed in @('AGENTS.md') + $skillPaths + 'Read First') {
         if (-not $text.Contains($needed)) { "[Read First] '$rel' does not point to '$needed'." }
     })
-    if ($text -match '\.agent[\\/](rules|knowledge)\b[\w.\\/-]*') { $found += "[Read First] '$rel' keeps its own reading list ($($Matches[0])). Put it in the Read First section of the role's SKILL.md." }
+    if ($text -match "$($HarnessPathRegex.Agent)[\\/](rules|knowledge)\b[\w.\\/-]*") { $found += "[Read First] '$rel' keeps its own reading list ($($Matches[0])). Put it in the Read First section of the role's SKILL.md." }
     foreach ($message in $found + @(Get-MissingLinks $rel $text)) {
         if ($entryFiles -contains $rel) { Write-Host "[WARN] $message" -ForegroundColor Yellow } else { $errors.Add($message) }
     }

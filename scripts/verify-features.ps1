@@ -15,8 +15,8 @@
 #>
 [CmdletBinding()]
 param(
-    # A relative path starts at the repository root
-    [string]$Path = '02_Process/features.json',
+    # A relative path starts at the repository root. Default: Features in lib/harness-common.ps1
+    [string]$Path,
 
     [string]$FeatureId,
 
@@ -26,8 +26,9 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$repoRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'lib\harness-common.ps1')
+$repoRoot = $HarnessRoot
+if (-not $PSBoundParameters.ContainsKey('Path')) { $Path = $HarnessPaths.Features }
 
 $validStates = @('not_started', 'active', 'blocked', 'passing')
 $listPath = if ([System.IO.Path]::IsPathRooted($Path)) { $Path } else { Join-Path $repoRoot $Path }
@@ -58,7 +59,7 @@ function Read-FeatureList {
     if (-not (Test-Path -LiteralPath $listPath -PathType Leaf)) { Stop-Check 'The file is missing or is not a file. Restore it from Git, or pass the path of a JSON file.' }
     # Strict UTF-8: other encodings would lose their accented characters when the list is updated
     try { $text = [System.IO.File]::ReadAllText($listPath, (New-Object System.Text.UTF8Encoding $false, $true)) } catch { Stop-Check "The file cannot be read as UTF-8: $($_.Exception.Message) Save it as UTF-8." }
-    if (-not $text.TrimStart().StartsWith('[')) { Stop-Check 'The file must contain a JSON array of features. See 02_Process/features.example.json.' }
+    if (-not $text.TrimStart().StartsWith('[')) { Stop-Check "The file must contain a JSON array of features. See $($HarnessPaths.FeaturesExample)." }
     # ForEach-Object: Windows PowerShell returns the array as one object, PowerShell 7 returns its items
     try { $items = @($text | ConvertFrom-Json | ForEach-Object { $_ }) } catch { Stop-Check "The file is not valid JSON: $($_.Exception.Message)" }
 
@@ -67,13 +68,13 @@ function Read-FeatureList {
     for ($i = 0; $i -lt $items.Count; $i++) {
         $item = $items[$i]
         $name = "Item $($i + 1)"
-        if ($item -isnot [System.Management.Automation.PSCustomObject]) { $problems.Add("$name is not a JSON object. Each item needs the fields shown in 02_Process/features.example.json."); continue }
+        if ($item -isnot [System.Management.Automation.PSCustomObject]) { $problems.Add("$name is not a JSON object. Each item needs the fields shown in $($HarnessPaths.FeaturesExample)."); continue }
         if ($item.id -is [string] -and $item.id.Trim()) { $name += " ('$($item.id)')" }
 
         $complete = $true
         foreach ($field in @('id', 'behavior', 'verification', 'state', 'handoff', 'evidence')) {
             $property = $item.PSObject.Properties[$field]
-            if ($null -eq $property) { $problems.Add("$name has no '$field'. Add the field; see 02_Process/features.example.json."); $complete = $false }
+            if ($null -eq $property) { $problems.Add("$name has no '$field'. Add the field; see $($HarnessPaths.FeaturesExample)."); $complete = $false }
             elseif ($property.Value -isnot [string]) { $problems.Add("$name has a '$field' that is not text. Put the value in double quotes."); $complete = $false }
             elseif ($field -in @('id', 'behavior', 'verification') -and -not $property.Value.Trim()) { $problems.Add("$name has an empty '$field'. Fill it in."); $complete = $false }
         }
@@ -95,7 +96,7 @@ function Read-FeatureList {
         if ($seen.ContainsKey($item.id.Trim())) { $problems.Add("$name uses a duplicate id. Handoffs and -FeatureId need unique ids: give one of the items a new id.") }
         $seen[$item.id.Trim()] = $true
         if ($validStates -cnotcontains $item.state) { $problems.Add("$name has the invalid state '$($item.state)'. Use one of: $($validStates -join ', ').") }
-        elseif ($item.state -ne 'not_started' -and -not $item.handoff.Trim()) { $problems.Add("$name is '$($item.state)' without a handoff. Set 'handoff' to the path of its file in docs/handoffs/.") }
+        elseif ($item.state -ne 'not_started' -and -not $item.handoff.Trim()) { $problems.Add("$name is '$($item.state)' without a handoff. Set 'handoff' to the path of its file in $($HarnessPaths.Handoffs)/.") }
         if ($item.state -ceq 'passing' -and -not $item.evidence.Trim()) { $problems.Add("$name is 'passing' without evidence. Set it back to 'active' and run scripts/verify-features.ps1 -FeatureId $($item.id).") }
     }
     if ($problems.Count -gt 0) { Stop-Check $problems.ToArray() }
@@ -143,8 +144,8 @@ Push-Location $repoRoot
 try {
     $verifyOne = $PSBoundParameters.ContainsKey('FeatureId')
     if (-not (Test-Path -LiteralPath $listPath)) {
-        if ($verifyOne) { Stop-Check "The file does not exist, so '$FeatureId' cannot be verified. Copy 02_Process/features.example.json to 02_Process/features.json first." }
-        Write-Host "No feature list at $Path (optional). To use one, copy 02_Process/features.example.json."
+        if ($verifyOne) { Stop-Check "The file does not exist, so '$FeatureId' cannot be verified. Copy $($HarnessPaths.FeaturesExample) to $($HarnessPaths.Features) first." }
+        Write-Host "No feature list at $Path (optional). To use one, copy $($HarnessPaths.FeaturesExample)."
         exit 0
     }
     $features = @(Read-FeatureList)
@@ -152,7 +153,7 @@ try {
     if ($verifyOne) {
         $feature = $features | Where-Object { $_.id.Trim() -eq $FeatureId.Trim() } | Select-Object -First 1
         if ($null -eq $feature) { Stop-Check "There is no feature '$FeatureId'. Known ids: $(@($features | ForEach-Object { $_.id }) -join ', ')." }
-        if (-not $feature.handoff.Trim()) { Stop-Check "'$($feature.id)' has no handoff, and a feature that is passing needs one. Set 'handoff' to the path of its file in docs/handoffs/, then run this again." }
+        if (-not $feature.handoff.Trim()) { Stop-Check "'$($feature.id)' has no handoff, and a feature that is passing needs one. Set 'handoff' to the path of its file in $($HarnessPaths.Handoffs)/, then run this again." }
 
         # What is tested now, taken before the command can change anything
         $head = "$(Invoke-GitQuiet rev-parse --verify HEAD)".Trim()

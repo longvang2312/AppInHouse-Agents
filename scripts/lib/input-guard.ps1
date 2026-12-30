@@ -11,15 +11,186 @@
 if (-not $HarnessPaths) { . (Join-Path $PSScriptRoot 'harness-paths.ps1') }
 
 # The patterns in this file call the folder '01_Input'. Its real path comes from $HarnessPaths: a command that names
-# the folder by that path is rewritten first, so only this function has to know where the folder is.
+# the folder by that path is rewritten first, so only the functions up to Test-CommandCoversInput know where it is.
+# The path must stand alone: 'mydocs/inputs' and 'docs/inputs-old' are other folders than 'docs/inputs'. Directly
+# behind a short option it counts as well ('7z -odocs/inputs').
 function ConvertTo-GuardText {
     param([string]$Text)
-    $folder = $HarnessPathRegex.Input.Replace('/', '[\\/]+')
-    return [regex]::Replace($Text, "(?i)$folder", { param($m) if ($m.Value -ieq '01_Input') { $m.Value } else { '01_Input' } })
+    if (-not $HarnessPaths.Input.Contains('/')) {
+        return [regex]::Replace($Text, "(?i)$($HarnessPathRegex.Input)", { param($m) if ($m.Value -ieq '01_Input') { $m.Value } else { '01_Input' } })
+    }
+    $folder = $HarnessPathRegex.Input.Replace('/', '[\\/]+(?:\.[\\/]+)*')
+    return [regex]::Replace((Convert-RelativeInput $Text), "(?i)(?:(?<![\w.-])|(?<=[\s`"']-\w*))$folder(?![\w-]|\.\w)", '01_Input')
+}
+
+# A path as seen from the repository root, with '/' and without '.' and '..': 'docs/a.md'; '' = the root itself.
+# A path outside the repository starts with '/'. A leading variable is taken as the root ("$CLAUDE_PROJECT_DIR/docs").
+function Resolve-GuardPath {
+    param([string]$Folder, [string]$Path)
+    $root = $HarnessRoot.Replace('\', '/').TrimEnd('/')
+    $p = $Path.Replace('"', '').Replace("'", '').Replace('\', '/') -replace '^\$\{?(?:env:)?\w+\}?(?=/)', $root.Replace('$', '$$')
+    if ($p -match '^~') { return '/~' }
+    if ($root -match '^[A-Za-z]:') { $p = $p -replace '^/(?:mnt/|cygdrive/)?([A-Za-z])(?=/|$)', '$1:' }
+    if ($p -notmatch '^(?:/|[A-Za-z]:)') { $p = $(if ($Folder.StartsWith('/')) { $Folder.Substring(1) } else { "$root/$Folder" }) + "/$p" }
+    $parts = New-Object System.Collections.Generic.List[string]
+    foreach ($part in ($p -split '/')) {
+        if ($part -eq '' -or $part -eq '.') { continue }
+        if ($part -ne '..') { $parts.Add($part) } elseif ($parts.Count -gt 0) { $parts.RemoveAt($parts.Count - 1) }
+    }
+    $full = $parts -join '/'
+    $base = $root.TrimStart('/')
+    if ($full -ieq $base) { return '' }
+    if ($full.StartsWith("$base/", [System.StringComparison]::OrdinalIgnoreCase)) { return $full.Substring($base.Length + 1) }
+    return "/$(if ($root.StartsWith('/')) { '/' })$full"
+}
+
+# Rewrites paths that reach the folder only from the current folder or through '..':
+# 'cd docs && rm inputs/a.md', 'rm docs/outputs/../inputs/a.md'
+function Convert-RelativeInput {
+    param([string]$Text)
+    $name = [regex]::Escape(($HarnessPaths.Input -split '/')[-1])
+    if ($Text -inotmatch $name) { return $Text }
+    $state = @{ Folder = ''; Stack = (New-Object System.Collections.Stack) }
+    $pattern = '(?i)(?<cd>(?<![\w./\\-])(?<verb>cd|pushd|chdir|sl|Set-Location|Push-Location)\s+(?:(?:-(?:Literal)?Path|/d|--)\s+)?)(?<to>"[^"]*"|''[^'']*''|[^\s;&|()<>"'']+)' +
+        '|(?<pop>\b(?:popd|Pop-Location)\b)|(?<open>\()|(?<close>\))' +
+        "|(?<gitc>\bgit(?:\.exe)?\s+-C\s+)(?<gitto>`"[^`"]*`"|'[^']*'|[^\s;&|()]+)(?<gitrest>[^;&|()\r\n]*)" +
+        "|(?<![\w.\\/`$:*-])(?<path>(?:[A-Za-z]:)?(?:\.{0,2}[\\/]+|[\w.-]+[\\/]+)*$name)(?![\w-]|\.\w)"
+    return [regex]::Replace($Text, $pattern, {
+        param($m)
+        if ($m.Groups['cd'].Success) {
+            if ($m.Groups['verb'].Value -in @('pushd', 'Push-Location')) { $state.Stack.Push($state.Folder) }
+            $state.Folder = Resolve-GuardPath $state.Folder $m.Groups['to'].Value
+            if ("$($state.Folder)/".StartsWith("$($HarnessPaths.Input)/", [System.StringComparison]::OrdinalIgnoreCase)) {
+                $quote = if ($m.Groups['to'].Value -match '^["'']') { $m.Groups['to'].Value.Substring(0, 1) } else { '' } # no new quotes: this may be inside others
+                return $m.Groups['cd'].Value + $quote + $state.Folder + $quote
+            }
+            return $m.Value
+        }
+        if ($m.Groups['open'].Success) { $state.Stack.Push($state.Folder); return $m.Value }
+        if ($m.Groups['pop'].Success -or $m.Groups['close'].Success) { if ($state.Stack.Count -gt 0) { $state.Folder = $state.Stack.Pop() }; return $m.Value }
+        if ($m.Groups['gitc'].Success) {
+            $in = Resolve-GuardPath $state.Folder $m.Groups['gitto'].Value
+            $rest = [regex]::Replace($m.Groups['gitrest'].Value, "(?i)(?<=\s[`"']?)[^\s`"']*$name(?![\w-]|\.\w)", { param($r) if ((Resolve-GuardPath $in $r.Value) -ieq $HarnessPaths.Input) { $HarnessPaths.Input } else { $r.Value } })
+            return $m.Groups['gitc'].Value + $m.Groups['gitto'].Value + $rest
+        }
+        if ((Resolve-GuardPath $state.Folder $m.Groups['path'].Value) -ieq $HarnessPaths.Input) { return $HarnessPaths.Input }
+        return $m.Value
+    })
+}
+
+# True when a path or wildcard names a parent of the folder, or reaches into the folder with a wildcard: 'docs',
+# 'docs/*', 'docs/in*'. The repository root does not count: '*' and '.' are used for too much other work.
+function Test-CoversInput {
+    param([string]$Folder, [string]$Path)
+    $resolved = Resolve-GuardPath $Folder $Path
+    if ($resolved -eq '' -or $resolved.StartsWith('/')) { return $false }
+    $own = $HarnessPaths.Input -split '/'
+    $parts = $resolved -split '/'
+    for ($i = 0; $i -lt [Math]::Min($own.Count, $parts.Count); $i++) {
+        try { if ($own[$i] -notlike $parts[$i]) { return $false } } catch { return $false }
+    }
+    return $true
+}
+
+# Commands that delete, move or replace a parent of the folder, so the documents with it: 'rm -rf docs', 'git mv docs old'.
+# Commands that only add to the parent ('cp a.md docs/') or change other parts of it ('rm docs/*.md') are fine.
+function Test-CommandCoversInput {
+    param([string]$Command)
+    if (-not $HarnessPaths.Input.Contains('/')) { return $false }
+    $remove = '^(rm|rmdir|rd|del|erase|ri|shred|Remove-Item)$'
+    $move = '^(mv|move|mi|ren|rename|rni|Move-Item|Rename-Item)$'
+    $edit = '^(sed|perl)$'
+
+    $text = (Expand-ShellCommand $Command).Replace('{}', '_')
+    foreach ($call in [regex]::Matches($text, '(?i)(?:rmtree|rmSync|rmdirSync|removedirs|os\.rename|os\.replace|shutil\.move|renameSync|Directory\]::(?:Delete|Move))\w*\(\s*["'']([^"'']+)["'']')) {
+        if (Test-CoversInput '' $call.Groups[1].Value) { return $true }
+    }
+    # Separators inside quotes do not end a command; '{a,b}' is a choice of names, '${x}' a variable
+    $text = [regex]::Replace($text, '"[^"]*"|''[^'']*''', { param($m) $m.Value -replace '[;&|(){}\r\n]', '_' })
+    $text = $text -replace '\$\{(\w+)\}', '$$$1' -replace '\{[^\s{}]*,[^\s{}]*\}', '*' -replace '\\[();]', ' ' -replace '\d?>>?\s*(?:&\d|[^\s;&|()]+)', ' '
+
+    $folder = ''
+    $stack = New-Object System.Collections.Stack
+    $listed = $false # an earlier stage of this pipeline listed the parent
+    $loopNames = @('_', 'PSItem')
+    foreach ($piece in [regex]::Split($text, '(\r?\n|;|&&|\|\||\||&|[(){}])')) {
+        if ($piece -match '^(\r?\n|;|&&|\|\||&|\})$') { $listed = $false; continue }
+        if ($piece -eq '(') { $stack.Push($folder); continue }
+        if ($piece -eq ')') { if ($stack.Count -gt 0) { $folder = $stack.Pop() }; continue }
+        $words = @([regex]::Matches($piece, '(?:"[^"]*"|''[^'']*''|[^\s"''])+') | ForEach-Object { $_.Value })
+        while ($words.Count -gt 0 -and $words[0] -match '^(sudo|command|env|exec|nohup|time|then|do|else|if|!|\w+=.*)$') { $words = @($words | Select-Object -Skip 1) }
+        if ($words.Count -gt 2 -and $words[0] -match '^cmd(\.exe)?$' -and $words[1] -ieq '/c') { $words = @($words | Select-Object -Skip 2) }
+        if ($words.Count -eq 0) { continue }
+
+        # 'for f in docs/*' and 'foreach ($f in Get-ChildItem docs)': the variable stands for the parent's content
+        if ($piece -match '^\s*(?:for\s+)?\$?(?<name>\w+)\s+in\s+(?<list>.+)$') {
+            $name = $Matches['name']
+            if (@(($Matches['list'] -split '\s+') | Where-Object { $_ -and (Test-CoversInput $folder $_) }).Count -gt 0) { $loopNames += $name }
+            continue
+        }
+        $verb = ($words[0].Trim('"', "'") -split '[\\/]')[-1] -replace '\.exe$', ''
+        $rest = @($words | Select-Object -Skip 1)
+        $flags = @($rest | Where-Object { $_ -match '^-' })
+        # PowerShell lists: 'Remove-Item src,docs'
+        $paths = @($rest | Where-Object { $_ -notmatch '^-' } | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
+        $covers = { param($List) @($List | Where-Object { (Test-CoversInput $folder $_) -or ($_ -match '^["'']?\$(\w+)(\.FullName|\.PSPath)?["'']?$' -and $loopNames -contains $Matches[1] -and ($listed -or $Matches[1] -notin @('_', 'PSItem'))) }).Count -gt 0 }
+
+        if ($verb -match '^(cd|pushd|chdir|sl|Set-Location|Push-Location)$') {
+            if ($verb -in @('pushd', 'Push-Location')) { $stack.Push($folder) }
+            $folder = if ($paths.Count -gt 0) { Resolve-GuardPath $folder $paths[-1] } else { '/~' }
+            continue
+        }
+        if ($verb -in @('popd', 'Pop-Location')) { if ($stack.Count -gt 0) { $folder = $stack.Pop() }; continue }
+
+        if ($verb -match $remove) {
+            if ((& $covers $paths) -or ($listed -and $paths.Count -eq 0)) { return $true }
+        } elseif ($verb -match $move -or ($verb -eq 'git' -and $rest -contains 'mv')) {
+            $sources = @($paths | Where-Object { $_ -notin @('mv') })
+            $named = [regex]::Match($piece, '(?i)\s(?:-Destination|-NewName|-t|--target-directory)[\s=]+(\S+)')
+            if ($named.Success) { $sources = @($sources | Where-Object { $_ -ne $named.Groups[1].Value }) }
+            elseif ($sources.Count -gt 1) { $sources = @($sources | Select-Object -SkipLast 1) }
+            if ((& $covers $sources) -or ($listed -and $verb -match $move -and $sources.Count -le 1)) { return $true }
+        } elseif ($verb -match '^(chmod|chown)$') {
+            if (($flags -cmatch '^(-\w*R\w*|--recursive)$') -and (& $covers $paths)) { return $true }
+        } elseif ($verb -eq 'find') {
+            $changes = $piece -match '\s-delete\b' -or $piece -match '\s-(?:exec|execdir|ok|okdir)\s+(?:\S*/)?(?:rm|rmdir|mv|shred|truncate|unlink|sed\s(?:.*\s)?-\w*i|perl\s(?:.*\s)?-\w*i)'
+            $starts = @(foreach ($word in $rest) { if ($word -match '^[-!]') { break }; $word })
+            $spares = $piece -match '(?:-not|!)\s+-i?(?:path|wholename)\s+\S*01_Input|-i?(?:path|wholename)\s+\S*01_Input\S*\s+-prune\b'
+            if (-not $spares -and (& $covers $starts)) { if ($changes) { return $true }; $listed = $true }
+        } elseif ($verb -match '^(ls|dir|gci|gi|Get-ChildItem|Get-Item)$') {
+            if (& $covers $paths) { $listed = $true }
+        } elseif ($verb -match '^(grep|rg)$') {
+            if (& $covers @($paths | Select-Object -Skip 1)) { $listed = $true }
+        } elseif ($verb -eq 'xargs') {
+            if ($listed -and @($rest | Where-Object { $_ -match $remove -or $_ -match $move -or $_ -match '(^|/)(rm|mv|shred|truncate|unlink)$' }).Count -gt 0) { return $true }
+            if ($listed -and @($rest | Where-Object { $_ -match $edit }).Count -gt 0 -and $piece -match '\s-\w*i') { return $true }
+        } elseif ($verb -eq 'rsync') {
+            if ($piece -match '\s--delete' -and $paths.Count -gt 0 -and (& $covers @($paths[-1]))) { return $true }
+            if ($piece -match '\s--remove-source-files\b' -and (& $covers @($paths | Select-Object -First ([Math]::Max(0, $paths.Count - 1))))) { return $true }
+        } elseif ($verb -eq 'robocopy') {
+            $folders = @($paths | Where-Object { $_ -notmatch '^/[A-Za-z]+(:\S*)?$' })
+            if ($piece -match '\s/(MIR|PURGE)\b' -and $folders.Count -gt 1 -and (& $covers @($folders[1]))) { return $true }
+            if ($piece -match '\s/MOVE?\b' -and $folders.Count -gt 0 -and (& $covers @($folders[0]))) { return $true }
+        } elseif ($verb -eq 'git' -and $piece -match '^\s*(?:\S+\s+)*?git(?:\.exe)?(?<global>(?:\s+-[Cc]\s+\S+|\s+--[\w-]+(?:=\S+)?)*)\s+(?<sub>rm|checkout|restore)(?<args>\s.*)$') {
+            $sub = $Matches['sub']; $arguments = $Matches['args']
+            $at = $folder
+            foreach ($option in [regex]::Matches($Matches['global'], '\s-C\s+(\S+)')) { $at = Resolve-GuardPath $at $option.Groups[1].Value }
+            $named = @($arguments -split '\s+' | Where-Object { $_ -and $_ -notmatch '^-' })
+            $hit = @($named | Where-Object { Test-CoversInput $at $_ }).Count -gt 0
+            # Taking the folder from another commit changes committed documents too; without one, see Get-CommandDiscards
+            $fromCommit = if ($sub -eq 'restore') { $arguments -cmatch '\s(-s|--source)[\s=]*\S' } else { $named.Count -gt 1 -and $arguments -cnotmatch '\s(-b|-B|--orphan)\s' -and -not (Test-CoversInput $at $named[0]) }
+            if ($hit -and ($sub -eq 'rm' -or $fromCommit)) { return $true }
+        }
+    }
+    return $false
 }
 
 function Test-InputPath {
     param([string]$TargetPath)
+    if ($HarnessPaths.Input.Contains('/') -and $TargetPath -match '(^|[\\/])\.{1,2}[\\/]') {
+        $resolved = (Resolve-GuardPath '' $TargetPath) -replace '^/', ''
+        return ((ConvertTo-GuardText $resolved) -imatch '(^|/)01_Input(/|$)')
+    }
     return ((ConvertTo-GuardText $TargetPath).Replace('\', '/') -imatch '(^|/)01_Input(/|$)')
 }
 
@@ -37,6 +208,7 @@ function Expand-ShellCommand {
 function Test-CommandWritesInput {
     param([string]$Command)
     $Command = ConvertTo-GuardText $Command
+    if (Test-CommandCoversInput $Command) { return $true }
     if ($Command -inotmatch '01_Input') { return $false }
 
     # One path argument that contains 01_Input, quoted or not
@@ -164,10 +336,13 @@ function Get-CommandDiscards {
         $verb = $Matches['verb']
         $rest = "$($Matches['rest'])" -replace '\d?>.*$', ''
         $paths = @(($rest -creplace '\s(-e|--exclude|-\w*m|--message)[\s=]+\S+', ' ') -split '\s+' | Where-Object { $_ -and $_ -notmatch '^-' })
-        $wholeTree = @($paths | Where-Object { $_ -match '^(\.|\./|:/|(\./|:/)?\*)$' }).Count -gt 0
+        # A parent of the folder counts like the whole repository
+        $nested = $HarnessPaths.Input.Contains('/')
+        $wholeTree = @($paths | Where-Object { $_ -match '^(\.|\./|:/|(\./|:/)?\*)$' -or ($nested -and (Test-CoversInput '' $_)) }).Count -gt 0
         $kind = ''
         if ($verb -eq 'clean') {
             if ($rest -cnotmatch '\s(-\w*f\w*|--force)\b' -or $rest -cmatch '\s(-\w*n\w*|--dry-run)\b' -or $rest -match '\s(-e|--exclude)[\s=]*/?01_Input') { continue }
+            if ($nested -and @([regex]::Matches($rest, '\s(?:-e|--exclude)[\s=]*/?(\S+)') | Where-Object { Test-CoversInput '' $_.Groups[1].Value }).Count -gt 0) { continue }
             if ($paths.Count -eq 0 -or $wholeTree) { $kind = if ($rest -cmatch '\s-\w*[xX]') { 'ignored' } else { 'untracked' } }
         }
         elseif ($verb -eq 'stash') {
@@ -183,6 +358,8 @@ function Get-CommandDiscards {
         if ($order.IndexOf($kind) -gt $order.IndexOf($lost)) { $lost = $kind }
     }
     # 'git add -A && git stash': the new files are tracked by the time they are lost
-    if ($lost -eq 'tracked' -and $Command -cmatch '(?:^|[;&|({\r\n])\s*git(?:\s+-C\s+\S+)?\s+(?:add|stage)\s(?:[^;&|\r\n]*\s)?(?:-A|--all|\.|\./|:/|\*|[^\s;&|]*01_Input[^\s;&|]*)(?=[\s;&|]|$)(?:(?!\bgit\s+commit\b)[\s\S])*\bgit\s[^;&|\r\n]*\b(?:stash|reset|checkout|switch|restore)\b') { $lost = 'untracked' }
+    $parents = @(if ($HarnessPaths.Input.Contains('/')) { $all = $HarnessPaths.Input -split '/'; for ($i = 1; $i -lt $all.Count; $i++) { '(?:\./)?' + [regex]::Escape(($all[0..($i - 1)] -join '/')) + '[\\/]*\*?' } })
+    $added = (@('-A', '--all', '\.', '\./', ':/', '\*', '[^\s;&|]*01_Input[^\s;&|]*') + $parents) -join '|'
+    if ($lost -eq 'tracked' -and $Command -cmatch ('(?:^|[;&|({\r\n])\s*git(?:\s+-C\s+\S+)?\s+(?:add|stage)\s(?:[^;&|\r\n]*\s)?(?:' + $added + ')(?=[\s;&|]|$)(?:(?!\bgit\s+commit\b)[\s\S])*\bgit\s[^;&|\r\n]*\b(?:stash|reset|checkout|switch|restore)\b')) { $lost = 'untracked' }
     return $lost
 }

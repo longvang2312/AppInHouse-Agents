@@ -32,9 +32,11 @@ if ($payload.tool_name -in @('Edit', 'Write', 'NotebookEdit')) {
     }
 } elseif ($payload.tool_name -in @('Bash', 'PowerShell')) {
     $command = [string]$payload.tool_input.command
-    $blocked = Test-CommandWritesInput $command
     $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
     $cwd = "$($payload.cwd)".Replace('\', '/').TrimEnd('/')
+    # The shell may already be in a parent of the folder, where 'rm -rf inputs' reaches it
+    $from = if ($cwd -and $HarnessPaths.Input.Contains('/') -and $cwd -ine $root.Replace('\', '/')) { "cd `"$cwd`"; " } else { '' }
+    $blocked = Test-CommandWritesInput ($from + $command)
     $here = -not $cwd -or "$cwd/".StartsWith($root.Replace('\', '/') + '/', [System.StringComparison]::OrdinalIgnoreCase)
     $lost = if ($blocked -or -not $here) { '' } else { Get-CommandDiscards $command }
     if ($lost) {

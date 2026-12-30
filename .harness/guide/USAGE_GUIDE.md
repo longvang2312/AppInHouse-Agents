@@ -150,11 +150,12 @@ Skills the project already has in `.agents/skills/`, `.claude/skills/`, `.cursor
 | Script | Purpose | Key Flags |
 | :--- | :--- | :--- |
 | `.harness/scripts/init.ps1` | One-command bootstrap: syncs adapters, verifies adapters, runs preflight, and reminds of open setup steps | `-ExtraSkillDirs` |
-| `.harness/scripts/verify.ps1` | All checks before a review with one command: runs `check-adapters`, `verify-features`, `validate-handoff` with owned_paths and commit checks, and `preflight -Test`, also when an earlier one failed. `-Quick` runs only `validate-handoff`; the Claude Code Stop hook uses it. CI runs the scripts as separate steps | `-Quick`, `-E2E`, `-BaseRef <ref>` |
-| `.harness/scripts/status.ps1` | Dashboard of all tasks, lanes, AC progress, stale verification, and `review_round/3` alerts | `-Module <name>`, `-Json` |
-| `.harness/scripts/validate-handoff.ps1` | Enforces YAML schema, `implementer != reviewer`, `@qa` in every review, `@sec` review of high-risk changes, no overly broad owned_paths, links between a `FAILED` task and its successor, Fast Lane (≤3 files & risk), State Machine without skipped steps, no file changed by two tasks in progress, Circuit Breaker, ancestor commit-binding, and PR-scoped owned_paths. Skips handoffs without YAML that were already in the base branch | `-Path <file>`, `-BaseRef <ref>`, `-CheckGitDiff`, `-CheckCommit`, `-RequireApproved` (CI) |
+| `.harness/scripts/verify.ps1` | All checks before a review with one command: runs `check-adapters`, `verify-features`, `status -CheckProgress`, `validate-handoff` with owned_paths and commit checks, and `preflight -Test`, also when an earlier one failed. `-Quick` runs only `validate-handoff`; the Claude Code Stop hook uses it. CI runs the scripts as separate steps | `-Quick`, `-E2E`, `-BaseRef <ref>`, `-RequireApproved` (same strictness as CI) |
+| `.harness/scripts/status.ps1` | Dashboard of all tasks, lanes, AC progress, stale verification, and `review_round/3` alerts. Also generates `.harness/state/progress.md` from the tasks and checks it | `-Module <name>`, `-Json`, `-UpdateProgress`, `-CheckProgress`, `-Strict` (CI) |
+| `.harness/scripts/validate-handoff.ps1` | Enforces YAML schema, `implementer != reviewer`, `@qa` in every review, `@sec` review of high-risk changes, no overly broad owned_paths, links between a `FAILED` task and its successor, Fast Lane (≤3 files & risk), State Machine without skipped steps, no file changed by two tasks in progress, Circuit Breaker, ancestor commit-binding, and PR-scoped owned_paths. A file in `.harness/state/tasks/` without YAML is an error | `-Path <file>`, `-BaseRef <ref>`, `-CheckGitDiff`, `-CheckCommit`, `-RequireApproved` (CI) |
 | `.harness/scripts/preflight.ps1` | Checks Git status, Handoff validity, Lint, Build, Tests, and End-to-End tests | `-Test`, `-E2E`, `-RequireCleanWorkingTree`, `-BaseRef <ref>` |
-| `.harness/scripts/verify-features.ps1` | Checks the optional feature list `.harness/state/feature_list.json` (Section 11), or runs the verification command of one feature and records the result | `-Path <file>`, `-FeatureId <id>`, `-MaxActive <n>` |
+| `.harness/scripts/verify-features.ps1` | Checks the optional feature list `.harness/state/feature_list.json` (Section 11), or runs the verification command of one feature and prints the result. Never changes the list | `-Path <file>`, `-FeatureId <id>` |
+| `.harness/scripts/spawn-worktree.ps1` | Creates a Git worktree for a parallel task (Section 12); refuses when its owned_paths overlap with an open task. Never removes a worktree | `-Task <id>`, `-BaseRef <ref>` |
 | `.harness/scripts/sync-adapters.ps1` | Checks the front matter of `.harness/roles/` and generates `<name>/SKILL.md` from it for each AI tool (+ external dirs to local mirrors only); leaves the project's own skills alone | `-Sync`, `-Check`, `-ExtraSkillDirs`, `-Targets` |
 | `.harness/scripts/tests/run-tests.ps1` | Regression tests for the gates above, each group in its own temporary Git repo, several groups at the same time (also in CI) | `-Only <group>`, `-Jobs <n>` (`1`: one after another), `-List` |
 | `.harness/scripts/check-adapters.ps1` | Smoke-tests adapter entrypoints, Claude hooks JSON, rules, prompts, reading lists, the length of `AGENTS.md` and the entry files, and skill sync | `-CiOnly`, `-ExtraSkillDirs` |
@@ -310,35 +311,35 @@ For a Wave with many features, `.harness/state/feature_list.json` lists each one
 | `id` | Unique, e.g. `F01` |
 | `behavior` | One behavior that can be verified |
 | `verification` | Command that proves it. It runs in PowerShell from the repository root and must end with exit code 0 only when the behavior works. Printing `False` is not a failure: write `if (-not (Test-Path x)) { exit 1 }`, not `Test-Path x`. With several commands, the last exit code counts |
-| `state` | `not_started`, `active`, `blocked`, or `passing` |
-| `handoff` | Path of the handoff file. May be empty only while `not_started`; `-FeatureId` needs it |
-| `owned_paths` | Optional list of path prefixes, e.g. `["src/billing/"]`, without wildcards. Required for every active feature when more than one is active |
-| `evidence` | Filled in by the script: UTC time and commit. Required for `passing` |
+| `owned_paths` | Optional list of path prefixes, e.g. `["src/billing/"]`, without wildcards. Two features may share a path: file conflicts are checked per task |
+
+The list holds no status. `state`, `handoff`, and `evidence` are errors: a task names its feature (`feature: F01` in the YAML, `null` when it belongs to none), not the other way round.
 
 ```powershell
-# Check the list and show a summary (changes nothing)
+# Check the list and show it
 powershell -ExecutionPolicy Bypass -File .harness\scripts\verify-features.ps1
-# Run the verification of one feature; when it passes, set "passing" and the evidence
+# Run the verification of one feature and print the result, with UTC time and commit
 powershell -ExecutionPolicy Bypass -File .harness\scripts\verify-features.ps1 -FeatureId F01
 ```
 
-By default only 1 feature may be `active`; `-MaxActive 2` allows two (Section 12). When a verification fails, the script leaves the file unchanged and exits with an error, also for a feature that was `passing` before: set that one back to `active` yourself.
+Neither command changes a file. When a verification passes, copy the printed evidence into the handoff of the task; when it fails, the script exits with an error.
 
 ### Who Owns Which Data
 
 | Question | Source of truth |
 | :--- | :--- |
-| Does the feature work, as far as its command can tell? | `state` in `.harness/state/feature_list.json` (Wave level) |
-| Was the task reviewed and approved? | `status` in the handoff in `.harness/state/tasks/` (task level) |
+| Which features exist, and which command proves each one? | `.harness/state/feature_list.json` |
+| How far is a feature? | The `status` of the tasks in `.harness/state/tasks/` that name it in `feature`; `.harness/state/progress.md` shows them in one table |
+| Did its command pass? | The evidence in the handoff |
 
-`"passing"` means only that the verification command succeeded. It does **not** replace `REVIEW_PASSED` or `APPROVED`, and no gate reads it.
+A command that passes does **not** replace `REVIEW_PASSED` or `APPROVED`, and no gate reads its result.
 
 ### When to Update the File
 
-Change `features.json` in commits that contain only planning files, not on a task branch:
-1. **Before the tasks start**: set the features to `active`, with `handoff` and `owned_paths`, and commit this together with the Wave plan and the `PENDING` handoffs. Create the task branches after that.
-2. **During the tasks**: leave the file alone. `validate-handoff.ps1` reports a `File conflict` when two tasks in progress change it, and a change after `verification.commit` makes that verification stale.
-3. **After the merge**: update the main branch, create a new branch from it, run `-FeatureId` for each finished feature, and commit the result. The evidence then names a commit of the main branch.
+Change `feature_list.json` in commits that contain only planning files, not on a task branch:
+1. **Before the tasks start**: add the features and commit them together with the Wave plan and the `PENDING` handoffs. Create the task branches after that.
+2. **During the tasks**: leave the list alone and run `-FeatureId` for the evidence. `validate-handoff.ps1` reports a `File conflict` when two tasks in progress change it, and a change after `verification.commit` makes that verification stale.
+3. **When a feature changes or is dropped**: edit or remove its item. A task in progress that names a removed feature fails the validation.
 
 **Read the commands before you run them.** `-FeatureId` executes whatever `verification` contains, and a pull request with only planning files needs no reviewed handoff. Run it only on a list whose changes you have read. Keep secrets out of the commands: they are stored in Git and printed.
 
@@ -350,30 +351,28 @@ Two agents in one folder overwrite each other's files and switch each other's br
 
 > **Your review time is the bottleneck, not the number of agents.** Do not run more agents in parallel than you can review thoroughly. Two is a good start and three is a lot; if finished tasks wait for you, start fewer.
 
-1. **Plan tasks that do not overlap.** Ask `@arch` for owned_paths without common files. With a feature list, set `owned_paths` and check it:
+1. **Plan tasks that do not overlap.** Ask `@arch` for owned_paths without common files.
+2. **Commit the plan** and the handoffs, then create one folder per extra task, from the project folder and the commit that holds the plan:
    ```powershell
    powershell -ExecutionPolicy Bypass -File .harness\scripts\spawn-worktree.ps1 -Task T-002
    ```
-2. **Commit the plan** and the handoffs, then create one folder per extra task, from the project folder and the commit that holds the plan:
-   ```powershell
-   git worktree add ../<project>-task2 -b feat/task2
-   ```
-3. **Prepare the new folder.** Files that Git ignores are not in it: restore the dependencies and add local settings first, then run `.harness\scripts\init.ps1` there (it creates the skill copies for each AI tool and runs the build). Two running apps also need different ports and test databases.
+   This creates `../<project>-T-002` on the branch `feat/<name of the task file>` and the skill copies for each AI tool. It refuses when the owned_paths overlap with a task in progress. Files in `docs/inputs/` that are not committed are not in the new folder.
+3. **Prepare the new folder.** Files that Git ignores are not in it: restore the dependencies and add local settings first, then run `.harness\scripts\init.ps1` there (it checks the setup and runs the build). Two running apps also need different ports and test databases.
 4. **Open each folder in its own window** with its own agent session. Each task follows the normal flow with its own handoff and independent review.
 5. **Merge one task at a time.** Then merge the main branch into the other task branches and run `.harness\scripts\preflight.ps1 -Test` again.
 6. **Clean up** after the merge. Git refuses to remove a folder with uncommitted changes; look at them instead of forcing it:
    ```powershell
-   git worktree remove ../<project>-task2
+   git worktree remove ../<project>-T-002
    ```
 
 Two checks work together:
 
 | Check | Compares | When |
 | :--- | :--- | :--- |
-| `verify-features.ps1 -MaxActive <n>` | `owned_paths` of all active features | Before the work starts |
+| `spawn-worktree.ps1 -Task <id>` | The owned_paths patterns of the task with those of tasks in progress | Before the work starts |
 | `validate-handoff.ps1 -CheckGitDiff` | Files the task changed with the owned_paths of tasks in progress, also on other local and fetched branches. The task that started first keeps the file | During the work, before each status commit |
 
-The second check sees only **committed** handoffs, so commit `IN_PROGRESS` before editing code. On another computer, push the branch and fetch it here first. Neither check finds tasks that change different files but depend on each other, such as an API and its caller: do those one after the other.
+Both checks see only **committed** handoffs of other branches, so commit `IN_PROGRESS` before editing code. On another computer, push the branch and fetch it here first. Neither check finds tasks that change different files but depend on each other, such as an API and its caller: do those one after the other.
 
 ---
 

@@ -99,6 +99,21 @@ $null = Save-Commit 'commit T-020'
 Write-Handoff -Id T-021 -Status IN_PROGRESS -ExtraWhitelist 'src/orders/api/**'
 $null = Save-Commit 'commit T-021 overlapping'
 Assert-Run 'spawn-worktree refuses overlapping owned_paths with an open task' 1 'overlap with open task' 'spawn-worktree.ps1' @('-Task', 'T-020')
+# Patterns are compared, not files. A base ref that does not exist stops the script right after this check, without a worktree
+foreach ($case in @(
+        @('src/core/a*', 'src/core/abc.cs', $true), @('src/core/abc.cs', 'src/core/a*', $true), @('src/core/a*.cs', 'src/core/ab*.cs', $true), @('src/a*/x.cs', 'src/api/**', $true),
+        @('src/', 'src/billing/**', $true), @('src/billing/api', 'src/billing/**', $true), @('src/a.', 'src/a', $true), @('src\billing\**', './SRC//billing/x', $true),
+        @('src/a', 'src/ab', $false), @('src/bill/**', 'src/billing/**', $false), @('src/core/a*', 'src/core/b.cs', $false),
+        @('.harness/state/progress.md', '.harness/state/progress.md', $false))) {
+    foreach ($side in @(@('T-020', 'PENDING', $case[0]), @('T-021', 'IN_PROGRESS', $case[1]))) {
+        $own = "owned_paths:`n  - `"$($side[2])`"`n  - `".harness/state/tasks/$($side[0])-demo.md`"`n---"
+        $task = [System.IO.File]::ReadAllText((Join-Path $work ".harness/state/tasks/$($side[0])-demo.md")) -replace "`r`n", "`n"
+        $front = $task.IndexOf("`nowned_paths:") + 1
+        Write-RepoFile ".harness/state/tasks/$($side[0])-demo.md" ($task.Substring(0, $front) + $own + $task.Substring($task.IndexOf("`n---", $front) + 4))
+    }
+    if (@(Invoke-GitQuiet status --porcelain).Count -gt 0) { $null = Save-Commit 'other owned_paths' }
+    Assert-Run "spawn-worktree: '$($case[0])' and '$($case[1])' $(if ($case[2]) { 'overlap' } else { 'do not overlap' })" 1 $(if ($case[2]) { 'overlap with open task' } else { "Base ref 'no-such-ref' does not exist" }) 'spawn-worktree.ps1' @('-Task', 'T-020', '-BaseRef', 'no-such-ref')
+}
 Edit-RepoFile '.harness/state/tasks/T-021-demo.md' '(?m)^status: .*$' 'status: PENDING'
 $null = Save-Commit 'release T-021'
 Write-RepoFile 'docs/inputs/uncommitted.md' 'draft'

@@ -51,18 +51,26 @@ function Get-TaskMeta {
     return $meta
 }
 
-# Static prefix before the first wildcard character (*, ?, [). Conservative: false positives beat missed overlaps.
+# What a pattern certainly covers: the text before its first wildcard. Open = the wildcard cuts a file or folder name
+# ('src/a*'), so every name that starts with this text counts too. False alarms are better than a missed overlap.
 function Get-PatternPrefixes {
     param([string[]]$Patterns, [string]$TaskRelPath)
-    $prefixes = New-Object System.Collections.Generic.List[string]
+    # Leading '.' and '/' are dropped on both sides, as in Test-GlobMatch of validate-handoff.ps1
+    $shared = @($TaskRelPath, $HarnessPaths.Progress | ForEach-Object { $_.TrimStart('./') })
     foreach ($p in $Patterns) {
         if ([string]::IsNullOrWhiteSpace($p)) { continue }
-        $norm = $p.Replace('\', '/').TrimStart('./')
-        if ($norm -ieq $TaskRelPath -or $norm -ieq $HarnessPaths.Progress) { continue }
+        $norm = $p.Trim().Replace('\', '/').TrimStart('./')
+        if ($shared -contains $norm) { continue } # every task commits its own file and the generated progress.md
         $static = $norm -replace '[*?\[].*$', ''
-        $prefixes.Add((Get-NormalizedPrefix $static))
+        [pscustomobject]@{ Prefix = (Get-NormalizedPrefix $static); Open = ($static -ne $norm -and -not $static.EndsWith('/')) }
     }
-    return $prefixes
+}
+
+function Test-PatternOverlap {
+    param([object]$A, [object]$B)
+    if (Test-PrefixOverlap $A.Prefix $B.Prefix) { return $true }
+    return (($A.Open -and $B.Prefix.StartsWith($A.Prefix, [System.StringComparison]::OrdinalIgnoreCase)) -or
+        ($B.Open -and $A.Prefix.StartsWith($B.Prefix, [System.StringComparison]::OrdinalIgnoreCase)))
 }
 
 if (-not (Test-Path (Join-Path $repoRoot '.git'))) { Stop-Spawn "Not a Git repository: $repoRoot" }
@@ -133,8 +141,8 @@ foreach ($other in $openOthers) {
     $theirPrefixes = @(Get-PatternPrefixes -Patterns $other.Meta['owned_paths'] -TaskRelPath $other.RelPath)
     foreach ($a in $myPrefixes) {
         foreach ($b in $theirPrefixes) {
-            if (Test-PrefixOverlap $a $b) {
-                $overlaps.Add("$($other.TaskId) ($($other.Status), $($other.Where)): '$a' overlaps '$b'")
+            if (Test-PatternOverlap $a $b) {
+                $overlaps.Add("$($other.TaskId) ($($other.Status), $($other.Where)): '$($a.Prefix)' overlaps '$($b.Prefix)'")
                 break
             }
         }

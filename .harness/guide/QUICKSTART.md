@@ -139,7 +139,7 @@ If the reviewer changed any other file, do not accept the result: let the one wh
 
 After you choose a direction and agree to the new summary:
 
-- Try another approach: the AI creates a new handoff (for example `TASK-002`), the review rounds start again from zero, and `T-001` is closed as `FAILED`.
+- Try another approach: the AI creates a new handoff (for example `T-002`), the review rounds start again from zero, and `T-001` is closed as `FAILED`.
 - Drop it: the AI closes `T-001` as `CANCELLED`.
 
 Closed handoffs are kept for reference and no longer allow code changes.
@@ -219,7 +219,7 @@ Do not let two AIs change the same folder at the same time. Wait until one is do
 You need none of this for daily work. Details are in [USAGE_GUIDE.md](USAGE_GUIDE.md):
 
 - **Two or three tasks at once** ([Section 12](USAGE_GUIDE.md#12-parallel-tasks-with-git-worktrees)): `git worktree add ../<project>-task2 -b feat/task2` creates a second folder with its own branch. Start only as many tasks as you can review thoroughly.
-- **Feature list** ([Section 11](USAGE_GUIDE.md#11-optional-machine-readable-feature-list)): `.harness/state/feature_list.json` holds one verification command per feature, and `.harness/scripts/verify-features.ps1` checks it. `passing` means that this command succeeded, not that the task was reviewed or approved.
+- **Feature list** ([Section 11](USAGE_GUIDE.md#11-optional-machine-readable-feature-list)): `.harness/state/feature_list.json` holds one verification command per feature, and `.harness/scripts/verify-features.ps1` checks the list and runs the commands. It holds no status: a command that passes does not mean that the task was reviewed or approved.
 - **Goal or schedule** ([Section 13](USAGE_GUIDE.md#13-goal-vs-scheduled-automations)): `/goal` does one task until it is done; a schedule repeats a check. Read the 4 risks there before you let anything run for long.
 - **Does the repo explain itself?** ([Section 10](USAGE_GUIDE.md#10-fresh-session-test)): ask a new session 5 questions.
 

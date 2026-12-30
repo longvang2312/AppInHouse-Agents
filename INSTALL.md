@@ -92,7 +92,7 @@ From this step on, work in the project folder (`cd D:\Projects\MyApp`).
 
 **`.github/workflows/ci-pr.yml`**: find `PROJECT TOOLCHAIN` and add the step that installs the tools your build/test commands need, for example `actions/setup-node`. If the main branch is not `main`, also change the `branches:` line in this file and `base_ref` in the two templates in `docs/handoffs/`.
 
-**`.agent/knowledge/`**: fill in the goal, the modules, and the tech stack of the project.
+**`.agent/knowledge/`**: fill in the goal, the modules, and the tech stack of the project. In `02-tech-stack.md`, also fill in **Environment & Startup Readiness**: version pins, the command that installs dependencies from scratch, and the command that starts the dev server.
 
 > **Keep the text `<Project Name>` in `01-project-overview.md` until the installation PR is merged.** While it is there, the harness runs in Template Mode and only warns when a PR has no handoff. If you replace it too early, CI blocks the installation PR itself.
 
@@ -105,14 +105,15 @@ git status
 git commit -m "chore: install AI agent harness"
 ```
 
-`init.ps1` must end with `Workspace initialization complete.` Lines with `[TODO]` that remind you to fill in information are normal at this step. Commit the `.harness-lock` file too: later updates need it.
+`init.ps1` must end with `Workspace initialization complete.` Lines with `[TODO]` are reminders and normal at this step: one while `<Project Name>` is still there, and one that names `buildCommand` or `testCommand` if it is still empty. Commit the `.harness-lock` file too: later updates need it.
 
 Push the branch, open a PR into the main branch, and merge when CI is green.
 
 ## Step 7: Turn On Full Control
 
 1. On GitHub, turn on branch protection for the main branch and require the `Enforced Harness` check. Without it, a PR with red CI can still be merged.
-2. In the first task, replace `<Project Name>` with the real name. This task must use `TASK-TEMPLATE.md` and have `.agent/knowledge/**` in its whitelist. From then on, every PR that changes code needs an `APPROVED` handoff.
+2. Check the 4 readiness points in `.agent/knowledge/02-tech-stack.md`: the environment runs from scratch, at least one sample test passes, `PROGRESS.md` and `handoff-status.ps1` work, and the first task is clear. No script checks this list, but once Template Mode is off, a missing build or test command makes CI fail.
+3. In the first task, replace `<Project Name>` with the real name. This task must use `TASK-TEMPLATE.md` and have `.agent/knowledge/**` in its whitelist. From then on, every PR that changes code needs an `APPROVED` handoff.
 
 To begin, put your requirement documents in `01_Input/`. This is your folder: add, edit, and delete files at any time, while agents may only read it. Then call `@arch` in your IDE. Daily work is described in [docs/QUICKSTART.md](docs/QUICKSTART.md).
 
@@ -136,6 +137,8 @@ powershell -ExecutionPolicy Bypass -File scripts\install-harness.ps1 -Target D:\
 Files you changed are kept. Then do Step 4 and Step 6 again. The update PR needs a handoff; a sample whitelist is in section 8 of [docs/USAGE_GUIDE.md](docs/USAGE_GUIDE.md).
 
 An update does not change the `ask`/`auto` mode in use. To change it, edit the `releaseMode` line in `harness.config.json`, or add `-Mode` to the command above.
+
+**Updating from 2.17.0 or earlier:** `02-tech-stack.md` has a new section, **Environment & Startup Readiness**. An update never changes the files in `.agent/knowledge/`, so copy the section from the template if you want it.
 
 **Updating from 2.14.0 or earlier:**
 

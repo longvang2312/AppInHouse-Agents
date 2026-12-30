@@ -13,7 +13,7 @@ This guide explains how to bootstrap a new project with **AppInHouse-Agents**, r
    - New repository on GitHub: click **Use this template**.
 2. **Fill in project facts** (keep 100% truthful to your codebase):
    - `.agent/knowledge/01-project-overview.md` — business objective, modules, security boundaries.
-   - `.agent/knowledge/02-tech-stack.md` — exact runtime, frameworks, database, test stack.
+   - `.agent/knowledge/02-tech-stack.md` — exact runtime, frameworks, database, test stack, and how to install and start the project from scratch (Environment & Startup Readiness).
 3. **Configure the project** in `harness.config.json`:
    ```json
    {
@@ -43,7 +43,9 @@ This guide explains how to bootstrap a new project with **AppInHouse-Agents**, r
    ```powershell
    powershell -ExecutionPolicy Bypass -File scripts\init.ps1
    ```
+   At the end, `[TODO]` lines name what is still open: the knowledge files while `<Project Name>` is there, and an empty `buildCommand` or `testCommand`. They are reminders and do not change the exit code.
    *(Note: While `.agent/knowledge/01-project-overview.md` still contains `<Project Name>`, the repo runs in **Template Mode**, where unconfigured `buildCommand`/`testCommand` and PRs without handoffs emit warnings. Once you replace `<Project Name>`, those checks strictly **FAIL**. The main branch decides: putting the placeholder back on a task branch has no effect.)*
+5. **Check readiness before you leave Template Mode**: go through the 4 points at the end of `.agent/knowledge/02-tech-stack.md` (environment runs from scratch, a sample test passes, `PROGRESS.md` and `handoff-status.ps1` work, the first task is clear). Then replace `<Project Name>` in the first task. No script checks this list.
 
 ---
 
@@ -149,7 +151,7 @@ Skills the project already has in `.agents/skills/`, `.claude/skills/`, `.cursor
 
 | Script | Purpose | Key Flags |
 | :--- | :--- | :--- |
-| `scripts/init.ps1` | One-command bootstrap: syncs adapters, verifies adapters, and runs preflight | `-ExtraSkillDirs` |
+| `scripts/init.ps1` | One-command bootstrap: syncs adapters, verifies adapters, runs preflight, and reminds of open setup steps | `-ExtraSkillDirs` |
 | `scripts/handoff-status.ps1` | Dashboard of all tasks, lanes, AC progress, stale verification, and `review_round/3` alerts | `-Module <name>`, `-Json` |
 | `scripts/validate-handoff.ps1` | Enforces YAML schema, `implementer != reviewer`, `@sec` review of high-risk changes, no overly broad whitelist, links between a `FAILED` task and its successor, Fast Lane (≤3 files & risk), State Machine without skipped steps, no file changed by two tasks in progress, Circuit Breaker, ancestor commit-binding, and PR-scoped Whitelist. Skips handoffs without YAML that were already in the base branch | `-Path <file>`, `-BaseRef <ref>`, `-CheckGitDiff`, `-CheckCommit`, `-RequireApproved` (CI) |
 | `scripts/preflight.ps1` | Checks Git status, Handoff validity, Lint, Build, Tests, and End-to-End tests | `-Test`, `-E2E`, `-RequireCleanWorkingTree`, `-BaseRef <ref>` |
@@ -170,6 +172,7 @@ Before considering a project's Harness setup production-ready, verify:
 - [ ] `implementer != review_history[].reviewer` is enforced (declarative Maker–Checker guard).
 - [ ] `lane: FAST` fails when diff has > 3 non-handoff/non-PROGRESS files or touches DB/Auth/Security/CI paths.
 - [ ] Users can change `01_Input/` freely; in Claude Code, `protect-input-guard.ps1` blocks agent writes to it (`scripts/tests/input-guard-tests.ps1` passes).
+- [ ] The 4 readiness points in `.agent/knowledge/02-tech-stack.md` are checked.
 - [ ] Outside Template Mode, missing `buildCommand`/`testCommand` or PRs without handoffs fail strictly.
 - [ ] All PowerShell scripts execute cleanly on Windows PowerShell 5.1 and `pwsh` 7+.
 

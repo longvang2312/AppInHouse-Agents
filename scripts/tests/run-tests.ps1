@@ -876,6 +876,23 @@ try {
     $null = Save-Commit 'template mode'
     Assert-Run 'an empty e2eCommand only warns in Template Mode' 0 '(?s)\[WARN\] e2eCommand is not configured.*PASSED WITH WARNINGS \(skipped: Build, E2E\)' 'preflight.ps1' @('-E2E', '-BaseRef', 'HEAD')
 
+    # --- init: reminders about missing commands are information only ---
+    $null = Invoke-GitQuiet branch -f main HEAD
+    foreach ($case in @(@('', '', 'buildCommand, testCommand'), @('git --version', '', 'testCommand'), @('', 'git --version', 'buildCommand'))) {
+        Write-RepoFile 'harness.config.json' (@{ buildCommand = $case[0]; testCommand = $case[1] } | ConvertTo-Json)
+        Assert-Run "init in Template Mode names what is not set: $($case[2])" 0 "(?s)\[TODO\] Fill in .*\[TODO\] Not set in harness\.config\.json: $($case[2])\..*initialization complete" 'init.ps1'
+    }
+    Write-RepoFile 'harness.config.json' '{ "buildCommand": "git --version", "testCommand": "git --version" }'
+    Assert-Run 'init does not mention commands that are set' 0 '(?s)^(?!.*Not set in harness).*\[TODO\] Fill in .*initialization complete' 'init.ps1'
+    Write-RepoFile $overview "# Demo`n"
+    $null = Save-Commit 'configured project'
+    $null = Invoke-GitQuiet branch -f main HEAD
+    Assert-Run 'init has no reminders in a configured project' 0 '(?s)^(?!.*\[TODO\]).*initialization complete' 'init.ps1'
+    Write-RepoFile 'harness.config.json' '{ "buildCommand": "git --version" }'
+    Assert-Run 'init outside Template Mode still passes and names a missing testCommand' 0 '(?s)Not set in harness\.config\.json: testCommand\..*initialization complete' 'init.ps1'
+    Write-RepoFile 'harness.config.json' '{ "testCommand": "git --version" }'
+    Assert-Run 'init outside Template Mode still fails without buildCommand' 1 '(?s)^(?!.*initialization complete).*buildCommand is not configured' 'init.ps1'
+
     # --- CI workflow: a later script in the same step would overwrite the exit code of an earlier one ---
     $ci = [System.IO.File]::ReadAllText((Join-Path $work '.github/workflows/ci-pr.yml'))
     $shared = @(($ci -split '(?m)^\s+- name:') | Where-Object { [regex]::Matches($_, '(?m)^\s*(run:\s*)?\./scripts/\S+\.ps1').Count -gt 1 })

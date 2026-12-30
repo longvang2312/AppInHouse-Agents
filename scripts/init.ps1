@@ -4,7 +4,7 @@
     1. Syncs local IDE skill adapters (.agents/skills, .claude/skills, .cursor/skills, .github/skills).
     2. Runs adapter smoke verification (verify-adapters.ps1).
     3. Runs preflight validation (preflight.ps1).
-    4. Checks whether project knowledge placeholders still need to be filled in.
+    4. Reminds of project knowledge placeholders and of an empty buildCommand/testCommand (information only).
     Compatible with Windows PowerShell 5.1 and PowerShell 7+ (pwsh).
 
 .EXAMPLE
@@ -47,7 +47,15 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 # 4. Friendly onboarding check for template placeholders
 $overview = Join-Path $repoRoot '.agent\knowledge\01-project-overview.md'
 if ((Test-Path $overview) -and ((Get-Content -Path $overview -Raw -Encoding UTF8) -match '<Project Name>')) {
-    Write-Host "`n[TODO] Fill in .agent/knowledge/01-project-overview.md, 02-tech-stack.md, and buildCommand/testCommand in harness.config.json." -ForegroundColor Yellow
+    Write-Host "`n[TODO] Fill in .agent/knowledge/01-project-overview.md and 02-tech-stack.md, including its readiness checklist, before you leave Template Mode." -ForegroundColor Yellow
+}
+
+# 5. Commands still missing in harness.config.json. Information only: preflight decides what fails.
+. (Join-Path $PSScriptRoot 'lib\harness-common.ps1')
+$config = Get-HarnessConfig -Root $repoRoot
+$missing = @(@('buildCommand', 'testCommand') | Where-Object { -not $config[$_] })
+if ($missing.Count -gt 0) {
+    Write-Host "`n[TODO] Not set in harness.config.json: $($missing -join ', '). Outside Template Mode, 'preflight.ps1 -Test' fails without it." -ForegroundColor Yellow
 }
 
 Write-Host "`nWorkspace initialization complete." -ForegroundColor Green

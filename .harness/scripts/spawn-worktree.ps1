@@ -59,9 +59,12 @@ if (-not (Test-Path $handoffsRoot)) { Stop-Spawn "Tasks directory not found: $ha
 $targetFile = $null
 $targetMeta = $null
 $allLocal = @()
+$allStatuses = @('PENDING', 'APPROVED') + $HarnessHoldingStatuses + $HarnessClosedStatuses
+$unknown = @() # tasks whose status cannot be read: they may be open
 foreach ($f in @(Get-ChildItem -Path $handoffsRoot -Recurse -Filter '*.md' | Where-Object { $_.Name -notmatch $HarnessTemplateRegex } | Sort-Object FullName)) {
     $rel = $f.FullName.Substring($repoRoot.Length + 1).Replace('\', '/')
     $meta = Parse-HandoffFrontmatter ([System.IO.File]::ReadAllText($f.FullName))
+    if ($null -eq $meta -or $meta['status'] -notin $allStatuses) { $unknown += $rel }
     if ($null -eq $meta) { continue }
     $obj = [pscustomobject]@{ File = $f; RelPath = $rel; Meta = $meta }
     $allLocal += $obj
@@ -96,6 +99,7 @@ if ($dirtyInputs.Count -gt 0) {
 # and committed together, so the next one to start is still PENDING.
 $openStatuses = @('PENDING') + $HarnessHoldingStatuses
 $myPrefixes = @(Get-PatternPrefixes -Patterns $targetMeta['owned_paths'] -TaskRelPath $targetFile.RelPath)
+if ($unknown.Count -gt 0) { Stop-Spawn "Cannot read the status of $($unknown -join ', '), so it is not known whether that task is open. Run $($HarnessPaths.Scripts)/validate-handoff.ps1 and correct the file first." }
 $openOthers = New-Object System.Collections.Generic.List[object]
 foreach ($item in $allLocal) {
     if ($item.RelPath -ieq $targetFile.RelPath -or $item.Meta['task_id'] -ieq $taskId -or $item.Meta['task_id'] -ieq $targetMeta['supersedes']) { continue }
@@ -104,11 +108,18 @@ foreach ($item in $allLocal) {
     }
 }
 $refs = @(Invoke-GitQuiet -C $repoRoot for-each-ref --no-merged HEAD '--format=%(refname)' refs/heads refs/remotes | Where-Object { $_ -and $_ -notmatch '/HEAD$' })
+# A task that is finished on any branch is finished; other branches may still have an older copy, unless it was reopened
+# there. The same rule as Get-HeldElsewhere in validate-handoff.ps1.
+$ended = "^status: *.?($((@('APPROVED') + $HarnessClosedStatuses) -join '|'))"
+$done = @(foreach ($ref in @('HEAD') + @(Invoke-GitQuiet -C $repoRoot for-each-ref '--format=%(refname)' refs/heads refs/remotes | Where-Object { $_ -and $_ -notmatch '/HEAD$' })) {
+    Invoke-GitQuiet -C $repoRoot grep -l -E $ended $ref '--' $HarnessPaths.Handoffs | ForEach-Object { ($_ -split ':', 2)[1] }
+}) | Select-Object -Unique
 foreach ($ref in $refs) {
     $hits = @(Invoke-GitQuiet -C $repoRoot grep -l -E "^status: *.?($($openStatuses -join '|'))" $ref '--' $HarnessPaths.Handoffs | Where-Object { $_ -match '\.md$' -and $_ -notmatch $HarnessTemplateRegex })
     foreach ($hit in $hits) {
         $r, $p = $hit -split ':', 2
         if ($p -ieq $targetFile.RelPath) { continue }
+        if ($done -contains $p -and -not (Invoke-GitQuiet -C $repoRoot log -1 --format=%H -G $ended $r '--' $p)) { continue }
         $txt = @(Invoke-GitQuiet -C $repoRoot show "${r}:$p") -join "`n"
         $om = Parse-HandoffFrontmatter $txt
         if ($null -eq $om -or $om['task_id'] -ieq $taskId -or $om['task_id'] -ieq $targetMeta['supersedes']) { continue }

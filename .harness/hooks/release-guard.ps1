@@ -51,18 +51,33 @@ function Convert-DotPath {
 function Test-WritesHarnessFolder {
     param([string]$Command)
     if ($Command -notmatch '\.harness') { return $false }
+    # The folder of another project below /tmp is none of our business
+    $here = $repoRoot.Replace('\', '/')
+    if ($Command -match '^\s*(?:cd|pushd)\s+["'']?(?<at>/tmp/[^\s"'';&|]+)["'']?\s*(?:&&|;)(?<rest>[\s\S]*)$' -and -not "$here/".StartsWith($Matches['at'].TrimEnd('/') + '/') -and
+        $Matches['rest'] -notmatch '\b(?:cd|pushd|popd)\b|\.\.[\\/]' -and $Matches['rest'] -notmatch '[\s"''](?!/tmp/)(?:/|[A-Za-z]:[\\/])\S*\.harness') { return $false }
+    if (-not $here.StartsWith('/tmp/')) { $Command = [regex]::Replace($Command, '(?<=\b(?:rm|rmdir|mkdir|ls)\s(?:[^;&|\r\n]*\s)?["'']?)/tmp/[^\s"'';&|]*\.harness(?=[\\/\s"'';&|)]|$)', '/tmp/other') }
     $folder = '(?:(?<=[\s"''\\/=])|^)\.harness(?:[\\/]+[^\s\\/"'']*[*?][^\s\\/"'']*|[\\/]*)["'']?(?=[\s)]|$)'
     $change = 'rm|rmdir|rd|del|erase|ri|mv|move|mi|ren|rni|Remove-Item|Move-Item|Rename-Item|tee|truncate|Set-Content|Add-Content|Clear-Content|Out-File'
     $copy = 'cp|copy|cpi|Copy-Item|ln|install|rsync|robocopy|xcopy'
+    if ($Command -match "(?:rmtree|copytree|rmSync|cpSync|renameSync|shutil\.move|os\.(?:rename|replace)|Directory\]::(?:Delete|Move))\w*\([^)]*[`"'][^`"']*(?<![\w-])\.harness[\\/]?[`"']") { return $true }
     $text = [regex]::Replace($Command, '"[^"]*"|''[^'']*''', { param($m) $m.Value -replace '[;&|{}\r\n]', '_' })
+    # Files listed from the folder and changed behind the pipe
+    if ($text -match "$folder[^;&\r\n]*\|\s*xargs\s(?:[^;&|\r\n]*[\s/])?(?:rm|mv|truncate|(?:sed|perl)\s(?:[^;&|\r\n]*\s)?-\w*i)") { return $true }
+    $inside = $false # behind 'cd .harness'
     foreach ($segment in ($text -split '\r?\n|[;&|{}]')) {
+        if ($segment -match '^\s*\(?\s*(?:cd|pushd|sl|chdir|Set-Location|Push-Location)\s') { $inside = $segment -match "$folder[\s)]*$"; continue }
+        if ($inside -and ($segment -match "^\s*(?:sudo\s+)?(?:$change)\s(?:.*\s)?(?:\./)?(?:\*|\.)[\s)]*$" -or $segment -match "^\s*(?:sudo\s+)?(?:$copy)\s.*\s\./?[\s)]*$" -or
+                $segment -match '^\s*git\s.*\b(?:checkout|restore)\s.*\s\.[\s)]*$' -or $segment -match '^\s*(?:tar\s+(?:-\w*|--)?\w*x|unzip\s)')) { return $true }
         if ($segment -notmatch '\.harness') { continue }
         $words = $segment -replace '^\s*(?:(?:sudo|command|env|exec|time|then|do|else)\s+|\w+=\S*\s+)*', ''
         if ($words -match "^\(?\s*(?:$change)\s.{0,500}?$folder" -or
             $words -match "^\(?\s*(?:sed|perl)\s(?:.{0,500}?\s)?(?:-\w*i|--in-place).{0,500}?$folder" -or
             $words -match "^\(?\s*git\s.{0,500}?\b(?:checkout|restore|rm|mv)\s.{0,500}?$folder" -or
-            $words -match "^\(?\s*(?:$copy)\s.{0,500}?$folder[\s)]*$" -or
-            $words -match "^\(?\s*(?:$copy)\s.{0,500}?-(?:Destination|t)\s+[`"']?$folder" -or
+            $words -match "^\(?\s*(?:$copy)\s.{0,500}?\S\s+[`"']?[^\s`"']*$folder(?:\s+(?:-[\w-]+|/\w+))*[\s)]*$" -or
+            $words -match "^\(?\s*(?:$copy)\s.{0,500}?-(?:Destination|t)\s+[`"']?[^\s`"']{0,300}?$folder" -or
+            $words -match "^\(?\s*(?:$copy)\s.{0,500}?$folder\s+\.[\\/]?[\s)]*$" -or
+            $words -match "^\(?\s*(?:tar\s.{0,500}?(?:-C|--directory)[\s=]*|unzip\s.{0,500}?-d\s*|7z\s.{0,500}?-o|Expand-Archive\s.{0,500}?-DestinationPath\s+)[`"']?[^\s`"']{0,300}?$folder" -and $words -notmatch '^\(?\s*tar\s+-?-?(?:\w*c|create)' -or
+            $words -match "^\(?\s*find\s.{0,500}?$folder.*\s-(?:delete\b|(?:exec|execdir|ok)\s+(?:\S*/)?(?:rm|mv|sed|perl|truncate)\b)" -or
             $segment -match ">\s*[`"']?[^\s]{0,300}$folder") { return $true }
     }
     return $false
@@ -170,14 +185,14 @@ try {
 
     $install = Get-InstallCommand $command
     if ($install) { Request-Confirmation "This installs a tool or adds a dependency, which needs the user's consent: $install" }
-    $command = Convert-DotPath (Remove-PathQuotes $command)
+    $command = Convert-DotPath (Remove-PathQuotes (Join-CodePaths $command))
     # Inside .harness/ the config and the installer go by short names: 'cd .harness && sed -i ... config.json',
     # 'cp /tmp/config.json .harness/', or a shell that already is in that folder
     $inHarness = "$($payload.cwd)" -match '[\\/]\.harness([\\/]|$)' -or $command -match '\.harness([\\/]+scripts)?[\\/]*["'']?(?=[\s;&|)]|$)' -or
         $command -match '\b(?:cd|pushd|chdir|sl|Set-Location|Push-Location)\s[^;&|\r\n]{0,300}\.harness[\\/]'
     if (-not $inHarness -and $command -notmatch 'git|gh|/merge|harness|\.claude') { exit 0 }
 
-    $writes = '>|\bsed\s+(-\S+\s+)*(-\S*i|--in-place)|\b(perl|python\d?|py|node|jq|tee|cp|mv|rm|sc|Copy-Item|Move-Item|Remove-Item|Set-Content|Add-Content|Out-File)\b|WriteAll|\bgit\b.*\b(checkout|restore)\b'
+    $writes = '>|\bsed\s+(-\S+\s+)*(-\S*i|--in-place)|\b(perl|python\d?|py|node|jq|tee|cp|mv|rm|sc|Copy-Item|Move-Item|Remove-Item|Set-Content|Add-Content|Out-File)\b|WriteAll|\bgit\b.*\b(checkout|restore)\b|\bcurl\s(.*\s)?(-\w*o|--output)\b|\bdd\s.*\bof=|\binstall\s+-m|\bpatch\s|\byq\s.*-i|\b(ln|rsync|truncate)\s'
     $config = $HarnessPathRegex.Config.Replace('/', '[\\/]+(?:\.[\\/]+)*')
     $installer = '\.harness[\\/]+scripts[\\/]+install\.ps1\b'
     if ($inHarness) { $config += '|(?<![\w-])config\.json\b'; $installer += '|(?<![\w-])install\.ps1\b' }

@@ -145,6 +145,31 @@ $null = Invoke-GitQuiet checkout -q feat/case
 Assert-Run 'spawn-worktree: a PENDING task on another branch is open too' 1 "T-022 \(PENDING, branch 'feat/old'\)" 'spawn-worktree.ps1' @('-Task', 'T-020')
 $null = Invoke-GitQuiet branch -q -D feat/old
 
+# Closed on this branch: the older copy on a branch that is not merged holds nothing. Reopened there, it does
+$closed = '.harness/state/tasks/T-023-demo.md'
+Write-Handoff -Id T-023 -ExtraOwnedPath 'src/orders/c.txt'; $null = Save-Commit 'T-023 works'
+$null = Invoke-GitQuiet checkout -q -b feat/copy
+Write-RepoFile 'src/core/y.txt' 'y'; $null = Save-Commit 'other work'
+$null = Invoke-GitQuiet checkout -q feat/case
+Edit-RepoFile $closed '(?m)^status: .*$' 'status: CANCELLED'; $null = Save-Commit 'T-023 closed'
+Assert-Run 'spawn-worktree: an outdated IN_PROGRESS copy of a closed task is ignored' 1 "Base ref 'no-such-ref' does not exist" 'spawn-worktree.ps1' @('-Task', 'T-020', '-BaseRef', 'no-such-ref')
+$null = Invoke-GitQuiet checkout -q feat/copy
+Edit-RepoFile $closed '(?m)^status: .*$' 'status: APPROVED'; $null = Save-Commit 'finished there'
+Edit-RepoFile $closed '(?m)^status: .*$' 'status: IN_PROGRESS'; $null = Save-Commit 'reopened there'
+$null = Invoke-GitQuiet checkout -q feat/case
+Assert-Run 'spawn-worktree: a task reopened on another branch is open' 1 "T-023 \(IN_PROGRESS, branch 'feat/copy'\)" 'spawn-worktree.ps1' @('-Task', 'T-020')
+$null = Invoke-GitQuiet branch -q -D feat/copy
+Remove-Item (Join-Path $work $closed); $null = Save-Commit 'without T-023'
+
+# A task whose status cannot be read may be open
+$good = [System.IO.File]::ReadAllText((Join-Path $work $other))
+foreach ($bad in @(@('(?m)^status: .*$', '"status": "IN_PROGRESS"'), @('(?m)^status: .*$', 'status: WORKING'), @('(?s)\A---\r?\n', ''))) {
+    Edit-RepoFile $other $bad[0] $bad[1]; $null = Save-Commit 'unreadable'
+    Assert-Run "spawn-worktree stops when a status cannot be read: '$($bad[1])'" 1 'Cannot read the status of .harness/state/tasks/T-021-demo\.md' 'spawn-worktree.ps1' @('-Task', 'T-020')
+    Write-RepoFile $other $good
+}
+$null = Save-Commit 'readable'
+
 # owned_paths that cannot be read must not look like 'no overlap'
 Write-Handoff -Id T-020 -Status PENDING -Confirmed '' -ExtraOwnedPath 'src/orders/**'
 Write-Handoff -Id T-021 -ExtraOwnedPath 'src/orders/api/**'; $null = Save-Commit 'both open'

@@ -139,6 +139,7 @@ function Write-Handoff {
     $text = [System.IO.File]::ReadAllText((Join-Path $work ".harness/state/tasks/$Template")) -replace "`r`n", "`n"
     $text = $text.Replace('MINI-TASK-XXX', $Id).Replace('TASK-XXX', $Id).Replace('T-XXX', $Id).Replace('<module>', 'core')
     $text = $text -replace '(?m)^status: .*$', "status: $Status"
+    $text = $text -replace '(?m)^base_ref: .*$', 'base_ref: main' # a project may have set another main branch in its templates
     if ($Confirmed) { $text = $text -replace '(?m)^requirements_confirmed: null', "requirements_confirmed: $Confirmed" }
     if ($Feature) { $text = $text -replace '(?m)^feature: null', "feature: $Feature" }
     if ($InputsConfirmed) { $text = $text -replace '(?m)^inputs_confirmed: null', "inputs_confirmed: $InputsConfirmed" }

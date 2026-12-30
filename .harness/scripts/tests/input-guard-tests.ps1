@@ -135,12 +135,116 @@ $nestedAllowed += @(
     'Get-ChildItem docs -Recurse | Set-Content names.txt', 'Get-ChildItem docs -Recurse | ForEach-Object { $t = Get-Content $_.FullName; Set-Content "out/$($_.Name)" $t }', 'Get-ChildItem docs | ForEach-Object { $n = 1; Move-Item a.tmp b.tmp }', 'cp docs/*/a.md out/', 'cp -t out docs/*/a.md', 'Copy-Item docs\*\a.md -Destination out', 'cat docs/"inputs"/a.md'
     "python -c `"import os; print(open(os.path.join('docs','inputs','a.md')).read())`"", "python -c `"from pathlib import Path; print((Path('docs')/'inputs'/'a.md').read_text())`"", 'D=docs; cat $D/inputs/a.md', 'D=docs; rm $D/outputs/a.md'
 )
+# Review round 2: bulk edits and deletes, folders only the shell knows, paths put together
+$nestedBlocked += @(
+    'cd "$(dirname "$0")/.." && rm -rf docs',
+    'cd "$(dirname "$0")/../docs" && rm -rf inputs',
+    'cd $(dirname $0)/.. && rm -rf docs',
+    'cd "$(dirname "${BASH_SOURCE[0]}")/.." && rm -rf docs',
+    'cd "$SCRIPT_DIR/.." && rm -rf docs',
+    'Set-Location (Split-Path $PSScriptRoot)\..; Remove-Item docs -Recurse',
+    'cd ${ROOT:-.}/docs && rm -rf inputs',
+    'cd "$(dirname "$(pwd)")/docs" && rm -rf inputs',
+    'cd $(cd $(dirname $0); pwd)/docs && rm -rf inputs',
+    'rm -rf `pwd`/docs',
+    'rm -rf $(pwd)/docs',
+    'rm -rf "$(git rev-parse --show-toplevel)/docs"',
+    'git grep -l a docs | xargs sed -i s/a/b/',
+    'git grep -l a -- docs | xargs sed -i s/a/b/',
+    'git grep -lz a docs | xargs -0 sed -i s/a/b/',
+    'git ls-files docs | xargs sed -i s/a/b/',
+    'git ls-files docs | xargs rm',
+    'for f in $(find docs -name ''*.md''); do rm $f; done',
+    'for f in $(git ls-files docs); do sed -i s/a/b/ "$f"; done',
+    'find docs -name ''*.md'' | while read -r f; do rm "$f"; done',
+    'for f in docs/*/*.md; do echo x > "$f"; done',
+    'find . -path ''./docs/*'' -delete',
+    'find . -path ''./docs/*'' | xargs sed -i s/a/b/',
+    'find docs -type f -exec bash -c ''rm "$1"'' _ {} \;',
+    'Get-ChildItem docs -Recurse | Where-Object { $_.Extension -eq ''.md'' } | Remove-Item',
+    'Get-ChildItem docs -Recurse | Where-Object { $_.Length -gt 0 } | ForEach-Object { Set-Content $_.FullName ''x'' }',
+    'foreach ($f in (Get-ChildItem docs -Recurse)) { Remove-Item $f.FullName }',
+    'foreach ($f in (Get-ChildItem docs -Recurse)) { Set-Content $f.FullName ''x'' }',
+    '(Get-ChildItem docs -Recurse).Delete()',
+    'Get-ChildItem docs -Recurse | ForEach-Object { $_.Delete() }',
+    'Remove-Item (Get-ChildItem docs -Recurse)',
+    'sed -i s/a/b/ `grep -rl a docs`',
+    'sed -i s/a/b/ $(grep -rl a docs)',
+    '$d = Join-Path $PWD ''docs''; Remove-Item $d/inputs/a.md',
+    'Join-Path docs inputs | Remove-Item -Recurse',
+    'Remove-Item (Join-Path docs inputs) -Recurse',
+    '[IO.File]::Delete([IO.Path]::Combine(''docs'',''inputs'',''a.md''))',
+    'node -e "const p=require(''path''); fs.rmSync(p.join(''docs'',''inputs''))"',
+    'D=docs; rm -rf $D',
+    'F=docs/inputs/a.md; echo x > $F',
+    'env -C docs rm -rf inputs',
+    'for f in docs/inputs/*; do sed -i s/a/b/ "$f"; done',
+    'for f in docs/inputs/*.md; do echo x > $f; done',
+    'ls docs/inputs/*.md | while read f; do rm "$f"; done',
+    'sed -i ''s/a/b/w docs/inputs/a.md'' README.md',
+    'sed -i "s#docs/inputs#x#" docs/inputs/a.md'
+)
+$nestedAllowed += @(
+    'T=$(mktemp -d); cd $T && rm -rf docs',
+    'T="$(mktemp -d)"; rm -rf "$T/docs"',
+    'cd "$TEMP" && rm -rf docs',
+    'rm -rf "$TMPDIR/docs"',
+    'rm -rf $OUT/docs',
+    'OUT=build; rm -rf "$OUT/docs"',
+    'cd "$CLAUDE_PROJECT_DIR/.." && rm -rf docs',
+    'cd "$(dirname "$0")/.." && rm -rf build && ls docs',
+    'sed -i "s#docs/inputs#x#" README.md',
+    'sed -i ''s/docs\/a/b/g'' README.md',
+    'git grep -l docs | xargs sed -i s/a/b/',
+    'git grep -l a docs | xargs cat',
+    'git ls-files docs | xargs wc -l',
+    'git grep -l a src | xargs sed -i s/a/b/',
+    'for f in $(find docs -name ''*.md''); do cat $f; done',
+    'for f in $(find src -name ''*.md''); do rm $f; done',
+    'find docs -name ''*.md'' | while read -r f; do wc -l "$f"; done',
+    'find . -path ''./docs/*'' -name ''*.md''',
+    'find . -path ''./docs/outputs/*'' -delete',
+    'find . -not -path ''./docs/*'' -name ''*.tmp'' -delete',
+    'find docs -type f -exec bash -c ''wc -l "$1"'' _ {} \;',
+    'Get-ChildItem docs -Recurse | Where-Object { $_.Extension -eq ''.md'' } | Select-Object Name',
+    'Get-ChildItem docs | Where-Object { $_.Name } | ForEach-Object { Remove-Item tmp.txt }',
+    'Get-ChildItem docs; Get-ChildItem build | Remove-Item',
+    'foreach ($f in (Get-ChildItem docs -Recurse)) { Get-Content $f.FullName }',
+    '(Get-ChildItem docs -Recurse).Count',
+    'cat $(grep -rl a docs)',
+    'Join-Path docs inputs | Get-ChildItem',
+    'Get-ChildItem (Join-Path docs inputs)',
+    'D=docs; ls $D',
+    'F=docs/inputs/a.md; cat $F > out.txt',
+    'env -C docs ls inputs',
+    'for f in docs/inputs/*; do sed -n 1p "$f"; done',
+    'ls docs/inputs/*.md | while read f; do cat "$f"; done'
+)
 foreach ($c in $nestedBlocked) { Assert "should block for a nested folder: $c" (Test-CommandWritesInput $c) }
 foreach ($c in $nestedAllowed) { Assert "should allow for a nested folder: $c" (-not (Test-CommandWritesInput $c)) }
 foreach ($c in @('git clean -fd docs', 'git checkout -- docs', 'git checkout docs', 'git restore docs', 'git restore ./docs/', 'git stash push -- docs', 'git stash push -u docs', 'git clean -fd docs/*', 'git add docs && git stash')) { Assert "should count as discarding for a nested folder: $c" ([bool](Get-CommandDiscards $c)) }
 Assert 'new documents added with their parent folder count as lost' ((Get-CommandDiscards 'git add docs && git stash') -eq 'untracked')
 foreach ($c in @('git clean -fd docs/outputs', 'git clean -fd -e docs/inputs docs', 'git clean -fd -e docs', 'git clean -fdn docs', 'git restore docs/outputs', 'git restore --staged docs', 'git checkout -- docs/a.md', 'git stash push -- docs/outputs', 'git switch docs')) { Assert "should not count as discarding for a nested folder: $c" (-not (Get-CommandDiscards $c)) }
 foreach ($c in @($discards)) { Assert "should still count as discarding: $c" ([bool](Get-CommandDiscards $c)) }
+# The folder of the project may have special characters in its name
+$realRoot = $HarnessRoot
+foreach ($name in @("O'Brien", 'app (1)', 'a & b', 'a;b', '{x}', 'a,b', 'a$b [1]')) {
+    $HarnessRoot = "C:/work/$name"
+    foreach ($c in @("rm -rf `"$HarnessRoot/docs`"", "cd `"$HarnessRoot`" && rm -rf docs", "cd `"$HarnessRoot/docs`"; rm -rf *", "cd `"$HarnessRoot/docs`"; rm -rf inputs")) {
+        if ($name -match '\$') { $c = $c.Replace('$', '\$') }
+        Assert "should block below '$name': $c" (Test-CommandWritesInput $c)
+    }
+    Assert "should allow below '$name'" (-not (Test-CommandWritesInput "cd `"$HarnessRoot`" && rm -rf build && ls docs"))
+}
+$HarnessRoot = $realRoot
+# A hook that takes too long does not block. Bounds are generous: they catch exponential and quadratic growth only
+foreach ($slow in @(('../' * 40), ('../' * 10000), ('A=1 ' * 6000), ('then ' * 6000), ('cd $( ' * 3000))) {
+    $clock = [System.Diagnostics.Stopwatch]::StartNew()
+    $answer = Test-CommandWritesInput "ls $slow`nrm -rf docs/inputs"
+    $slowName = "$($slow.Substring(0, 5).Trim()) x $($slow.Length)"
+    Assert "a long command is still blocked: $slowName" $answer
+    Assert "a long command is checked in time: $slowName ($([int]$clock.Elapsed.TotalSeconds) s)" ($clock.Elapsed.TotalSeconds -lt 15)
+}
 Assert 'a path with .. is recognized' ((Test-InputPath 'D:\app\docs\outputs\..\inputs\a.md') -and (Test-InputPath 'docs/./inputs/a.md') -and -not (Test-InputPath 'docs/inputs/../outputs/a.md') -and -not (Test-InputPath 'D:\app\mydocs\inputs\a.md'))
 $HarnessPaths.Input = $realPath
 $HarnessPathRegex.Input = [regex]::Escape($realPath)

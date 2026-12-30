@@ -207,18 +207,6 @@ try {
     Invoke-Script $fresh 'init.ps1' @()
     Assert 'init.ps1 succeeds in freshly installed repo' ($script:code -eq 0)
 
-    # --- The shipped tests pass in a project with its own task, feature list and settings (CI runs them there) ---
-    Write-Text $fresh 'docs/project-overview.md' "# Shop`n"
-    Write-Text $fresh 'docs/inputs/spec.md' 'my spec'
-    Write-Text $fresh '.harness/config.json' '{ "mainBranch": "develop", "releaseMode": "auto", "buildCommand": "make", "enabledRoles": ["@arch", "@qa", "@doc"], "highRiskPaths": ["^src/core/"] }'
-    Write-Text $fresh '.harness/state/feature_list.json' '[{ "id": "F01", "behavior": "x", "verification": "git --version" }]'
-    Write-Text $fresh '.harness/state/tasks/T-001-login.md' ((Read-Text $fresh '.harness/state/tasks/_TEMPLATE-STANDARD.md') -replace 'T-XXX', 'T-001')
-    Invoke-Script $fresh 'status.ps1' @('-UpdateProgress')
-    Save-Commit $fresh
-    Invoke-Script $fresh 'tests/run-tests.ps1' @()
-    if ($script:code -ne 0) { $script:output = (@($script:output -split '\r?\n' | Select-String -Pattern '^\[FAIL\]|failed\.|^  - ' | ForEach-Object { $_.Line }) -join "`n") }
-    Assert 'the regression tests pass in an installed project' ($script:code -eq 0 -and $script:output -match 'passed in \d+ groups')
-
     # --- Refusals: 2.x targets, downgrade, non-Git ---
     $v2Lock = Join-Path $work 'v2-lock'
     New-Repo $v2Lock

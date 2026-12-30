@@ -73,7 +73,7 @@ The prompts below are for running each step yourself.
 
 ### Step B — Implement the Task
 Prompt `@be`, `@db`, or `@fe` (or combine them):
-> `@be @db Implement .harness/state/tasks/T-001-*.md strictly within its YAML owned_paths, including any README.md update it lists. Commit your code, run .harness/scripts/preflight.ps1 -Test and .harness/scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit, record verification.commit + verification.preflight: PASSED and Section 4 evidence, then commit the handoff and set status: READY_FOR_REVIEW.`
+> `@be @db Implement .harness/state/tasks/T-001-*.md strictly within its YAML owned_paths, including any README.md update it lists. Commit your code, run .harness/scripts/preflight.ps1 -Test and .harness/scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit, record verification.commit + verification.preflight: PASSED and Section 4 evidence, set status: READY_FOR_REVIEW, run .harness/scripts/status.ps1 -UpdateProgress, then commit the handoff and progress.md.`
 
 > **Tools**: agents use only what is installed. If something is missing, they stop and ask with the exact install command; what they could not check is reported as `NOT VERIFIED`. In Claude Code, install commands also show a confirmation.
 >

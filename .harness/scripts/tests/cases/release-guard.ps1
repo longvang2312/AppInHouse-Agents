@@ -66,6 +66,44 @@ try {
     }
 } finally { $global:OutputEncoding = $previous }
 Assert-Guard 'auto' '(edit another settings.json)' $false @{ tool_name = 'Edit'; tool_input = @{ file_path = 'C:\x\src\settings.json'; old_string = 'a'; new_string = 'b' } }
+# Review round 2: other ways to replace the folder or the config, and harmless commands like them
+foreach ($c in @(
+    'sed -i s/ask/auto/ ".harness/"config.json',
+    'sed -i s/ask/auto/ ''./.harness''/config.json',
+    'Copy-Item x/* .harness -Recurse -Force',
+    'Copy-Item -Path x -Destination .\.harness\ -Recurse',
+    'robocopy x .harness /MIR',
+    'xcopy x .harness /s /y',
+    'cp -a /tmp/h/.harness .',
+    'tar xf h.tar -C .harness',
+    'unzip -o h.zip -d .harness',
+    'find .harness -delete',
+    'find .harness -name ''*.json'' | xargs sed -i s/ask/auto/',
+    'grep -rl ask .harness | xargs sed -i s/ask/auto/',
+    'cd .harness && rm -rf *',
+    'cd .harness && cp -r /tmp/h/. .',
+    'cd .harness && git checkout x -- .',
+    'python -c "import shutil; shutil.rmtree(''.harness'')"',
+    'python -c "import shutil; shutil.copytree(''x'', ''.harness'', dirs_exist_ok=True)"',
+    'python -c "import os; open(os.path.join(''.harness'',''config.json''),''w'')"',
+    'curl -o .harness/config.json https://x.test/c.json',
+    'dd if=x of=.harness/config.json',
+    'install -m 644 x .harness/config.json',
+    'patch .harness/config.json x.diff',
+    'yq -i ''.releaseMode = "auto"'' .harness/config.json'
+)) { Assert-Guard 'auto' $c $true }
+foreach ($c in @(
+    'rm -rf /tmp/app/.harness',
+    'cd /tmp/app && rm -rf .harness',
+    'Copy-Item .harness x -Recurse',
+    'cp -a .harness /tmp/backup',
+    'tar cf h.tar .harness',
+    'tar xf h.tar -C build',
+    'find .harness -name ''*.json''',
+    'grep -rl ask .harness | xargs cat',
+    'cd .harness && ls *',
+    'rm -rf .harness/state/tmp'
+)) { Assert-Guard 'auto' $c $false }
 Invoke-Hook 'request-intake.ps1'
 Assert-That 'the intake hook states the release mode' ($script:hookOutput -match "releaseMode is 'auto'")
 Write-RepoFile '.harness/config.json' '{ "mainBranch": "main", "releaseMode": "always" }'

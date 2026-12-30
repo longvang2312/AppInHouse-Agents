@@ -2,6 +2,9 @@
 # Run by run-tests.ps1 in a temporary repository of its own; not a script to start directly.
 
 # --- 3-round circuit breaker ---
+# INSTALL.md: a project with another main branch changes base_ref in both templates. The tests must not depend on it
+foreach ($template in @('_TEMPLATE-STANDARD.md', '_TEMPLATE-FAST.md')) { Edit-RepoFile ".harness/state/tasks/$template" '(?m)^base_ref: .*$' 'base_ref: develop' }
+$null = Save-Commit 'another main branch in the templates'
 Start-Case
 $rounds = "review_history:`n" + ((1..3 | ForEach-Object { "  - round: $_`n    reviewer: `"@qa`"`n    commit: abcdef1`n    result: CHANGES_REQUESTED`n    blockers: 1`n    majors: 0" }) -join "`n")
 Write-Handoff -Status CHANGES_REQUESTED

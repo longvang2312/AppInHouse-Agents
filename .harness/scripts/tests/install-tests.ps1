@@ -61,7 +61,7 @@ try {
         # LF, as Git stores it: file ids are compared with the template's history
         Write-Text $template $rel ([System.IO.File]::ReadAllText($src) -replace "`r`n", "`n")
     }
-    Write-Text $template '.harness/VERSION' "2.5.0`n"
+    Write-Text $template '.harness/VERSION' "3.0.0`n"
     Write-Text $template 'docs/obsolete.md' "old`n"
     Write-Text $template 'docs/obsolete-edited.md' "old`n"
     Save-Commit $template
@@ -80,7 +80,7 @@ try {
     Assert 'dry run writes nothing' ($script:code -eq 0 -and @(Invoke-GitQuiet -C $app status --porcelain).Count -eq 0)
 
     Invoke-Script $template 'install.ps1' @('-Target', $app)
-    Assert 'install succeeds and records the version' ($script:code -eq 0 -and (Read-Text $app '.harness-lock').StartsWith("version 2.5.0`n"))
+    Assert 'install succeeds and records the version' ($script:code -eq 0 -and (Read-Text $app '.harness-lock').StartsWith("version 3.0.0`n"))
     Assert 'without -Mode and without a console, releaseMode is ask' ($script:output -match 'Release mode: ask' -and (Read-Text $app '.harness/config.json') -match '"releaseMode": "ask"')
     Assert 'existing project files are untouched' ((Read-Text $app 'README.md') -eq 'my app' -and (Read-Text $app 'CLAUDE.md') -eq 'my own rules' -and (Read-Text $app '.harness/state/progress.md') -eq 'my progress')
     Assert 'an existing docs/inputs/ is left alone' (@(Get-ChildItem (Join-Path $app 'docs/inputs') -Force).Count -eq 1 -and (Test-File $template 'docs/inputs/README.md'))
@@ -115,16 +115,16 @@ try {
     Remove-Item (Join-Path $app '.cursor') -Recurse -Force
     Save-Commit $app
 
-    Write-Text $template '.harness/VERSION' "2.6.0`n"
-    foreach ($rel in @('AGENTS.md', 'GEMINI.md', '.harness/config.json', '.cursor/commands/plan-wave.md', '.harness/guide/QUALITY-TEMPLATE.md')) { Write-Text $template $rel ((Read-Text $template $rel) + "new in 2.6`n") }
+    Write-Text $template '.harness/VERSION' "3.1.0`n"
+    foreach ($rel in @('AGENTS.md', 'GEMINI.md', '.harness/config.json', '.cursor/commands/plan-wave.md', '.harness/guide/QUALITY-TEMPLATE.md')) { Write-Text $template $rel ((Read-Text $template $rel) + "new in 3.1`n") }
     Write-Text $template 'docs/added.md' "new`n"
     Remove-Item (Join-Path $template 'docs/obsolete.md'), (Join-Path $template 'docs/obsolete-edited.md')
     Save-Commit $template
 
     Invoke-Script $template 'install.ps1' @('-Target', $app)
-    Assert 'update succeeds and records the new version' ($script:code -eq 0 -and (Read-Text $app '.harness-lock').StartsWith("version 2.6.0`n"))
+    Assert 'update succeeds and records the new version' ($script:code -eq 0 -and (Read-Text $app '.harness-lock').StartsWith("version 3.1.0`n"))
     Assert 'unedited files are updated, even with CRLF line endings' ((Read-Text $app 'AGENTS.md') -eq (Read-Text $template 'AGENTS.md') -and (Test-File $app 'docs/added.md'))
-    Assert 'an update renews the quality template and leaves the scores of the project alone' ((Test-File $app '.harness/guide/QUALITY-TEMPLATE.md') -and (Read-Text $app '.harness/guide/QUALITY-TEMPLATE.md').EndsWith("new in 2.6`n") -and (Read-Text $app 'docs/QUALITY.md') -eq 'my scores')
+    Assert 'an update renews the quality template and leaves the scores of the project alone' ((Test-File $app '.harness/guide/QUALITY-TEMPLATE.md') -and (Read-Text $app '.harness/guide/QUALITY-TEMPLATE.md').EndsWith("new in 3.1`n") -and (Read-Text $app 'docs/QUALITY.md') -eq 'my scores')
     Assert 'edited files are kept' ((Read-Text $app '.windsurfrules') -like 'customized*' -and (Read-Text $app 'GEMINI.md') -like 'customized*' -and (Read-Text $app 'CLAUDE.md') -eq 'my own rules + see AGENTS.md')
     Assert '.harness-new appears only where both sides changed' ((Test-File $app 'GEMINI.md.harness-new') -and -not (Test-File $app '.windsurfrules.harness-new') -and -not (Test-File $app 'CLAUDE.md.harness-new'))
     Assert 'project settings are never updated' ((Read-Text $app '.harness/config.json') -eq '{ "buildCommand": "make" }')
@@ -171,7 +171,7 @@ try {
     # --- Repository created from an older template, before .harness-lock existed ---
     $legacy = Join-Path $work 'legacy'
     New-Repo $legacy
-    Write-Text $legacy 'AGENTS.md' ((Read-Text $template 'AGENTS.md') -replace "new in 2\.6`n$", '')
+    Write-Text $legacy 'AGENTS.md' ((Read-Text $template 'AGENTS.md') -replace "new in 3\.1`n$", '')
     Write-Text $legacy 'GEMINI.md' 'customized'
     Save-Commit $legacy
     Invoke-Script $template 'install.ps1' @('-Target', $legacy)
@@ -183,14 +183,46 @@ try {
     $victims = @((Join-Path $work 'nested/outside.txt'), (Join-Path $work 'nested/absolute.txt'))
     foreach ($victim in $victims) { [System.IO.File]::WriteAllText($victim, 'x') }
     $id = Invoke-GitQuiet hash-object $victims[0]
-    Write-Text $tampered '.harness-lock' "version 2.4.0`n$id ..\outside.txt`n$id ../outside.txt`n$id $($victims[1])`n$id C:\temp\x`n"
+    Write-Text $tampered '.harness-lock' "version 3.0.0`n$id ..\outside.txt`n$id ../outside.txt`n$id $($victims[1])`n$id C:\temp\x`n"
     Save-Commit $tampered
     Invoke-Script $template 'install.ps1' @('-Target', $tampered)
     Assert 'unsafe paths in .harness-lock are ignored' ($script:code -eq 0 -and [regex]::Matches($script:output, 'Ignored unsafe path').Count -eq 4 -and (Test-Path $victims[0]) -and (Test-Path $victims[1]))
     Assert 'a new .gitignore is reported as added' ($script:output -match '(?s)Added \(\d+\):.*\.gitignore.*?\d+ added, 0 updated')
 
-    # --- Refusals ---
-    Write-Text $template '.harness/VERSION' "2.5.9`n"; Save-Commit $template
+    # --- Existing docs/ files are preserved, and existing project-overview.md triggers a warning ---
+    $withDocs = Join-Path $work 'with-docs'
+    New-Repo $withDocs
+    Write-Text $withDocs 'docs/project-overview.md' "# My Real App`n"
+    Write-Text $withDocs 'docs/decisions/README.md' "# My Decisions`n"
+    Write-Text $withDocs 'docs/notes.md' "keep me`n"
+    Save-Commit $withDocs
+    Invoke-Script $template 'install.ps1' @('-Target', $withDocs, '-Mode', 'ask')
+    Assert 'existing docs/ files are untouched and project-overview warning is printed' ($script:code -eq 0 -and $script:output -match 'Template Mode will be OFF immediately' -and (Read-Text $withDocs 'docs/project-overview.md') -eq "# My Real App`n" -and (Read-Text $withDocs 'docs/decisions/README.md') -eq "# My Decisions`n" -and (Read-Text $withDocs 'docs/notes.md') -eq "keep me`n")
+
+    # --- Fresh install into an empty repo initializes cleanly ---
+    $fresh = Join-Path $work 'fresh'
+    New-Repo $fresh; Save-Commit $fresh
+    Invoke-Script $template 'install.ps1' @('-Target', $fresh, '-Mode', 'ask')
+    Assert 'fresh install into empty repo succeeds' ($script:code -eq 0)
+    Invoke-Script $fresh 'init.ps1' @()
+    Assert 'init.ps1 succeeds in freshly installed repo' ($script:code -eq 0)
+
+    # --- Refusals: 2.x targets, downgrade, non-Git ---
+    $v2Lock = Join-Path $work 'v2-lock'
+    New-Repo $v2Lock
+    Write-Text $v2Lock '.harness-lock' "version 2.21.0`n"
+    Save-Commit $v2Lock
+    Invoke-Script $template 'install.ps1' @('-Target', $v2Lock)
+    Assert 'refuses a target with a 2.x .harness-lock without changing files' ($script:code -eq 1 -and $script:output -match 'Upgrading from 2\.x to 3\.x is not supported' -and @(Invoke-GitQuiet -C $v2Lock status --porcelain).Count -eq 0)
+
+    $v2NoLock = Join-Path $work 'v2-nolock'
+    New-Repo $v2NoLock
+    Write-Text $v2NoLock 'scripts/validate-handoff.ps1' "# v2`n"
+    Save-Commit $v2NoLock
+    Invoke-Script $template 'install.ps1' @('-Target', $v2NoLock)
+    Assert 'refuses a 2.x target without a lock (scripts/validate-handoff.ps1) without changing files' ($script:code -eq 1 -and $script:output -match 'Upgrading from 2\.x to 3\.x is not supported' -and @(Invoke-GitQuiet -C $v2NoLock status --porcelain).Count -eq 0)
+
+    Write-Text $template '.harness/VERSION' "3.0.9`n"; Save-Commit $template
     Invoke-Script $template 'install.ps1' @('-Target', $app)
     Assert 'refuses to downgrade' ($script:code -eq 1 -and $script:output -match 'newer than this checkout')
     Invoke-Script $template 'install.ps1' @('-Target', $work)

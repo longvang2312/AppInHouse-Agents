@@ -40,9 +40,9 @@ $latin1 = [System.Text.Encoding]::GetEncoding(28591)
 
 # Belong to the template repository itself; never copied
 $excludePatterns = @('^README\.md$', '^INSTALL\.md$', '^\.gitignore$', '^\.github/skills/\.harness-synced$', "^$($HarnessPathRegex.Scripts)/install\.ps1$", "^$($HarnessPathRegex.Scripts)/tests/install-tests\.ps1$", "^$($HarnessPathRegex.Handoffs)/(?!(.*/)?_TEMPLATE-).*\.md$")
-# Belong to the project once created
+# Belong to the project once created (all of docs/, .harness/config.json, failure-log.md, and .harness/state/ except _TEMPLATE-*)
 $seedFiles = @('Config', 'FailureLog', 'Overview', 'TechStack' | ForEach-Object { $HarnessPathRegex[$_] + '$' })
-$seedFolders = @('Input', 'Output', 'Runbooks' | ForEach-Object { $HarnessPathRegex[$_] + '/' }) +
+$seedFolders = @('Input', 'Output', 'Runbooks', 'Decisions' | ForEach-Object { $HarnessPathRegex[$_] + '/' }) +
     "$($HarnessPathRegex.State)/(?!(.*/)?_TEMPLATE-)"
 $seedPattern = "^($(($seedFiles + $seedFolders) -join '|'))"
 $ignoreEntries = @($HarnessPaths.LocalConfig, $HarnessPaths.LocalMcp)
@@ -146,14 +146,27 @@ if (Test-Path $lockPath) {
         }
     }
     if (-not $oldVersion) { Stop-Install "$lockName is damaged (no version line). Restore it from Git." }
+    if ($oldVersion -match '^\d+(\.\d+)+$' -and [version]$oldVersion -lt [version]'3.0.0') {
+        Stop-Install "Target has harness $oldVersion (2.x). Upgrading from 2.x to 3.x is not supported; install 3.0.0 fresh or remove the old harness first."
+    }
     if ($oldVersion -match '^\d+(\.\d+)+$' -and $version -match '^\d+(\.\d+)+$' -and [version]$oldVersion -gt [version]$version) {
         Stop-Install "Target already has harness $oldVersion, newer than this checkout ($version). Pull the template first."
     }
+} elseif (Test-Path -LiteralPath (Join-Path $Target 'scripts\validate-handoff.ps1')) {
+    Stop-Install "Target appears to have harness 2.x (found scripts/validate-handoff.ps1). Upgrading from 2.x to 3.x is not supported."
 }
 
 $action = if ($oldVersion) { "Update $oldVersion -> $version" } else { "Install $version" }
 Write-Host "=== Harness: $action ===$(if ($DryRun) { ' (dry run)' })" -ForegroundColor Cyan
 Write-Host "Target: $Target"
+
+# Trap 9: warn if the project already has its own project-overview.md without <Project Name>
+$overviewDest = Join-Path $Target $HarnessPaths.Overview
+if (-not $oldVersion -and (Test-Path -LiteralPath $overviewDest -PathType Leaf)) {
+    if (([System.IO.File]::ReadAllText($overviewDest)) -notmatch '<Project Name>') {
+        Write-Host "[WARN] Target already has $($HarnessPaths.Overview) without '<Project Name>': Template Mode will be OFF immediately after install, so CI will require an APPROVED handoff and configured build/test commands on the first PR." -ForegroundColor Yellow
+    }
+}
 
 $added = @(); $updated = @(); $removed = @(); $kept = @(); $conflicts = @()
 $unchanged = 0

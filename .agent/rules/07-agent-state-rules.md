@@ -17,6 +17,16 @@ Applies to every agent in every IDE. The state of a task is the YAML frontmatter
 
 **Verification became stale after `REVIEW_PASSED` or `APPROVED`**: go back to `READY_FOR_REVIEW` with a new verified commit and get a new review. This needs a free round. If 3 rounds are used, tell the user, close the task as `CANCELLED` (not `FAILED`: it did pass), and continue in a new handoff.
 
+### Mid-Task Pause / Context Reset
+
+When the session is running out of context, or the work must move to a new session while the task is still `IN_PROGRESS`, the agent MUST leave a checkpoint before it stops, so the next session continues at once instead of exploring from the start again:
+
+1. **Leave the repository clear**: commit the unfinished code on the task branch (whitelisted files only, no secrets), with a message that says it is work in progress. A file that is broken, half-edited, or could not be committed is named in the checkpoint with what is wrong with it; never leave one behind without a note.
+2. **Fill all 4 fields of `Session Checkpoint`** in the handoff: `Last commit`, `Completed so far`, `Current blocker / failing check`, `Exact next step`. The status stays `IN_PROGRESS`. `Last commit` is the last code commit, not the commit that saves the checkpoint. A Fast Lane handoff has no such block: copy it from `TASK-TEMPLATE.md` to the end of its Section 3.
+3. **Commit the handoff on its own**, after the code, and tell the user that the task is paused and what the next step is.
+
+**The next session** reads the checkpoint, compares it with `git status` and `git log`, and starts with `Exact next step`. If they disagree, Git shows what the code really is: correct the checkpoint first. A new pause replaces the old checkpoint; reset the fields before `READY_FOR_REVIEW`, so no outdated note remains.
+
 ## 2. Use Only Tools That Exist
 
 - **Check first**: before relying on a tool, command, package, MCP server, or script, confirm it is really there (`Get-Command <name>`, `<name> --version`, or the file itself). Never invent a tool, an option, or its output.

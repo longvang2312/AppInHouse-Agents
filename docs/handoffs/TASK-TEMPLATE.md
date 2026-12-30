@@ -90,6 +90,12 @@ Define the business goal, API/DB/UI contracts, security constraints, and edge-ca
   - **Tools or packages installed (with the user's yes)**: `None`
 - **Notes / Lessons Learned (optional)**: ...
 
+### Session Checkpoint (fill only if pausing mid-task while IN_PROGRESS)
+- **Last commit**: `<SHA or working tree note>`
+- **Completed so far**: `<bullets>`
+- **Current blocker / failing check**: `<exact error or none>`
+- **Exact next step**: `<first concrete action for the next session>`
+
 ---
 
 ## 5. Independent Code Review (`@qa` + `@sec` — Max 3 Rounds)

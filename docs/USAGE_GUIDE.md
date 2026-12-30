@@ -311,9 +311,9 @@ For a Wave with many features, `02_Process/features.json` lists each one with a 
 | :--- | :--- |
 | `id` | Unique, e.g. `F01` |
 | `behavior` | One behavior that can be verified |
-| `verification` | Command that proves it. It runs in PowerShell from the repository root and must end with exit code 0 only when the behavior works |
+| `verification` | Command that proves it. It runs in PowerShell from the repository root and must end with exit code 0 only when the behavior works. Printing `False` is not a failure: write `if (-not (Test-Path x)) { exit 1 }`, not `Test-Path x`. With several commands, the last exit code counts |
 | `state` | `not_started`, `active`, `blocked`, or `passing` |
-| `handoff` | Path of the handoff file. May be empty only while `not_started` |
+| `handoff` | Path of the handoff file. May be empty only while `not_started`; `-FeatureId` needs it |
 | `owned_paths` | Optional list of path prefixes, e.g. `["src/billing/"]`, without wildcards. Required for every active feature when more than one is active |
 | `evidence` | Filled in by the script: UTC time and commit. Required for `passing` |
 
@@ -360,7 +360,7 @@ Two agents in one folder overwrite each other's files and switch each other's br
    ```powershell
    git worktree add ../<project>-task2 -b feat/task2
    ```
-3. **Prepare the new folder.** Files that Git ignores are not in it: run `scripts\init.ps1` there (it creates the skill copies for each AI tool), restore the dependencies, and add local settings. Two running apps also need different ports and test databases.
+3. **Prepare the new folder.** Files that Git ignores are not in it: restore the dependencies and add local settings first, then run `scripts\init.ps1` there (it creates the skill copies for each AI tool and runs the build). Two running apps also need different ports and test databases.
 4. **Open each folder in its own window** with its own agent session. Each task follows the normal flow with its own handoff and independent review.
 5. **Merge one task at a time.** Then merge the main branch into the other task branches and run `scripts\preflight.ps1 -Test` again.
 6. **Clean up** after the merge. Git refuses to remove a folder with uncommitted changes; look at them instead of forcing it:
@@ -384,7 +384,7 @@ The second check sees only **committed** handoffs, so commit `IN_PROGRESS` befor
 | | One-shot goal | Scheduled run |
 | :--- | :--- | :--- |
 | **Use for** | One task with a clear end | The same check again and again |
-| **Ends** | When the condition is met, or at a limit you set | Never by itself; you stop it |
+| **Ends** | When the condition is met, or at a limit you set | Usually only when you stop it |
 | **Tools** | `/goal` ([prompt and support per tool](QUICKSTART.md#give-a-whole-task-at-once-with-a-goal)) | See below |
 | **Examples** | "Complete TASK-001 up to `REVIEW_PASSED`" | Watch a CI run, nightly tests, weekly search for dead code |
 | **Main danger** | It weakens the goal to reach it | Nobody reads the results any more |
@@ -393,7 +393,7 @@ The second check sees only **committed** handoffs, so commit `IN_PROGRESS` befor
 | :--- | :--- | :--- |
 | `/loop` in Claude Code | Watching something for some hours, e.g. a CI run or a deployment | Runs only while that session is open and idle. Recurring runs expire after some days |
 | Scheduled tasks in the Claude desktop app | Daily or weekly checks that need your local files | The app must be open and the computer awake. Each run starts a fresh session |
-| GitHub Actions `schedule` (cron) | CI hygiene and cleanup reports: nightly tests, dependency audits, flaky test search | Runs without your computer, on the latest commit of the default branch, in UTC. Prefer plain scripts; an AI step needs its own credentials and a cost limit |
+| GitHub Actions `schedule` (cron) | CI hygiene and cleanup reports: nightly tests, dependency audits, flaky test search | Runs without your computer, on the latest commit of the default branch, in UTC unless you set a time zone. Prefer plain scripts; an AI step needs its own credentials and a cost limit |
 
 Rules for both:
 - **A schedule is not a yes.** Nobody is there to confirm a summary, so a scheduled run only looks and reports. Changes start as a normal task with the user's yes. For the Weekly Cleanup Loop (Section 9), schedule at most step 1.

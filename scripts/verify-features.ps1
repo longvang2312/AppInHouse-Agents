@@ -39,10 +39,11 @@ function Stop-Check {
     exit 1
 }
 
-# 'src\billing\', './src/billing' and 'src//billing' are the same prefix: 'src/billing'. '' = the whole repository
+# 'src\billing\', './src/billing' and 'src//billing' are the same prefix: 'src/billing'. '' = the whole repository.
+# Windows ignores dots and spaces at the end of a folder name, so they are dropped too.
 function Get-NormalizedPrefix {
     param([string]$Prefix)
-    return (@($Prefix.Trim().Replace('\', '/') -split '/' | Where-Object { $_ -and $_ -ne '.' }) -join '/')
+    return (@($Prefix.Trim().Replace('\', '/') -split '/' | ForEach-Object { $_.TrimEnd('.', ' ') } | Where-Object { $_ }) -join '/')
 }
 
 # Case is ignored: on Windows and macOS 'src/A' and 'src/a' are the same folder
@@ -54,7 +55,9 @@ function Test-PrefixOverlap {
 
 # The items of the list. Stops the script with every schema problem at once
 function Read-FeatureList {
-    $text = [System.IO.File]::ReadAllText($listPath)
+    if (-not (Test-Path -LiteralPath $listPath -PathType Leaf)) { Stop-Check 'The file is missing or is not a file. Restore it from Git, or pass the path of a JSON file.' }
+    # Strict UTF-8: other encodings would lose their accented characters when the list is updated
+    try { $text = [System.IO.File]::ReadAllText($listPath, (New-Object System.Text.UTF8Encoding $false, $true)) } catch { Stop-Check "The file cannot be read as UTF-8: $($_.Exception.Message) Save it as UTF-8." }
     if (-not $text.TrimStart().StartsWith('[')) { Stop-Check 'The file must contain a JSON array of features. See 02_Process/features.example.json.' }
     # ForEach-Object: Windows PowerShell returns the array as one object, PowerShell 7 returns its items
     try { $items = @($text | ConvertFrom-Json | ForEach-Object { $_ }) } catch { Stop-Check "The file is not valid JSON: $($_.Exception.Message)" }
@@ -122,20 +125,24 @@ function Write-FeatureList {
     $nl = if ([System.IO.File]::ReadAllText($listPath).Contains("`r`n")) { "`r`n" } else { "`n" }
     $blocks = foreach ($item in $Items) {
         $lines = foreach ($p in $item.PSObject.Properties) {
-            $value = if ($p.Value -is [string]) { ConvertTo-JsonText $p.Value }
+            # Windows PowerShell converts $null to nothing instead of 'null'
+            $value = if ($null -eq $p.Value) { 'null' }
+            elseif ($p.Value -is [string]) { ConvertTo-JsonText $p.Value }
             elseif ($p.Value -is [array] -and @($p.Value | Where-Object { $_ -isnot [string] }).Count -eq 0) { '[' + (@($p.Value | ForEach-Object { ConvertTo-JsonText $_ }) -join ', ') + ']' }
             else { ConvertTo-Json -InputObject $p.Value -Depth 20 -Compress }
             "    $(ConvertTo-JsonText $p.Name): $value"
         }
         "  {$nl" + (@($lines) -join ",$nl") + "$nl  }"
     }
-    [System.IO.File]::WriteAllText($listPath, "[$nl" + (@($blocks) -join ",$nl") + "$nl]$nl", (New-Object System.Text.UTF8Encoding $hasBom))
+    $text = "[$nl" + (@($blocks) -join ",$nl") + "$nl]$nl"
+    try { $null = $text | ConvertFrom-Json } catch { Stop-Check "The update would not be valid JSON, so nothing was written: $($_.Exception.Message)" }
+    [System.IO.File]::WriteAllText($listPath, $text, (New-Object System.Text.UTF8Encoding $hasBom))
 }
 
 Push-Location $repoRoot
 try {
     $verifyOne = $PSBoundParameters.ContainsKey('FeatureId')
-    if (-not (Test-Path -LiteralPath $listPath -PathType Leaf)) {
+    if (-not (Test-Path -LiteralPath $listPath)) {
         if ($verifyOne) { Stop-Check "The file does not exist, so '$FeatureId' cannot be verified. Copy 02_Process/features.example.json to 02_Process/features.json first." }
         Write-Host "No feature list at $Path (optional). To use one, copy 02_Process/features.example.json."
         exit 0
@@ -145,6 +152,7 @@ try {
     if ($verifyOne) {
         $feature = $features | Where-Object { $_.id.Trim() -eq $FeatureId.Trim() } | Select-Object -First 1
         if ($null -eq $feature) { Stop-Check "There is no feature '$FeatureId'. Known ids: $(@($features | ForEach-Object { $_.id }) -join ', ')." }
+        if (-not $feature.handoff.Trim()) { Stop-Check "'$($feature.id)' has no handoff, and a feature that is passing needs one. Set 'handoff' to the path of its file in docs/handoffs/, then run this again." }
 
         # What is tested now, taken before the command can change anything
         $head = "$(Invoke-GitQuiet rev-parse --verify HEAD)".Trim()

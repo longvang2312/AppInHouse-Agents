@@ -945,7 +945,7 @@ try {
     Assert-Run 'two active features with separate paths pass with -MaxActive 2' 0 'active: 2' $featureScript @('-MaxActive', '2')
     Write-Features @((New-Feature 'F01' -Owned 'src/a/'), (New-Feature 'F02'), (New-Feature 'F03' -Owned @()))
     Assert-Run 'parallel features need owned_paths' 1 "without 'owned_paths': F02, F03" $featureScript @('-MaxActive', '3')
-    foreach ($case in @(@('src/billing/', 'src/billing/'), @('src/', 'src/billing/'), @('src/billing/api', 'src/billing'), @('src\billing\', './SRC//billing/x'), @('.', 'src/a/'))) {
+    foreach ($case in @(@('src/billing/', 'src/billing/'), @('src/', 'src/billing/'), @('src/billing/api', 'src/billing'), @('src\billing\', './SRC//billing/x'), @('.', 'src/a/'), @('src/a.', 'src/a'))) {
         Write-Features @((New-Feature 'F01' -Owned @('docs/a/', $case[0])), (New-Feature 'F02' -Owned @('docs/b/', $case[1])))
         Assert-Run "owned paths '$($case[0])' and '$($case[1])' overlap" 1 'F01 and F02 overlap' $featureScript @('-MaxActive', '2')
     }
@@ -964,13 +964,13 @@ try {
     $accented = "Caf$([char]0xE9) `"quoted`" C:\temp"
     foreach ($command in @('git --version', 'exit 0', 'git --version; exit $LASTEXITCODE', 'cd docs; git --version', "Write-Output 'it''s shown'")) {
         Start-Case
-        $f = New-Feature 'F01' -Owned @('src/a/', 'src/b/') -Verification $command; $f['behavior'] = $accented; $f['note'] = 5
+        $f = New-Feature 'F01' -Owned @('src/a/', 'src/b/') -Verification $command; $f['behavior'] = $accented; $f['note'] = 5; $f['owner'] = $null
         Write-Features @($f, (New-Feature 'F02' 'blocked'))
         $sha = Save-Commit 'features'
         Assert-Run "'$command' makes the feature passing" 0 '\[PASS\] F01 is passing' $featureScript @('-FeatureId', 'F01')
         $f01 = Read-Feature 'F01'; $f02 = Read-Feature 'F02'
         Assert-That "after '$command' the state and the evidence are recorded" ($f01.state -ceq 'passing' -and $f01.evidence -match "^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ commit $sha$")
-        Assert-That "after '$command' everything else is unchanged" ($f01.behavior -ceq $accented -and $f01.verification -ceq $command -and $f01.note -eq 5 -and (@($f01.owned_paths) -join '|') -ceq 'src/a/|src/b/' -and $f02.state -ceq 'blocked' -and $f02.behavior -ceq "It's <F02> & more" -and $f02.evidence -eq '')
+        Assert-That "after '$command' everything else is unchanged" ($f01.behavior -ceq $accented -and $f01.verification -ceq $command -and $f01.note -eq 5 -and $f01.PSObject.Properties['owner'] -and $null -eq $f01.owner -and (@($f01.owned_paths) -join '|') -ceq 'src/a/|src/b/' -and $f02.state -ceq 'blocked' -and $f02.behavior -ceq "It's <F02> & more" -and $f02.evidence -eq '')
     }
     Assert-Run 'the updated list is valid' 0 'passing: 1' $featureScript
     Assert-Run 'a second feature is not marked because of the updated list' 0 "commit $sha\s*$" $featureScript @('-FeatureId', 'F02')
@@ -985,6 +985,14 @@ try {
     }
     Assert-Run 'an unknown -FeatureId fails' 1 "no feature 'F99'. Known ids: F01" $featureScript @('-FeatureId', 'F99')
     Assert-Run 'a blank -FeatureId is not the check of the whole list' 1 "no feature ' '" $featureScript @('-FeatureId', ' ')
+    $f = New-Feature 'F01' 'not_started'; $f['handoff'] = ''; Write-Features @($f)
+    Assert-Run 'a feature without a handoff cannot become passing' 1 "'F01' has no handoff" $featureScript @('-FeatureId', 'F01')
+    Assert-Run 'the list is still valid after that' 0 'not_started: 1' $featureScript
+    Write-Features @((New-Feature 'F01' -Verification 'Remove-Item 02_Process/features.json'))
+    Assert-Run 'a command that deletes the list gives a clear message' 1 'missing or is not a file' $featureScript @('-FeatureId', 'F01')
+    Assert-Run 'a folder is not a feature list' 1 'missing or is not a file' $featureScript @('-Path', '02_Process')
+    [System.IO.File]::WriteAllBytes((Join-Path $work $featureList), [System.Text.Encoding]::GetEncoding(28591).GetBytes("[ `"Caf$([char]0xE9)`" ]"))
+    Assert-Run 'a list that is not UTF-8 fails' 1 'cannot be read as UTF-8' $featureScript
     # An update of the shipped layout changes only the two fields
     Start-Case
     $example = [System.IO.File]::ReadAllText((Join-Path $work '02_Process/features.example.json')).Replace('npm test -- orders-export', 'exit 0')

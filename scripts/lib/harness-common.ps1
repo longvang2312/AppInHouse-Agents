@@ -56,25 +56,43 @@ function Get-HandoffStatus {
 }
 
 # Checkboxes of a handoff. Done and Open: '- [x] **AC1**' at the start of a line, anywhere in the file.
-# OtherOpen: every other open box inside the Acceptance Criteria section (indented, not bold, another bullet).
+# OtherOpen: every other box inside an Acceptance Criteria section that is not checked, e.g. indented, not bold, with
+# another bullet, or '[~]'. Boxes in code blocks count too, so nothing can hide there.
 # Outside that section other boxes are notes, e.g. the indented bullets of a session checkpoint.
 function Get-AcCounts {
     param([string]$Text)
     $standard = '(?m)^-\s*\[ \]\s*\*\*AC'
-    $section = [regex]::Match($Text, '(?ims)^##[ \t]+[^\r\n]*Acceptance Criteria.*?(?=^##?[ \t]|\z)').Value
-    $anyOpen = [regex]::Matches($section, '(?m)^[ \t]*(?:[-*+]|\d+[.)])[ \t]*\[[ \t]*\]').Count
+    $otherOpen = 0
+    $level = 0  # of the heading of the section we are in; 0 = outside
+    $fence = '' # a '# comment' in a code block is not a heading
+    foreach ($line in ($Text -split '\r?\n')) {
+        if ($fence) {
+            if ($line -match '^\s*(`{3,}|~{3,})\s*$' -and $Matches[1].StartsWith($fence)) { $fence = '' }
+        } elseif ($line -match '^\s*(`{3,}(?=[^`]*$)|~{3,})') {
+            $fence = $Matches[1]
+        } elseif ($line -match '^(#{1,6})\s+(.*)$') {
+            $depth = $Matches[1].Length
+            if ($level -and $depth -le $level) { $level = 0 }
+            # The title of the task (level 1) is not a section
+            if (-not $level -and $depth -gt 1 -and $Matches[2] -match 'Acceptance Criteria') { $level = $depth }
+        }
+        if ($level -and $line -notmatch $standard -and
+            $line -match '^[\s>]*(?:(?:[-*+]|\d+[.)])\s*\[(?:\s*|[^\w\]])\]|\[\s+\])(?!\()') { $otherOpen++ }
+    }
     return @{
         Done      = [regex]::Matches($Text, '(?m)^-\s*\[[xX]\]\s*\*\*AC').Count
         Open      = [regex]::Matches($Text, $standard).Count
-        OtherOpen = [Math]::Max(0, $anyOpen - [regex]::Matches($section, $standard).Count)
+        OtherOpen = $otherOpen
     }
 }
 
 # The JSON that Claude Code sends to a hook. It is UTF-8, but [Console]::In would decode it with the code page of
-# Windows, so a folder name such as 'Du an' with Vietnamese accents would no longer exist. Throws on invalid JSON.
+# Windows, so a folder name such as 'Du an' with Vietnamese accents would no longer exist. Throws on empty or invalid JSON.
 function Read-HookPayload {
     $reader = New-Object System.IO.StreamReader([Console]::OpenStandardInput(), (New-Object System.Text.UTF8Encoding $false))
-    return ($reader.ReadToEnd() | ConvertFrom-Json -ErrorAction Stop)
+    $payload = $reader.ReadToEnd() | ConvertFrom-Json -ErrorAction Stop
+    if ($null -eq $payload) { throw 'The hook received no data.' }
+    return $payload
 }
 
 # Handoff statuses that end a task without approval

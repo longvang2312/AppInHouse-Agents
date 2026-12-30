@@ -139,10 +139,10 @@ An update does not change the `ask`/`auto` mode in use. To change it, edit the `
 
 **Updating from 2.14.0 or earlier:**
 
-- `buildCommand` and `testCommand` each run in their own PowerShell process, like lint and end-to-end tests. If `testCommand` relied on a `cd` or a variable set in `buildCommand`, repeat it in `testCommand`.
-- In a handoff in progress, every open checkbox in the Acceptance Criteria section blocks `REVIEW_PASSED`, also one that is indented or not written as `- [ ] **AC1**`.
+- `buildCommand` and `testCommand` each run in their own PowerShell process, like lint and end-to-end tests. If `testCommand` relied on a `cd` or a variable set in `buildCommand`, repeat it in `testCommand`. Commands that used variables of `preflight.ps1` itself, such as `$repoRoot`, no longer see them; they start in the repository root.
+- In a handoff in progress, every list item with a box that is not `[x]` in the Acceptance Criteria section blocks `REVIEW_PASSED`, also when it is indented, not bold, marked `[~]`, or inside a code block or comment. Boxes in table cells are not seen.
 - `sync-adapters.ps1 -Check` compares all files of a skill, not only `SKILL.md`. If it reports drift, run it with `-Sync` and commit `.github/skills/`.
-- Claude Code asks before it changes `.claude/settings.json` or `.claude/settings.local.json`.
+- Claude Code asks before it edits `.claude/settings.json` or `.claude/settings.local.json`, or runs one of the usual commands that write or delete them.
 
 **Updating from 2.12.0 or earlier:** all harness documents are now in English.
 

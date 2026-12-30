@@ -110,8 +110,10 @@ Assert 'hook ignores file content' ((Invoke-Hook 'Write' @{ file_path = 'docs/a.
 Assert 'hook blocks a shell write' ((Invoke-Hook 'Bash' @{ command = 'rm 01_Input/a.md' }) -eq 2)
 Assert 'hook allows a shell read' ((Invoke-Hook 'Bash' @{ command = 'cat 01_Input/a.md' }) -eq 0)
 
-$answer = '{broken' | & $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $scripts 'hooks/protect-input-guard.ps1') | Out-String
-Assert 'hook asks when it cannot read the call' ($LASTEXITCODE -eq 0 -and $answer -match '"permissionDecision":"ask"')
+foreach ($unreadable in @('{broken', '')) {
+    $answer = $unreadable | & $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $scripts 'hooks/protect-input-guard.ps1') | Out-String
+    Assert "hook asks when it cannot read the call: '$unreadable'" ($LASTEXITCODE -eq 0 -and $answer -match '"permissionDecision":"ask"')
+}
 
 # Commands that discard everything are blocked only while 01_Input/ has uncommitted documents
 $app = Join-Path ([System.IO.Path]::GetTempPath()) ("input-guard-D$([char]0x1EF1) $([char]0xE1)n-" + [guid]::NewGuid().ToString('N')) # a Vietnamese folder name

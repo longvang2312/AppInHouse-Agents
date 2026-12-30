@@ -7,7 +7,8 @@
              for certain (variables, wildcards, unknown options or folders) also asks.
     Installing a tool or adding a dependency always needs a confirmation (.agent/rules/07-agent-state-rules.md);
     restoring what the project already declares does not.
-    Changing releaseMode itself, or the Claude Code settings that start these hooks, always needs a confirmation. Best effort, by design: it recognizes the command forms
+    Changing releaseMode itself, or the Claude Code settings that start these hooks, needs a confirmation as well.
+    Best effort, by design: it recognizes the command forms
     listed in scripts/tests/run-tests.ps1 and cannot see inside scripts or Git aliases. Any internal error asks.
     Compatible with Windows PowerShell 5.1 and PowerShell 7+ (pwsh).
 #>
@@ -17,7 +18,9 @@ $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 function Request-Confirmation {
     param([string]$Reason)
     $decision = @{ hookEventName = 'PreToolUse'; permissionDecision = 'ask'; permissionDecisionReason = "[harness] $Reason" }
-    [Console]::Out.WriteLine((@{ hookSpecificOutput = $decision } | ConvertTo-Json -Compress))
+    $json = @{ hookSpecificOutput = $decision } | ConvertTo-Json -Compress
+    # Plain ASCII: a Windows code page turns some Unicode quotes into '"', which would break the JSON and lose the question
+    [Console]::Out.WriteLine([regex]::Replace($json, '[^\x00-\x7F]', { param($m) '\u{0:x4}' -f [int][char]$m.Value }))
     exit 0
 }
 
@@ -30,6 +33,26 @@ function Resolve-Folder {
     if (-not [System.IO.Path]::IsPathRooted($Path)) { $Path = Join-Path $Base $Path }
     if (Test-Path -LiteralPath $Path -PathType Container) { return (Resolve-Path -LiteralPath $Path).ProviderPath }
     return ''
+}
+
+# True when a command writes to or deletes .claude/settings.json, settings.local.json or the folder .claude
+function Test-WritesClaudeSettings {
+    param([string]$Command)
+    if ($Command -notmatch '\.claude') { return $false }
+    $start = '(?:"[^"]*|''[^'']*|[^\s;&|<>"'']*)'
+    $file = '\.claude[\\/]+(?:\.[\\/]+)*settings(?:\.local)?\.json'
+    if ($Command -match '\b(?:cd|pushd|sl|Set-Location|Push-Location)\s+["'']?[^;&|"'']*\.claude[\\/]*["'']?\s*(?:[;&|)\r\n]|$)') { $file = '\bsettings(?:\.local)?\.json' }
+    if ($Command -match ">\|?\s*$start$file") { return $true }
+    if ($Command -match $file -and $Command -match '\bsed\s+(-\S+\s+)*(-\S*i|--in-place)|\b(perl|python\d?|py|node)\s|WriteAll|\bgit\b.*\b(checkout|restore)\b') { return $true }
+    $remove = 'rm|rmdir|rd|del|erase|ri|mv|move|mi|ren|rni|Remove-Item|Move-Item|Rename-Item'
+    $write = 'tee|Tee-Object|truncate|touch|sc|ac|clc|ni|Set-Content|Add-Content|Out-File|Clear-Content|New-Item'
+    foreach ($segment in ($Command -split '\r?\n|[;&|(){}]')) {
+        if ($segment -match "(?<![\w./-])(?:$remove|$write)\s.*$file" -or
+            $segment -match "(?<![\w./-])(?:$remove)\s.*\.claude[\\/]*\*?[`"']?(?=\s|$)" -or
+            $segment -match "(?<![\w./-])(?:cp|copy|cpi|Copy-Item|ln|install|rsync)\s.*(?:$file|\s$start\.claude[\\/]*)[`"']?\s*$" -or
+            $segment -match "-Destination\s+$start(?:$file|\.claude[\\/]*)[`"']?(?=\s|$)") { return $true }
+    }
+    return $false
 }
 
 # The part of a command that installs a tool or adds a dependency; '' when there is none
@@ -81,7 +104,7 @@ try {
 
     if ($payload.tool_name -in @('Edit', 'Write', 'MultiEdit')) {
         $path = [string]$payload.tool_input.file_path
-        if ($path -match '(^|[\\/])\.claude[\\/]settings(\.local)?\.json$') {
+        if ($path -match '(^|[\\/])\.claude[\\/]+(\.[\\/]+)*settings(\.local)?\.json$') {
             Request-Confirmation 'This edit changes the Claude Code settings, which can switch off the harness hooks.'
         }
         if ($path -match '(^|[\\/])harness\.config\.json$') {
@@ -112,7 +135,7 @@ try {
         Request-Confirmation 'This command seems to write to harness.config.json, where releaseMode decides whether agents may push and merge without asking.'
     }
 
-    if ($command -match '\.claude[\\/]settings(\.local)?\.json' -and $command -match $writes) {
+    if (Test-WritesClaudeSettings $command) {
         Request-Confirmation 'This command seems to write to the Claude Code settings, which can switch off the harness hooks.'
     }
 

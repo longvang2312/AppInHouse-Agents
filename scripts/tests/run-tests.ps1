@@ -525,12 +525,14 @@ try {
         Write-Handoff -Status REVIEW_PASSED -Commit $sha -Template $template -ExtraWhitelist 'src/core/**'; $null = Save-Commit 'review'
         Assert-Run "${template}: all ACs checked passes" 0 'PASSED validation' $validator $localArgs
         $filled = [System.IO.File]::ReadAllText((Join-Path $work $handoff))
-        foreach ($line in @('- [ ] AC9: not bold', '  - [ ] **AC9**: indented', '* [ ] **AC9**: star', '1. [ ] AC9: numbered', '- [] AC9: no space')) {
-            Write-RepoFile $handoff ($filled -replace '(?m)^(- \[x\] \*\*AC2)', "$line`n`$1")
+        foreach ($line in @('- [ ] AC9: not bold', '  - [ ] **AC9**: indented', '* [ ] **AC9**: star', '1. [ ] AC9: numbered', '- [] AC9: no space', '- [~] **AC9**: partly', '> - [ ] AC9: quoted', '[ ] AC9: no bullet', "``````bash`n# a comment, not a heading`nnpm start`n```````n- [ ] AC9: after a code block", "### Details`n- [ ] AC9: below a subheading")) {
+            Write-RepoFile $handoff ($filled -replace '(?m)^(- \[x\] \*\*AC2)', "$line`n`n`$1")
             Assert-Run "${template}: an open box fails: $line" 1 '1 unchecked item\(s\) in the Acceptance Criteria section' $validator $localArgs
         }
         Write-RepoFile $handoff ($filled -replace '(?m)^- \[x\] \*\*AC2', '- [X] **AC2')
         Assert-Run "${template}: a capital X counts as checked" 0 'PASSED validation' $validator $localArgs
+        Write-RepoFile $handoff ($filled -replace '(?m)^(- \[x\] \*\*AC2)', "- [link](x.md), [1] and `n- [x] AC9: done`n`$1")
+        Assert-Run "${template}: links and other checked boxes are not open" 0 'PASSED validation' $validator $localArgs
         Write-RepoFile $handoff "$filled`n## 9. Notes`n  - [ ] **AC1**: bullet of a checkpoint`n"
         Assert-Run "${template}: an indented box in another section is a note" 0 'PASSED validation' $validator $localArgs
     }
@@ -571,6 +573,10 @@ try {
     Assert-Run 'check reports a file missing next to SKILL.md' 1 "Content mismatch[\s\S]*a\.md' is missing" $sync $github
     Assert-Run 'sync copies it' 0 'SYNC' $sync @('-Sync', '-Targets', 'github')
     Assert-Run 'check passes after the sync' 0 'in sync' $sync $github
+    foreach ($root in @('.agent', '.github')) { Write-RepoFile "$root/skills/$($core[0])/references/[id].md" 'same' }
+    Assert-Run 'check accepts a file name with brackets' 0 'in sync' $sync $github
+    foreach ($case in @(@('.agent', 0xFF), @('.github', 0xFE))) { [System.IO.File]::WriteAllBytes((Join-Path $work "$($case[0])/skills/$($core[0])/references/b.png"), [byte[]](0x89, $case[1], 0x80, 0x01)) }
+    Assert-Run 'check compares binary files byte by byte' 1 "b\.png' differs" $sync $github
     Write-RepoFile ".agent/skills/$($core[0])/references/a.md" 'v2'
     Assert-Run 'check reports a changed file next to SKILL.md' 1 "a\.md' differs" $sync $github
     Remove-Item (Join-Path $work ".agent/skills/$($core[0])/references") -Recurse -Force
@@ -737,8 +743,18 @@ try {
     Assert-Guard 'auto' '(edit releaseMode)' $true @{ tool_name = 'Edit'; tool_input = @{ file_path = 'C:\x\harness.config.json'; old_string = '"releaseMode": "ask"'; new_string = '"releaseMode": "auto"' } }
     Assert-Guard 'auto' '(edit buildCommand)' $false @{ tool_name = 'Edit'; tool_input = @{ file_path = 'C:\x\harness.config.json'; old_string = 'a'; new_string = 'b' } }
     foreach ($file in @('C:\x\.claude\settings.json', '/x/.claude/settings.local.json')) { Assert-Guard 'auto' "(edit $file)" $true @{ tool_name = 'Edit'; tool_input = @{ file_path = $file; old_string = 'a'; new_string = 'b' } } }
-    foreach ($command in @('rm .claude/settings.json', 'echo {} > .claude/settings.local.json', "Set-Content .claude\settings.json '{}'")) { Assert-Guard 'auto' $command $true }
-    foreach ($command in @('cat .claude/settings.json', 'git add .claude/settings.json', 'ls .claude')) { Assert-Guard 'auto' $command $false }
+    foreach ($command in @('rm -rf .claude', 'cd .claude && rm settings.json', 'cp x.json .claude/', 'cp x.json .claude/settings.json', 'echo {} > .claude//settings.json', 'echo {} > "C:/my app/.claude/settings.json"', 'Clear-Content .claude/settings.json', 'New-Item -Force .claude/settings.json', 'truncate -s 0 .claude/settings.json', 'echo {} | tee .claude/settings.json', 'sed -i s/a/b/ .claude/settings.json', 'Copy-Item x.json -Destination .claude\settings.json -Force', 'git checkout HEAD~1 -- .claude/settings.json', 'rm .claude/settings.json', 'echo {} > .claude/settings.local.json', "Set-Content .claude\settings.json '{}'")) { Assert-Guard 'auto' $command $true }
+    foreach ($command in @('cat .claude/settings.json', 'git add .claude/settings.json', 'ls .claude', 'cat .claude/settings.json | jq .hooks', 'jq . .claude/settings.json', 'grep hooks .claude/settings.json > out.txt', 'cp .claude/settings.json backup.json', 'cp -r .claude backup/', 'rm -rf .claude/skills/old', 'cd .claude && ls', 'cd .claude/agents && rm old.md')) { Assert-Guard 'auto' $command $false }
+    # The answer must stay valid JSON on every code page: some turn a Unicode quote into a plain one
+    $previous = $global:OutputEncoding; $global:OutputEncoding = New-Object System.Text.UTF8Encoding $false
+    try {
+        foreach ($name in @("evil$([char]0xFF02)x$([char]0xFF02)", "evil$([char]0x201C)x$([char]0x201D)", "d$([char]0x1EF1)-$([char]0xE1)n")) {
+            $json = @{ tool_name = 'Bash'; tool_input = @{ command = "npm install $name" } } | ConvertTo-Json -Compress
+            $answer = ($json | & $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $work 'scripts/hooks/release-guard.ps1') | Out-String)
+            $decision = $null; try { $decision = ($answer | ConvertFrom-Json).hookSpecificOutput } catch { }
+            Assert-That "release guard: the answer is valid JSON and keeps the text ($([int]$name[-1]))" ($decision.permissionDecision -eq 'ask' -and $decision.permissionDecisionReason.EndsWith($name))
+        }
+    } finally { $global:OutputEncoding = $previous }
     Assert-Guard 'auto' '(edit another settings.json)' $false @{ tool_name = 'Edit'; tool_input = @{ file_path = 'C:\x\src\settings.json'; old_string = 'a'; new_string = 'b' } }
     Invoke-Hook 'request-intake.ps1'
     Assert-That 'the intake hook states the release mode' ($script:hookOutput -match "releaseMode is 'auto'")

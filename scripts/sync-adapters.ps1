@@ -42,10 +42,14 @@ if (-not (Test-Path $sourceSkills)) {
     throw "Source skills folder not found: $sourceSkills"
 }
 
+# Line endings do not matter in text files; a file with a zero byte is binary and compared as it is
 function Get-NormalizedContentHash {
     param([string]$FilePath)
-    $text = (Get-Content -Path $FilePath -Raw -Encoding UTF8) -replace "`r`n", "`n"
-    $bytes = [System.Text.Encoding]::UTF8.GetBytes($text)
+    $bytes = [System.IO.File]::ReadAllBytes($FilePath)
+    if ([Array]::IndexOf($bytes, [byte]0) -lt 0) {
+        $latin1 = [System.Text.Encoding]::GetEncoding(28591) # one character per byte
+        $bytes = $latin1.GetBytes($latin1.GetString($bytes).Replace("`r`n", "`n"))
+    }
     $sha = [System.Security.Cryptography.SHA256]::Create()
     try {
         return ([System.BitConverter]::ToString($sha.ComputeHash($bytes))).Replace('-', '')

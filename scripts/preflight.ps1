@@ -24,6 +24,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'lib\harness-paths.ps1')
 . (Join-Path $PSScriptRoot 'lib\harness-common.ps1')
 $repoRoot = $HarnessRoot
 Push-Location $repoRoot

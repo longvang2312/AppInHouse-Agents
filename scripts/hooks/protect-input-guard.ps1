@@ -7,12 +7,18 @@
     Compatible with Windows PowerShell 5.1 and PowerShell 7+ (pwsh).
 #>
 $ErrorActionPreference = 'SilentlyContinue'
+. (Join-Path (Split-Path -Parent $PSScriptRoot) 'lib\harness-paths.ps1')
 . (Join-Path (Split-Path -Parent $PSScriptRoot) 'lib\harness-common.ps1')
 . (Join-Path (Split-Path -Parent $PSScriptRoot) 'lib\input-guard.ps1')
 
 $payload = $null
-try { $payload = Read-HookPayload } catch {
-    $decision = @{ hookEventName = 'PreToolUse'; permissionDecision = 'ask'; permissionDecisionReason = "[harness] The guard of $($HarnessPaths.Input)/ could not read this tool call, so it was not checked." }
+$unchecked = ''
+try { $payload = Read-HookPayload } catch { $unchecked = 'could not read this tool call' }
+# Without its paths the guard would recognize nothing and let everything through
+if (-not $HarnessPathRegex.Input) { $unchecked = 'could not load scripts/lib/harness-paths.ps1' }
+if ($unchecked) {
+    $folder = if ($HarnessPaths.Input) { $HarnessPaths.Input } else { '01_Input' }
+    $decision = @{ hookEventName = 'PreToolUse'; permissionDecision = 'ask'; permissionDecisionReason = "[harness] The guard of $folder/ $unchecked, so it was not checked." }
     [Console]::Out.WriteLine((@{ hookSpecificOutput = $decision } | ConvertTo-Json -Compress))
     exit 0
 }

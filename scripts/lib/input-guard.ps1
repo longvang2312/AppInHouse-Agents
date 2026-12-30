@@ -8,7 +8,7 @@
     Compatible with Windows PowerShell 5.1 and PowerShell 7+ (pwsh).
 #>
 
-if (-not $HarnessPaths) { . (Join-Path $PSScriptRoot 'harness-common.ps1') }
+if (-not $HarnessPaths) { . (Join-Path $PSScriptRoot 'harness-paths.ps1') }
 
 # The patterns in this file call the folder '01_Input'. Its real path comes from $HarnessPaths: a command that names
 # the folder by that path is rewritten first, so only this function has to know where the folder is.

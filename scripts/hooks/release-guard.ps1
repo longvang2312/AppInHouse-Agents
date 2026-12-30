@@ -105,6 +105,7 @@ function Get-InstallCommand {
 }
 
 try {
+    . (Join-Path $repoRoot 'scripts/lib/harness-paths.ps1')
     . (Join-Path $repoRoot 'scripts/lib/harness-common.ps1')
     $payload = Read-HookPayload
     if ($null -eq $payload -or $null -eq $payload.tool_input) { exit 0 }

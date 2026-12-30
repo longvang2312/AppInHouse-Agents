@@ -13,6 +13,7 @@ $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 
 try {
     [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+    . (Join-Path $repoRoot 'scripts/lib/harness-paths.ps1')
     . (Join-Path $repoRoot 'scripts/lib/harness-common.ps1')
     $payload = Read-HookPayload
     . (Join-Path $repoRoot 'scripts/lib/turn-state.ps1')

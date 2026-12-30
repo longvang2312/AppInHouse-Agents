@@ -1001,7 +1001,7 @@ try {
     $updated = [System.IO.File]::ReadAllText((Join-Path $work $featureList))
     Assert-That 'the update keeps the layout of the file' (($updated -replace '"passing"', '"active"' -replace '"evidence": "2[^"]*"', '"evidence": ""') -ceq $example)
 
-    # --- Paths: named once, in harness-common.ps1 ---
+    # --- Paths: named once, in harness-paths.ps1 ---
     # Template repository only: a project may delete folders it does not use, and add scripts of its own
     if (Test-Path (Join-Path $work 'scripts/install-harness.ps1')) {
         foreach ($key in $HarnessPaths.Keys) {
@@ -1009,9 +1009,9 @@ try {
             Assert-That "the path '$key' of the harness exists: $($HarnessPaths[$key])" (Test-Path -LiteralPath (Join-Path $work $HarnessPaths[$key]))
         }
         $movable = '(?i)01_Input|02_Process|03_Output|PROGRESS\\?\.md|harness\\?\.config\\?\.json|\.harness-lock|\.agent[\\/]|docs[\\/]+(handoffs|architecture|runbooks|roles|compatibility)'
-        $known = @('input-guard.ps1: 01_Input', 'request-intake.ps1: .agent/workflows/intake-reminder.txt') # the name used inside the guard; must work without the library
+        $known = @('input-guard.ps1: 01_Input', 'protect-input-guard.ps1: 01_Input', 'request-intake.ps1: .agent/workflows/intake-reminder.txt') # the name used inside the guard; both hooks must also answer without the library
         $literals = @(foreach ($file in @(Get-ChildItem -Path (Join-Path $work 'scripts') -Filter '*.ps1') + @(Get-ChildItem -Path (Join-Path $work 'scripts/lib'), (Join-Path $work 'scripts/hooks') -Filter '*.ps1')) {
-            if ($file.Name -eq 'harness-common.ps1') { continue }
+            if ($file.Name -eq 'harness-paths.ps1') { continue }
             $parseErrors = $null
             foreach ($token in [System.Management.Automation.PSParser]::Tokenize([System.IO.File]::ReadAllText($file.FullName), [ref]$parseErrors)) {
                 if ($token.Type -notin @('String', 'CommandArgument') -or $token.Content -notmatch $movable) { continue }

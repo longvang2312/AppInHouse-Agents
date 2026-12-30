@@ -33,6 +33,7 @@ if (-not $Check) {
     $Sync = $true
 }
 
+. (Join-Path $PSScriptRoot 'lib\harness-paths.ps1')
 . (Join-Path $PSScriptRoot 'lib\harness-common.ps1')
 $repoRoot = $HarnessRoot
 $sourceSkills = Join-Path $repoRoot $HarnessPaths.Skills

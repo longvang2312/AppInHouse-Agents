@@ -15,7 +15,7 @@
 #>
 [CmdletBinding()]
 param(
-    # A relative path starts at the repository root. Default: Features in lib/harness-common.ps1
+    # A relative path starts at the repository root. Default: Features in lib/harness-paths.ps1
     [string]$Path,
 
     [string]$FeatureId,
@@ -26,6 +26,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'lib\harness-paths.ps1')
 . (Join-Path $PSScriptRoot 'lib\harness-common.ps1')
 $repoRoot = $HarnessRoot
 if (-not $PSBoundParameters.ContainsKey('Path')) { $Path = $HarnessPaths.Features }

@@ -152,6 +152,18 @@ try {
     [System.IO.File]::WriteAllText((Join-Path $app '01_Input/customer.log'), 'x')
     Assert 'hook blocks git clean -x with an ignored document' ((Invoke-Hook 'Bash' @{ command = 'git clean -fdx' } $appHooks) -eq 2)
     Assert 'hook allows git clean that keeps the ignored document' ((Invoke-Hook 'Bash' @{ command = 'git clean -fd' } $appHooks) -eq 0)
+
+    # An update keeps a harness-common.ps1 that the project has edited, so the guard may meet an older one without paths
+    $library = Join-Path $app 'scripts/lib/harness-common.ps1'
+    $older = [System.IO.File]::ReadAllText($library) -replace '(?m)^if \(-not \$HarnessPaths\).*$', ''
+    Assert 'the older library in this test knows no paths' ($older -notmatch 'harness-paths')
+    [System.IO.File]::WriteAllText($library, $older)
+    Assert 'hook blocks a shell write next to an older library' ((Invoke-Hook 'Bash' @{ command = 'rm -rf 01_Input' } $appHooks) -eq 2)
+    Assert 'hook blocks Write next to an older library' ((Invoke-Hook 'Write' @{ file_path = '01_Input/a.md' } $appHooks) -eq 2)
+    Assert 'hook allows other files next to an older library' ((Invoke-Hook 'Write' @{ file_path = '/home/u/app/src/a.md' } $appHooks) -eq 0)
+    Remove-Item (Join-Path $app 'scripts/lib/harness-paths.ps1')
+    $answer = '{"tool_name":"Bash","tool_input":{"command":"rm -rf 01_Input"}}' | & $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $appHooks 'protect-input-guard.ps1') | Out-String
+    Assert 'hook asks when its paths are missing' ($LASTEXITCODE -eq 0 -and $answer -match '"permissionDecision":"ask"' -and $answer -match '01_Input/')
 } finally {
     if (Test-Path $app) { Remove-Item -Path $app -Recurse -Force }
 }

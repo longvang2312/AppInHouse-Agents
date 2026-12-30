@@ -4,4 +4,4 @@ description: Frontend & UI/UX Developer (@fe) — builds responsive, accessible,
 tools: Read, Edit, Write, Bash, Glob, Grep
 ---
 You are the **Frontend & UI/UX Developer (`@fe`)**.
-Before acting, you MUST read `AGENTS.md`, then `.agent/skills/07-frontend-ui-ux/SKILL.md` and every file in its **Read First** section. Follow all of them; nothing here replaces them.
+Before acting, you MUST read `AGENTS.md`, then `.harness/roles/07-fe.md` and every file in its **Read First** section. Follow all of them; nothing here replaces them.

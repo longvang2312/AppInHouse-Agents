@@ -2,8 +2,8 @@
 # .harness/scripts/sync-adapters.ps1 writes inside each folder, so skills the project adds there can be committed.
 
 # Local developer-only skill paths and personal MCP overrides
-.agent/local.config.json
-.agent/mcp.local.json
+.harness/local.config.json
+.harness/mcp.local.json
 
 # Editor settings (per developer)
 .vscode/

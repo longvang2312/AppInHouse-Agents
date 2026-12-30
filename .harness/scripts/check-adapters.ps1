@@ -111,18 +111,18 @@ foreach ($rel in @('AGENTS.md', 'CLAUDE.md', 'GEMINI.md', '.windsurfrules', '.gi
     }
 }
 
-# 7. Reading lists: AGENTS.md lists the files for every role, the 'Read First' section of a SKILL.md what this role reads
+# 7. Reading lists: AGENTS.md lists the files for every role, the 'Read First' section of a role file what this role reads
 # on top of them. Adapters only point there.
 # Only the files shipped by the harness are checked; agents, commands and skills the project adds are its own.
 $rules = $HarnessPaths.Rules
 $sharedReading = @($HarnessPaths.Progress, $HarnessPaths.Overview, $HarnessPaths.TechStack, "$rules/00-cowork-and-handoff-rules.md", "$rules/01-architecture-and-code-rules.md", "$rules/03-qa-and-security-rules.md", $HarnessPaths.Lessons, "$rules/07-agent-state-rules.md")
-$roleSkills = @('01-orchestrator-architect', '02-implementation-backend', '03-data-engineer', '04-qa-engineer', '05-security-reviewer', '06-documentation-engineer', '07-frontend-ui-ux', '08-devops-deployment')
+$roleFiles = @('01-arch', '02-be', '03-db', '04-qa', '05-sec', '06-doc', '07-fe', '08-ops')
 
 # What a role reads on top of that
 $roleReading = @{
-    '01-orchestrator-architect' = @("$rules/05-documentation-code-truth-rules.md", $HarnessPaths.Intake); '03-data-engineer' = @("$rules/02-database-rules.md")
-    '04-qa-engineer' = @($HarnessPaths.ReviewerGuide); '05-security-reviewer' = @($HarnessPaths.ReviewerGuide)
-    '06-documentation-engineer' = @("$rules/05-documentation-code-truth-rules.md"); '07-frontend-ui-ux' = @("$rules/04-frontend-ui-ux-rules.md")
+    '01-arch' = @("$rules/05-documentation-code-truth-rules.md", $HarnessPaths.Intake); '03-db' = @("$rules/02-database-rules.md")
+    '04-qa' = @($HarnessPaths.ReviewerGuide); '05-sec' = @($HarnessPaths.ReviewerGuide)
+    '06-doc' = @("$rules/05-documentation-code-truth-rules.md"); '07-fe' = @("$rules/04-frontend-ui-ux-rules.md")
 }
 
 function Get-MissingLinks {
@@ -146,45 +146,45 @@ if (Test-Path $contractPath) { # reported as missing above
     }
 }
 
-foreach ($skill in $roleSkills) {
-    $rel = "$($HarnessPaths.Skills)/$skill/SKILL.md"
-    if (-not (Test-Path (Join-Path $repoRoot $rel))) { $errors.Add("[Read First] Missing role skill: $rel"); continue }
+foreach ($role in $roleFiles) {
+    $rel = "$($HarnessPaths.Roles)/$role.md"
+    if (-not (Test-Path (Join-Path $repoRoot $rel))) { $errors.Add("[Read First] Missing role file: $rel"); continue }
     $text = Get-Content -Path (Join-Path $repoRoot $rel) -Raw -Encoding UTF8
     $section = Get-ReadFirst $text
-    foreach ($file in @('AGENTS.md') + @($roleReading[$skill] | Where-Object { $_ })) {
+    foreach ($file in @('AGENTS.md') + @($roleReading[$role] | Where-Object { $_ })) {
         if (-not $section.Contains("``$file``")) { $errors.Add("[Read First] '$rel' does not list $file in its Read First section.") }
     }
     foreach ($file in $sharedReading) {
-        if ($section.Contains("``$file``")) { $errors.Add("[Read First] '$rel' repeats $file, which AGENTS.md already lists for every role. Remove it from the skill.") }
+        if ($section.Contains("``$file``")) { $errors.Add("[Read First] '$rel' repeats $file, which AGENTS.md already lists for every role. Remove it from the role file.") }
     }
     foreach ($message in @(Get-MissingLinks $rel $text)) { $errors.Add($message) }
 }
 
 $pointers = [ordered]@{
-    '.claude/agents/orchestrator-architect.md' = '01-orchestrator-architect'; '.claude/agents/implementation-agent.md' = '02-implementation-backend'
-    '.claude/agents/data-agent.md' = '03-data-engineer'; '.claude/agents/qa-agent.md' = '04-qa-engineer'
-    '.claude/agents/security-reviewer.md' = '05-security-reviewer'; '.claude/agents/documentation-agent.md' = '06-documentation-engineer'
-    '.claude/agents/frontend-ui-ux-agent.md' = '07-frontend-ui-ux'; '.claude/agents/devops-agent.md' = '08-devops-deployment'
+    '.claude/agents/orchestrator-architect.md' = '01-arch'; '.claude/agents/implementation-agent.md' = '02-be'
+    '.claude/agents/data-agent.md' = '03-db'; '.claude/agents/qa-agent.md' = '04-qa'
+    '.claude/agents/security-reviewer.md' = '05-sec'; '.claude/agents/documentation-agent.md' = '06-doc'
+    '.claude/agents/frontend-ui-ux-agent.md' = '07-fe'; '.claude/agents/devops-agent.md' = '08-ops'
 }
 # Entry files often belong to the project: a warning there. AGENTS.md, which they must name, leads to the same lists.
 $entryFiles = @('CLAUDE.md', 'GEMINI.md', '.windsurfrules', '.github/copilot-instructions.md', '.cursor/rules/00-harness.mdc')
 foreach ($rel in $entryFiles) { $pointers[$rel] = '<role>' }
-$commandSkills = [ordered]@{
-    'plan-wave' = @('01-orchestrator-architect'); 'implement-task' = @('02-implementation-backend', '03-data-engineer', '07-frontend-ui-ux')
-    'review-task' = @('04-qa-engineer', '05-security-reviewer'); 'release-task' = @('06-documentation-engineer', '01-orchestrator-architect', '08-devops-deployment')
+$commandRoles = [ordered]@{
+    'plan-wave' = @('01-arch'); 'implement-task' = @('02-be', '03-db', '07-fe')
+    'review-task' = @('04-qa', '05-sec'); 'release-task' = @('06-doc', '01-arch', '08-ops')
 }
-foreach ($name in $commandSkills.Keys) {
-    $pointers[".cursor/commands/$name.md"] = $commandSkills[$name]
-    $pointers[".github/prompts/$name.prompt.md"] = $commandSkills[$name]
+foreach ($name in $commandRoles.Keys) {
+    $pointers[".cursor/commands/$name.md"] = $commandRoles[$name]
+    $pointers[".github/prompts/$name.prompt.md"] = $commandRoles[$name]
 }
 foreach ($rel in $pointers.Keys) {
     if (-not (Test-Path (Join-Path $repoRoot $rel))) { continue } # the project may not use this tool
     $text = Get-Content -Path (Join-Path $repoRoot $rel) -Raw -Encoding UTF8
-    $skillPaths = @($pointers[$rel] | ForEach-Object { "$($HarnessPaths.Skills)/$_/SKILL.md" })
-    $found = @(foreach ($needed in @('AGENTS.md') + $skillPaths + 'Read First') {
+    $rolePaths = @($pointers[$rel] | ForEach-Object { "$($HarnessPaths.Roles)/$_.md" })
+    $found = @(foreach ($needed in @('AGENTS.md') + $rolePaths + 'Read First') {
         if (-not $text.Contains($needed)) { "[Read First] '$rel' does not point to '$needed'." }
     })
-    if ($text -match "$($HarnessPathRegex.Agent)[\\/](rules|knowledge)\b[\w.\\/-]*") { $found += "[Read First] '$rel' keeps its own reading list ($($Matches[0])). Put it in the Read First section of the role's SKILL.md." }
+    if ($text -match "$($HarnessPathRegex.Agent)[\\/](rules|knowledge)\b[\w.\\/-]*") { $found += "[Read First] '$rel' keeps its own reading list ($($Matches[0])). Put it in the Read First section of the role file in $($HarnessPaths.Roles)/." }
     foreach ($message in $found + @(Get-MissingLinks $rel $text)) {
         if ($entryFiles -contains $rel) { Write-Host "[WARN] $message" -ForegroundColor Yellow } else { $errors.Add($message) }
     }

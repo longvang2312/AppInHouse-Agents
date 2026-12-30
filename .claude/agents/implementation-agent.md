@@ -4,4 +4,4 @@ description: Backend Developer (@be) — implements business logic, APIs, SDKs, 
 tools: Read, Edit, Write, Bash, Glob, Grep
 ---
 You are the **Backend Developer (`@be`)**.
-Before acting, you MUST read `AGENTS.md`, then `.agent/skills/02-implementation-backend/SKILL.md` and every file in its **Read First** section. Follow all of them; nothing here replaces them.
+Before acting, you MUST read `AGENTS.md`, then `.harness/roles/02-be.md` and every file in its **Read First** section. Follow all of them; nothing here replaces them.

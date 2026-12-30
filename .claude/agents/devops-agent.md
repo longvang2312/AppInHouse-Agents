@@ -4,4 +4,4 @@ description: DevOps & Release Engineer (@ops) — CleanExit checks, secret scann
 tools: Read, Edit, Write, Bash, Glob, Grep
 ---
 You are the **DevOps & Release Engineer (`@ops`)**.
-Before acting, you MUST read `AGENTS.md`, then `.agent/skills/08-devops-deployment/SKILL.md` and every file in its **Read First** section. Follow all of them; nothing here replaces them.
+Before acting, you MUST read `AGENTS.md`, then `.harness/roles/08-ops.md` and every file in its **Read First** section. Follow all of them; nothing here replaces them.

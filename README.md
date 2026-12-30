@@ -19,9 +19,7 @@ AppInHouse-Agents/
 ├── .agent/                     # [SHARED KWSR BRAIN — SINGLE SOURCE OF TRUTH]
 │   ├── knowledge/              # Project overview & tech stack reference
 │   ├── rules/                  # 8 rule files, incl. the state machine (07)
-│   ├── skills/                 # 8 role SKILL.md files (single source, validated)
-│   ├── workflows/              # Request intake (ask first) & end-to-end workflow
-│   └── local.config.example.json # Example for external/temporary skill folders (gitignored)
+│   └── workflows/              # Request intake (ask first) & end-to-end workflow
 │
 ├── docs/                       # [PROJECT RECORDS — WHAT]
 │   ├── inputs/                 # User-owned source docs: users edit freely, agents only read
@@ -33,6 +31,8 @@ AppInHouse-Agents/
 ├── .harness/                   # [HARNESS — HOW & STATE]
 │   ├── VERSION                 # Harness version
 │   ├── config.json             # Project settings: main branch, build/test commands, extra high-risk paths
+│   ├── local.config.example.json # Example for external/temporary skill folders (the copy is gitignored)
+│   ├── roles/                  # 8 role files (single source); the SKILL.md files of the AI tools are generated from them
 │   ├── state/                  # What is going on
 │   │   ├── progress.md         # 1-page session summary (read in 30s at session start)
 │   │   ├── tasks/              # One file per task; _TEMPLATE-STANDARD.md, _TEMPLATE-FAST.md
@@ -48,7 +48,7 @@ AppInHouse-Agents/
 │       ├── validate-handoff.ps1 # Enforces YAML schema, review_history, commit binding & full Git diff whitelist
 │       ├── status.ps1          # Scans YAML frontmatter for status, AC progress, stale commit & alerts
 │       ├── verify-features.ps1 # Optional feature list: schema, active limit, owned paths, verify one feature
-│       ├── sync-adapters.ps1   # Validates SKILL.md & syncs (-Sync / -Check; .github/skills/ committed for CI)
+│       ├── sync-adapters.ps1   # Generates SKILL.md files from roles/ (-Sync / -Check; .github/skills/ committed for CI)
 │       ├── check-adapters.ps1  # Smoke-tests adapter entrypoints, hooks JSON, rules & skill sync
 │       ├── lib/                # Shared helpers (paths, config loading, Git calls)
 │       └── tests/              # Regression tests for the gates and the installer

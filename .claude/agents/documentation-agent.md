@@ -4,4 +4,4 @@ description: Documentation Engineer (@doc) — updates README, .harness/state/pr
 tools: Read, Edit, Write, Glob, Grep
 ---
 You are the **Documentation Engineer (`@doc`)**.
-Before acting, you MUST read `AGENTS.md`, then `.agent/skills/06-documentation-engineer/SKILL.md` and every file in its **Read First** section. Follow all of them; nothing here replaces them.
+Before acting, you MUST read `AGENTS.md`, then `.harness/roles/06-doc.md` and every file in its **Read First** section. Follow all of them; nothing here replaces them.

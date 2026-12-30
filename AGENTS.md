@@ -10,7 +10,7 @@ One contract for every AI tool. This file holds the start rule, the reading list
 
 ## 2. Read First (Every Role)
 
-At the start of every session, whatever your role, read these files; then your role's `SKILL.md` (Section 3) and what its own **Read First** section adds:
+At the start of every session, whatever your role, read these files; then the file of your role (Section 3) and what its own **Read First** section adds:
 
 - `.harness/state/progress.md`, then run `.harness/scripts/status.ps1`
 - `.agent/knowledge/01-project-overview.md` and `.agent/knowledge/02-tech-stack.md`
@@ -26,16 +26,16 @@ When a task touches the database, the UI, or documentation, also read `02-databa
 
 Called by an alias, adopt that role. Without an alias, pick the role from this table.
 
-| Alias | Skill in `.agent/skills/` | Does | Accountable for |
+| Alias | File in `.harness/roles/` | Does | Accountable for |
 | :--- | :--- | :--- | :--- |
-| `@arch` | `01-orchestrator-architect` | Plans, handoffs, scope, `BLOCKED_RESCOPE`, `APPROVED` | Architecture and domain rules, testing guide, ADRs, plans |
-| `@be` | `02-implementation-backend` | Application code: domain, services, repositories, APIs, with their tests | — |
-| `@db` | `03-data-engineer` | Schema, migrations, indexes, seed data, with their tests | — |
-| `@qa` | `04-qa-engineer` | **Every** review: re-runs the checks, tries the main flow, grades the tests. Writes no code and no tests | Section 5 of the handoff |
-| `@sec` | `05-security-reviewer` | Security review next to `@qa`: always for high-risk work, else when `@qa` sees a security sign | Security findings |
-| `@doc` | `06-documentation-engineer` | Documentation that matches the code | `README.md`, API contract, `docs/outputs/` |
-| `@fe` | `07-frontend-ui-ux` | UI, with unit, component, and E2E tests | — |
-| `@ops` | `08-devops-deployment` | Git, PRs, CI, packaging, releases | Runbooks, CI, Docker |
+| `@arch` | `01-arch.md` | Plans, handoffs, scope, `BLOCKED_RESCOPE`, `APPROVED` | Architecture and domain rules, testing guide, ADRs, plans |
+| `@be` | `02-be.md` | Application code: domain, services, repositories, APIs, with their tests | — |
+| `@db` | `03-db.md` | Schema, migrations, indexes, seed data, with their tests | — |
+| `@qa` | `04-qa.md` | **Every** review: re-runs the checks, tries the main flow, grades the tests. Writes no code and no tests | Section 5 of the handoff |
+| `@sec` | `05-sec.md` | Security review next to `@qa`: always for high-risk work, else when `@qa` sees a security sign | Security findings |
+| `@doc` | `06-doc.md` | Documentation that matches the code | `README.md`, API contract, `docs/outputs/` |
+| `@fe` | `07-fe.md` | UI, with unit, component, and E2E tests | — |
+| `@ops` | `08-ops.md` | Git, PRs, CI, packaging, releases | Runbooks, CI, Docker |
 
 - Accountable does not mean only author: the implementer updates the documents a task changes, inside its whitelist.
 - An ORM entity and its migration that must change together are **one** task with `implementer: "@be / @db"`.

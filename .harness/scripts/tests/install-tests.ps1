@@ -74,7 +74,7 @@ try {
     Write-Text $app 'docs/inputs/spec.md' 'my spec'
     Write-Text $app '.claude/skills/brand/SKILL.md' 'my skill'
     Write-Text $app '.harness/state/tasks/core/TASK-001.md' '# Old handoff'
-    Write-Text $app '.gitignore' "node_modules/`r`n.agent/local.config.json"
+    Write-Text $app '.gitignore' "node_modules/`r`n.harness/local.config.json"
     Save-Commit $app
 
     Invoke-Script $template 'install.ps1' @('-Target', $app, '-DryRun')
@@ -88,7 +88,7 @@ try {
     Assert 'a file both sides have is offered as .harness-new' ((Read-Text $app 'CLAUDE.md.harness-new') -eq (Read-Text $template 'CLAUDE.md'))
     Assert 'template-only files are not copied' (-not (Test-File $app '.harness/scripts/install.ps1') -and -not (Test-File $app '.harness/scripts/tests/install-tests.ps1') -and -not (Test-File $app 'INSTALL.md'))
     $ignore = Read-Text $app '.gitignore'
-    Assert '.gitignore keeps its content and gains only missing entries' ($ignore.StartsWith("node_modules/`r`n.agent/local.config.json`r`n") -and $ignore.Contains('.agent/mcp.local.json') -and [regex]::Matches($ignore, 'local\.config\.json').Count -eq 1 -and -not $ignore.Contains('skills/'))
+    Assert '.gitignore keeps its content and gains only missing entries' ($ignore.StartsWith("node_modules/`r`n.harness/local.config.json`r`n") -and $ignore.Contains('.harness/mcp.local.json') -and [regex]::Matches($ignore, 'local\.config\.json').Count -eq 1 -and -not $ignore.Contains('skills/'))
     Assert 'the quality template is installed and recorded, without creating a quality document' ((Test-File $app '.harness/guide/QUALITY-TEMPLATE.md') -and (Read-Text $app '.harness/guide/QUALITY-TEMPLATE.md') -eq (Read-Text $template '.harness/guide/QUALITY-TEMPLATE.md') -and (Read-Text $app '.harness-lock') -match '(?m)^[0-9a-f]{40} \.harness/guide/QUALITY-TEMPLATE\.md$' -and -not (Test-File $app 'docs/QUALITY.md'))
     Assert 'the feature list example is a project file, its script a harness file, and no feature list is created' ((Read-Text $app '.harness/state/feature_list.example.json') -eq (Read-Text $template '.harness/state/feature_list.example.json') -and (Read-Text $app '.harness/scripts/verify-features.ps1') -eq (Read-Text $template '.harness/scripts/verify-features.ps1') -and (Read-Text $app '.harness-lock') -match '(?m)^seed \.harness/state/feature_list\.example\.json$' -and (Read-Text $app '.harness-lock') -match '(?m)^[0-9a-f]{40} .harness/scripts/verify-features\.ps1$' -and -not (Test-File $app '.harness/state/feature_list.json'))
     # The manual merge

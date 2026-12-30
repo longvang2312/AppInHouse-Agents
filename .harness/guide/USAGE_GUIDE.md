@@ -79,7 +79,7 @@ Prompt `@be`, `@db`, or `@fe` (or combine them):
 
 ### Step C — Independent QA & Security Review (Max 3 Rounds)
 The reviewer must not be the agent that wrote the code. If the tool has subagents, start the prompt below with `Give this to one new subagent, do not review it yourself:`; the subagent has its own context. If not, open a **new session** or switch IDE (e.g., Gemini reviewing Claude's code) and use the prompt as it is. Support per tool: [`IDE-ADAPTER-MATRIX.md`](IDE-ADAPTER-MATRIX.md).
-> `@qa @sec Read AGENTS.md, the SKILL.md of both roles and every file in their Read First sections. Independently review .harness/state/tasks/<module>/TASK-001-*.md per docs/roles/CODE_REVIEWER.md. Stay strictly read-only on source code, re-run preflight and validate-handoff -CheckGitDiff -CheckCommit, append review_history (reviewer != implementer), update review_round, review_verdict, and status in YAML frontmatter, and log findings in Section 5.`
+> `@qa @sec Read AGENTS.md, the files of both roles in .harness/roles/ and every file in the Read First section of each. Independently review .harness/state/tasks/<module>/TASK-001-*.md per docs/roles/CODE_REVIEWER.md. Stay strictly read-only on source code, re-run preflight and validate-handoff -CheckGitDiff -CheckCommit, append review_history (reviewer != implementer), update review_round, review_verdict, and status in YAML frontmatter, and log findings in Section 5.`
 
 `@qa` is part of every review and `@sec` joins for high-risk work, so for a low-risk task you can leave `@sec` out. To review a large task faster, add `Run @qa and @sec as parallel workers`: at most 4 at the same time, still one round, and only `@qa` records the result. Each worker reads the context again, so this costs more tokens. Rules: [`CODE_REVIEWER.md`](../../docs/roles/CODE_REVIEWER.md), Section 4.
 
@@ -100,7 +100,7 @@ After a full Wave is `APPROVED`, ask `@doc` to publish human-facing guides or su
 
 ## 4. Using Multiple AI Tools / IDEs Together
 
-Every tool reads the **same Core** (`AGENTS.md` + `.agent/` + `docs/`). What every role reads is listed once, in `AGENTS.md` Section 2, and what one role reads on top of that in the **Read First** section of its `.agent/skills/<role>/SKILL.md`. The files of each tool only point there, and `.harness/scripts/check-adapters.ps1` (also in CI) fails when one keeps its own list, misses the pointer, or names a missing file, and when `AGENTS.md` has more than 80 lines or 8 KB. For entry files such as `CLAUDE.md`, which a project may own, it only warns, also above 10 lines or 2 KB. No script can make a model read a file: agents record what they read under `Context read` in the handoff, which reviewers can question but no script verifies. The gates check the work itself.
+Every tool reads the **same Core** (`AGENTS.md` + `.agent/` + `.harness/` + `docs/`). What every role reads is listed once, in `AGENTS.md` Section 2, and what one role reads on top of that in the **Read First** section of its `.harness/roles/<role>.md`. The files of each tool only point there, and `.harness/scripts/check-adapters.ps1` (also in CI) fails when one keeps its own list, misses the pointer, or names a missing file, and when `AGENTS.md` has more than 80 lines or 8 KB. For entry files such as `CLAUDE.md`, which a project may own, it only warns, also above 10 lines or 2 KB. No script can make a model read a file: agents record what they read under `Context read` in the handoff, which reviewers can question but no script verifies. The gates check the work itself.
 
 | Tool / IDE | Auto-Discovered Adapter | How to Use |
 | :--- | :--- | :--- |
@@ -111,7 +111,7 @@ Every tool reads the **same Core** (`AGENTS.md` + `.agent/` + `docs/`). What eve
 | **Windsurf / Codex CLI** | `.windsurfrules`, `AGENTS.md` | Prompt directly with `@alias`. |
 
 ### Adding a New IDE in the Future
-Do **not** touch `.agent/` or `AGENTS.md`. Create a single ~10-line adapter file in the new IDE's discovery path that tells the agent to read `AGENTS.md`, then the `.agent/skills/<role>/SKILL.md` of its role and every file in its **Read First** section. `.windsurfrules` is a good example to copy.
+Do **not** touch `.agent/`, `.harness/` or `AGENTS.md`. Create a single ~10-line adapter file in the new IDE's discovery path that tells the agent to read `AGENTS.md`, then the `.harness/roles/<role>.md` of its role and every file in its **Read First** section. `.windsurfrules` is a good example to copy.
 
 ---
 
@@ -119,7 +119,7 @@ Do **not** touch `.agent/` or `AGENTS.md`. Create a single ~10-line adapter file
 
 ### External / Temporary Skills (Outside Git)
 Keep personal or shared company skills in a separate local folder (e.g., `D:\Shared-Skills`):
-1. Copy `.agent/local.config.example.json` to `.agent/local.config.json` *(gitignored)* and list your external skill folders:
+1. Copy `.harness/local.config.example.json` to `.harness/local.config.json` *(gitignored)* and list your external skill folders:
    ```json
    {
      "extraSkillDirs": [
@@ -132,14 +132,14 @@ Keep personal or shared company skills in a separate local folder (e.g., `D:\Sha
    ```powershell
    powershell -ExecutionPolicy Bypass -File .harness\scripts\sync-adapters.ps1
    ```
-   Core project skills in `.agent/skills/` always take precedence if names collide. External skills are synced **only** to local gitignored mirrors (`.agents/`, `.claude/`, `.cursor/`), never to `.github/skills/`.
+   The skills generated from `.harness/roles/` always take precedence if names collide. External skills are synced **only** to local gitignored mirrors (`.agents/`, `.claude/`, `.cursor/`), never to `.github/skills/`.
 
 ### The Project's Own Skills (Committed)
 Skills the project already has in `.agents/skills/`, `.claude/skills/`, `.cursor/skills/` or `.github/skills/` stay as they are: the sync only replaces or removes skills it generated. If a project skill has the same name as a harness or external skill, the sync keeps the project's version and prints `[WARN]`; rename one of the two. In `.github/skills/`, the 8 harness skill names are reserved.
 
 ### MCP Tools
 - **IDE/Plugin Built-in MCPs** (Antigravity Plugins Manager, Cursor Global MCP, VS Code User Settings, Claude Global) work out of the box — no repo config required.
-- **Local MCP configuration** stays outside Git, e.g. in `.agent/mcp.local.json`. A configuration shared in the repository names secrets only as `${ENV_VAR}`.
+- **Local MCP configuration** stays outside Git, e.g. in `.harness/mcp.local.json`. A configuration shared in the repository names secrets only as `${ENV_VAR}`.
 - **Guardrail**: `@qa` / `@sec` must only use MCP tools in **read-only** mode, and no MCP tool may modify `docs/inputs/` or expose secrets/PII.
 
 ---
@@ -154,7 +154,7 @@ Skills the project already has in `.agents/skills/`, `.claude/skills/`, `.cursor
 | `.harness/scripts/validate-handoff.ps1` | Enforces YAML schema, `implementer != reviewer`, `@qa` in every review, `@sec` review of high-risk changes, no overly broad whitelist, links between a `FAILED` task and its successor, Fast Lane (≤3 files & risk), State Machine without skipped steps, no file changed by two tasks in progress, Circuit Breaker, ancestor commit-binding, and PR-scoped Whitelist. Skips handoffs without YAML that were already in the base branch | `-Path <file>`, `-BaseRef <ref>`, `-CheckGitDiff`, `-CheckCommit`, `-RequireApproved` (CI) |
 | `.harness/scripts/preflight.ps1` | Checks Git status, Handoff validity, Lint, Build, Tests, and End-to-End tests | `-Test`, `-E2E`, `-RequireCleanWorkingTree`, `-BaseRef <ref>` |
 | `.harness/scripts/verify-features.ps1` | Checks the optional feature list `.harness/state/feature_list.json` (Section 11), or runs the verification command of one feature and records the result | `-Path <file>`, `-FeatureId <id>`, `-MaxActive <n>` |
-| `.harness/scripts/sync-adapters.ps1` | Validates `SKILL.md` frontmatter and syncs `.agent/skills/` (+ external dirs to local mirrors only); leaves the project's own skills alone | `-Sync`, `-Check`, `-ExtraSkillDirs`, `-Targets` |
+| `.harness/scripts/sync-adapters.ps1` | Checks the front matter of `.harness/roles/` and generates `<name>/SKILL.md` from it for each AI tool (+ external dirs to local mirrors only); leaves the project's own skills alone | `-Sync`, `-Check`, `-ExtraSkillDirs`, `-Targets` |
 | `.harness/scripts/tests/run-tests.ps1` | Regression tests for the gates above, each group in its own temporary Git repo, several groups at the same time (also in CI) | `-Only <group>`, `-Jobs <n>` (`1`: one after another), `-List` |
 | `.harness/scripts/check-adapters.ps1` | Smoke-tests adapter entrypoints, Claude hooks JSON, rules, prompts, reading lists, the length of `AGENTS.md` and the entry files, and skill sync | `-CiOnly`, `-ExtraSkillDirs` |
 
@@ -194,7 +194,7 @@ The target must be a Git repository without uncommitted changes. The script neve
 | Harness file, not edited by the project | Added / replaced with the new version |
 | Harness file, edited by the project only | Kept |
 | Harness file, changed on both sides (or already present at first install) | Kept; the new version is written to `<file>.harness-new`. Merge it, then delete the `.harness-new` file |
-| Harness file, deleted by the project | Stays deleted. Note that `check-adapters.ps1` (run by `init.ps1` and CI) expects the shipped IDE adapters and the 8 role skills to exist |
+| Harness file, deleted by the project | Stays deleted. Note that `check-adapters.ps1` (run by `init.ps1` and CI) expects the shipped IDE adapters and the 8 role files to exist |
 | Project file: `.harness/state/progress.md`, `.harness/config.json`, `.agent/knowledge/`, `06-lessons-learned.md`, `docs/inputs/`, the plans, tasks and feature list in `.harness/state/`, `docs/outputs/`, `docs/runbooks/` | Created once, never updated |
 | Existing `docs/inputs/` | Never touched, not even to add a `README.md` |
 | `.gitignore` | Missing harness entries are appended |
@@ -254,7 +254,7 @@ Every rule costs context in each session, and a rule that helped an older model 
 > `@arch Review the harness for simplification per Section 9 of .harness/guide/USAGE_GUIDE.md. Propose at most 3 rules to try without, and change nothing yet.`
 
 1. **Find candidates**: rules that repeat another rule, rules that a script, test, or lint already enforces, lessons in `06-lessons-learned.md` that became a check, and advice the model follows anyway. Look first at the files in `AGENTS.md` Section 2, because every role reads them.
-2. **Try without one rule at a time**: its own branch and task, with the reason in the commit message. Shorten the text inside a file; do not delete rule files or their entries in `AGENTS.md` Section 2 or a **Read First** section, because `.harness/scripts/check-adapters.ps1` then fails. After changing a `SKILL.md`, run `.harness/scripts/sync-adapters.ps1 -Sync` and commit `.github/skills/` too.
+2. **Try without one rule at a time**: its own branch and task, with the reason in the commit message. Shorten the text inside a file; do not delete rule files or their entries in `AGENTS.md` Section 2 or a **Read First** section, because `.harness/scripts/check-adapters.ps1` then fails. After changing a role file, run `.harness/scripts/sync-adapters.ps1 -Sync` and commit `.github/skills/` too.
 3. **Watch the next 3 to 5 tasks**: did review findings, review rounds, or corrections by the user go up?
 4. **Decide**: worse → bring the rule back with `git revert <commit that removed it>`, as a task of its own. Not worse → keep it out. Note the result in "Small Project-Wide Decisions" in `.harness/state/progress.md`, so nobody repeats the trial.
 

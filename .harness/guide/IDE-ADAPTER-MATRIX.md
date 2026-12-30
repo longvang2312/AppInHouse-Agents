@@ -10,13 +10,13 @@ This matrix documents how each supported IDE/coding agent loads the **Core Contr
 
 | Adapter / IDE | Instruction Entrypoints | Skill Mirror Path | Git Strategy | Workflow / Hook Mechanism | Smoke-Test Status | Subagent for Independent Review |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Antigravity / Gemini** | `AGENTS.md` + `GEMINI.md` | `.agent/skills/` (native) + `.agents/skills/` (mirror) | `.agent/skills/` committed; `.agents/skills/` local-sync (gitignored) | `@alias` + workspace rules | `VERIFIED` *(workspace native)* | Created on request; definition files in `.agents/agents/` (none shipped). `NOT VERIFIED` |
+| **Antigravity / Gemini** | `AGENTS.md` + `GEMINI.md` | `.agents/skills/` | Local-sync (gitignored); generated via `.harness/scripts/init.ps1`. Without it, Antigravity sees no skills and only reads `.harness/roles/` through `GEMINI.md` | `@alias` + workspace rules | `NOT VERIFIED` *(2.x was checked with skills in `.agent/skills/`, which 3.0 no longer has)* | Created on request; definition files in `.agents/agents/` (none shipped). `NOT VERIFIED` |
 | **GitHub Copilot (Local & Cloud/CI)** | `.github/copilot-instructions.md` | `.github/skills/` | **COMMITTED to Git** *(CI enforces zero drift via `sync-adapters.ps1 -Check -Targets github`)* | `.github/prompts/*.prompt.md` + `.github/workflows/ci-pr.yml` | `STRUCTURAL_PASS` *(verify per client)* | VS Code: reads `.claude/agents/`, `NOT VERIFIED`. Cloud and Copilot CLI: not checked |
 | **Claude Code** | `CLAUDE.md` + `.claude/agents/*.md` | `.claude/skills/` | Local-sync (gitignored); generated via `.harness/scripts/init.ps1` | `.claude/settings.json` (`UserPromptSubmit` reminder to ask before editing, `PreToolUse` guards for `docs/inputs/` and for push/merge per `releaseMode`, `Stop` check that a turn which changed code has a valid handoff and independent review — local assistant guardrail only; CI is the authoritative gate) | `STRUCTURAL_PASS` *(verify local CLI)* | `qa-agent`, `security-reviewer` in `.claude/agents/` |
 | **Cursor IDE** | `.cursor/rules/00-harness.mdc` | `.cursor/skills/` | Local-sync (gitignored); generated via `.harness/scripts/init.ps1` | `.cursor/commands/*.md` slash commands | `STRUCTURAL_PASS` *(verify IDE version)* | Reads `.claude/agents/`. `NOT VERIFIED` |
-| **Windsurf IDE** | `.windsurfrules` | *(Reads `.agent/skills/` via reference)* | Committed (thin pointer) | Workspace rules | `STRUCTURAL_PASS` *(verify IDE version)* | Windsurf documentation now redirects to Devin (`NOT VERIFIED` in the tools). Devin CLI: definition files in `.devin/agents/` or `.agents/agents/`, experimental (none shipped), `NOT VERIFIED`. Editor: not checked |
+| **Windsurf IDE** | `.windsurfrules` | *(Reads `.harness/roles/` via reference)* | Committed (thin pointer) | Workspace rules | `STRUCTURAL_PASS` *(verify IDE version)* | Windsurf documentation now redirects to Devin (`NOT VERIFIED` in the tools). Devin CLI: definition files in `.devin/agents/` or `.agents/agents/`, experimental (none shipped), `NOT VERIFIED`. Editor: not checked |
 
-**One reading list for all**: `AGENTS.md` Section 2 for every role, plus the **Read First** section of `.agent/skills/<role>/SKILL.md`. Adapters point to it and hold no list or copy of rules of their own; `.harness/scripts/check-adapters.ps1` fails when a shipped agent, command or prompt breaks this, and warns for entry files such as `CLAUDE.md`.
+**One reading list for all**: `AGENTS.md` Section 2 for every role, plus the **Read First** section of `.harness/roles/<role>.md`. Adapters point to it and hold no list or copy of rules of their own; `.harness/scripts/check-adapters.ps1` fails when a shipped agent, command or prompt breaks this, and warns for entry files such as `CLAUDE.md`.
 
 ### Subagents for the Independent Review
 
@@ -31,7 +31,7 @@ Being read-only is an instruction, not a lock. `tools:` in `.claude/agents/` use
 ## 2. Why `.github/skills/` Is Committed While Local Mirrors Are Ignored
 
 - **Local IDEs** (Claude Code, Cursor, Antigravity local) run on developer machines where `.harness/scripts/init.ps1` (or `.harness/scripts/sync-adapters.ps1 -Sync`) runs during onboarding. Keeping `.agents/skills/`, `.claude/skills/`, and `.cursor/skills/` copies out of Git prevents noisy duplicate diffs in PRs. The sync script writes a `.gitignore` inside each folder that lists only the generated skills, so skills the project adds there itself can still be committed.
-- **GitHub Copilot Cloud / Remote Agents** execute directly from the checked-out Git repository without running local developer scripts. Committing `.github/skills/` guarantees remote Copilot agents always have up-to-date core skills (external skills are never synced into `.github/skills/`), while `.github/workflows/ci-pr.yml` runs `.harness/scripts/sync-adapters.ps1 -Check -Targets github` to fail any PR where `.agent/skills/` changed without syncing `.github/skills/`.
+- **GitHub Copilot Cloud / Remote Agents** execute directly from the checked-out Git repository without running local developer scripts. Committing `.github/skills/` guarantees remote Copilot agents always have up-to-date core skills (external skills are never synced into `.github/skills/`), while `.github/workflows/ci-pr.yml` runs `.harness/scripts/sync-adapters.ps1 -Check -Targets github` to fail any PR where `.harness/roles/` changed without syncing `.github/skills/`.
 
 ---
 
@@ -41,6 +41,6 @@ Before marking an adapter `VERIFIED` for a specific tool version:
 
 1. **Automated Structural Verification**: Run `powershell -ExecutionPolicy Bypass -File .harness\scripts\check-adapters.ps1` (exit code `0`).
 2. **Core Contract Loaded**: Start a fresh session in the target IDE and ask *"What are the rules for `docs/inputs/` and the 3-round review limit?"* — confirm it answers accurately from `AGENTS.md`.
-3. **Skill Discovery**: Invoke `@arch` or `@qa` and confirm the agent reads the corresponding `SKILL.md`.
+3. **Skill Discovery**: Invoke `@arch` or `@qa` and confirm the agent reads the corresponding file in `.harness/roles/`.
 4. **Workflow / Command Trigger**: Trigger a workflow command (e.g., `/plan-wave` in Cursor, prompt file in Copilot, subagent in Claude Code).
 5. **Enforcement Check**: Verify `.harness/scripts/preflight.ps1` and `.harness/scripts/validate-handoff.ps1 -CheckGitDiff -CheckCommit` block unauthorized edits even if the model ignores prompt rules.

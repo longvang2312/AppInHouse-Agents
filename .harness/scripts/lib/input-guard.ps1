@@ -119,6 +119,7 @@ function Resolve-GuardPath {
         if ($part -eq '' -or $part -eq '.') { continue }
         if ($part -ne '..') { $parts.Add($part) } elseif ($parts.Count -gt 0) { $parts.RemoveAt($parts.Count - 1) }
     }
+    if ($parts.Count -gt 100) { return '' } # no real folder; following it further would take quadratic time
     $full = $parts -join '/'
     $base = $root.TrimStart('/')
     if ($full -ieq $base) { return '' }

@@ -213,7 +213,9 @@ if ($Json) {
     exit 0
 }
 
+$config = Get-HarnessConfig -Root $repoRoot
 Write-Host "=== Handoff Status (Single Source: $($HarnessPaths.Handoffs)/ YAML Frontmatter) ===" -ForegroundColor Cyan
+Write-Host "Enabled roles: $($config.enabledRoles -join ', ') (auto: @db, @sec on high-risk)" -ForegroundColor DarkCyan
 if ($rows.Count -eq 0) {
     $none = if ($Module -eq 'all') { 'No active handoffs yet (only templates found). Create your first task with @arch.' } else { "No task with 'module: $Module'." }
     Write-Host $none -ForegroundColor Yellow

@@ -86,7 +86,8 @@ From this step on, work in the project folder (`cd D:\Projects\MyApp`).
   "releaseMode": "ask",
   "buildCommand": "dotnet build --no-incremental",
   "testCommand": "dotnet test --no-build",
-  "extraHighRiskPatterns": []
+  "enabledRoles": ["@arch", "@be", "@fe", "@qa"],
+  "highRiskPaths": []
 }
 ```
 

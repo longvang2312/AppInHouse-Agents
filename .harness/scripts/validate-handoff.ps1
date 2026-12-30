@@ -272,7 +272,7 @@ $validResults   = @('REVIEW_PASSED', 'CHANGES_REQUESTED', 'BLOCKED_RESCOPE')
 $validPreflight = @('NOT_RUN', 'PASSED', 'FAILED')
 # Built-in patterns also cover the harness itself; .harness/config.json can only add patterns, never remove these
 $highRiskRegex  = $HarnessHighRiskRegex
-foreach ($pattern in $config.extraHighRiskPatterns) { $highRiskRegex += "|($pattern)" }
+foreach ($pattern in $config.highRiskPaths) { $highRiskRegex += "|($pattern)" }
 $planningRegex  = $HarnessPlanningRegex
 
 # Parse all handoffs first
@@ -475,6 +475,16 @@ foreach ($ph in $parsedHandoffs) {
     if ($risk -and ($validRisks -notcontains $risk)) { $errors.Add("Invalid risk_level '$risk'.") }
     if ($verdict -and ($validVerdicts -notcontains $verdict)) { $errors.Add("Invalid review_verdict '$verdict'.") }
     if ($preflight -and ($validPreflight -notcontains $preflight)) { $errors.Add("Invalid verification.preflight '$preflight'.") }
+
+    # enabledRoles check on active non-closed tasks (@db is always allowed per agreed assumption; @sec auto-activates on high-risk)
+    if ($isActive -and -not $isClosed -and -not [string]::IsNullOrWhiteSpace($implementer)) {
+        foreach ($roleId in @(Get-RoleIdentities $implementer)) {
+            if ($roleId -eq '@db') { continue }
+            if ($config.enabledRoles -notcontains $roleId) {
+                $errors.Add("Role '$roleId' in implementer '$implementer' is not enabled in $($HarnessPaths.Config). Add '$roleId' to 'enabledRoles' to use it on tasks.")
+            }
+        }
+    }
 
     # Format of the date the user confirmed changes in docs/inputs/ (the check that needs it comes in a later step)
     if ($meta.ContainsKey('inputs_confirmed') -and -not [string]::IsNullOrWhiteSpace($meta['inputs_confirmed']) -and $meta['inputs_confirmed'] -notmatch '^\d{4}-\d{2}-\d{2}$') {
@@ -723,12 +733,15 @@ function Get-HoldStart {
 
 # 2. Diff-scoped checks: Commit-Binding, Whitelist & Fast Lane diff checks
 if ($hasGit -and ($CheckGitDiff -or $CheckCommit) -and $globalErrors.Count -eq 0) {
-    # 2a. docs/inputs/ belongs to the user and may change freely: leave it out of all checks below.
+    # 2a. docs/inputs/ belongs to the user and may change freely: record input paths for Layer 2 (2c), then leave them out of owned_paths checks.
     # For a file moved into or out of it, the path outside docs/inputs/ is still checked.
     $nonInputChanges = New-Object System.Collections.Generic.List[object]
+    $inputChanges = New-Object System.Collections.Generic.List[string]
     foreach ($ce in $changedEntries) {
         $newInInput = $ce.Path -imatch "^$($HarnessPathRegex.Input)/"
         $oldInInput = $ce.OldPath -imatch "^$($HarnessPathRegex.Input)/"
+        if ($newInInput) { $inputChanges.Add($ce.Path) }
+        if ($oldInInput -and $ce.OldPath -ne $ce.Path) { $inputChanges.Add($ce.OldPath) }
         if ($newInInput -and $ce.OldPath -and -not $oldInInput) {
             $nonInputChanges.Add([pscustomobject]@{ Status = 'D'; Path = $ce.OldPath; OldPath = '' })
         } elseif ($oldInInput -and -not $newInInput) {
@@ -785,6 +798,20 @@ if ($hasGit -and ($CheckGitDiff -or $CheckCommit) -and $globalErrors.Count -eq 0
         $handoffKind = if ($RequireApproved) { 'APPROVED handoff' } else { 'active handoff' }
         $activeHandoffPaths = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
         foreach ($ah in $activeHandoffs) { [void]$activeHandoffPaths.Add($ah.RelPath) }
+
+        # Layer 2 for docs/inputs/: warn locally, fail in CI unless an authorizing task has inputs_confirmed (Template Mode: warn only)
+        if ($inputChanges.Count -gt 0 -and -not $planningOnly) {
+            $inputsConfirmed = @($authorizing | Where-Object { $_.Meta['inputs_confirmed'] -match '^\d{4}-\d{2}-\d{2}$' }).Count -gt 0
+            if (-not $inputsConfirmed) {
+                $inputList = ($inputChanges | Select-Object -Unique) -join ', '
+                $msg = "$($HarnessPaths.Input)/ changed next to task files ($inputList). Agents never write to $($HarnessPaths.Input)/; ask the user to confirm those changes are theirs and record 'inputs_confirmed: YYYY-MM-DD' in the task handoff."
+                if ($RequireApproved -and -not $isTemplateMode) {
+                    $globalErrors.Add($msg)
+                } else {
+                    $globalWarnings.Add($msg)
+                }
+            }
+        }
 
         if ($planningOnly) {
             # Wave plans, ADRs, new handoffs and reports: nothing to authorize

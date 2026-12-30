@@ -124,7 +124,17 @@ $HarnessPlanningRegex = "^($($HarnessPathRegex.Progress)`$|$($HarnessPathRegex.H
 # Reads .harness/config.json. A missing file yields defaults; invalid JSON or an invalid pattern throws.
 function Get-HarnessConfig {
     param([string]$Root)
-    $config = @{ mainBranch = 'main'; lintCommand = ''; buildCommand = ''; testCommand = ''; e2eCommand = ''; extraHighRiskPatterns = @(); releaseMode = 'ask' }
+    $validRoles = @('@arch', '@be', '@db', '@qa', '@sec', '@doc', '@fe', '@ops')
+    $config = @{
+        mainBranch    = 'main'
+        lintCommand   = ''
+        buildCommand  = ''
+        testCommand   = ''
+        e2eCommand    = ''
+        highRiskPaths = @()
+        enabledRoles  = @('@arch', '@be', '@fe', '@qa')
+        releaseMode   = 'ask'
+    }
     $configPath = Join-Path $Root $HarnessPaths.Config
     if (-not (Test-Path $configPath)) { return $config }
 
@@ -142,10 +152,20 @@ function Get-HarnessConfig {
         $config.releaseMode = "$($json.releaseMode)".Trim().ToLowerInvariant()
         if ($config.releaseMode -notin @('ask', 'auto')) { throw "$($HarnessPaths.Config): releaseMode must be 'ask' or 'auto', not '$($json.releaseMode)'" }
     }
-    if ($json.PSObject.Properties['extraHighRiskPatterns']) {
-        $config.extraHighRiskPatterns = @($json.extraHighRiskPatterns | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
-        foreach ($pattern in $config.extraHighRiskPatterns) {
-            try { $null = [regex]::new($pattern) } catch { throw "$($HarnessPaths.Config): invalid regex in extraHighRiskPatterns: '$pattern'" }
+    if ($json.PSObject.Properties['enabledRoles']) {
+        $roles = @($json.enabledRoles | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | ForEach-Object { "$_".Trim().ToLowerInvariant() } | Select-Object -Unique)
+        foreach ($r in $roles) {
+            if ($validRoles -notcontains $r) { throw "$($HarnessPaths.Config): unknown role in enabledRoles: '$r' (valid: $($validRoles -join ', '))" }
+        }
+        foreach ($required in @('@arch', '@qa')) {
+            if ($roles -notcontains $required) { throw "$($HarnessPaths.Config): enabledRoles cannot disable '$required'." }
+        }
+        $config.enabledRoles = $roles
+    }
+    if ($json.PSObject.Properties['highRiskPaths']) {
+        $config.highRiskPaths = @($json.highRiskPaths | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+        foreach ($pattern in $config.highRiskPaths) {
+            try { $null = [regex]::new($pattern) } catch { throw "$($HarnessPaths.Config): invalid regex in highRiskPaths: '$pattern'" }
         }
     }
     return $config

@@ -233,7 +233,7 @@ try {
     # Drop real handoffs so the cases do not depend on project state
     Get-ChildItem -Path '.harness/state/tasks' -Recurse -File | Where-Object { $_.Name -notmatch $HarnessTemplateRegex } | Remove-Item -Force
     Write-RepoFile $overview "# Demo`n"
-    Write-RepoFile '.harness/config.json' '{ "mainBranch": "main", "buildCommand": "git --version", "testCommand": "git --version", "extraHighRiskPatterns": ["^src/billing/"] }'
+    Write-RepoFile '.harness/config.json' '{ "mainBranch": "main", "buildCommand": "git --version", "testCommand": "git --version", "highRiskPaths": ["^src/billing/"] }'
     $null = Save-Commit 'base'
     $null = Invoke-GitQuiet branch -M main
 

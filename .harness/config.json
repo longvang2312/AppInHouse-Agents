@@ -1,9 +1,10 @@
 {
   "mainBranch": "main",
   "releaseMode": "ask",
+  "enabledRoles": ["@arch", "@be", "@fe", "@qa"],
   "lintCommand": "",
   "buildCommand": "",
   "testCommand": "",
   "e2eCommand": "",
-  "extraHighRiskPatterns": []
+  "highRiskPaths": []
 }

@@ -23,7 +23,8 @@ This guide explains how to bootstrap a new project with **AppInHouse-Agents**, r
      "buildCommand": "dotnet build --no-incremental",
      "testCommand": "dotnet test --no-build",
      "e2eCommand": "npx --no-install playwright test",
-     "extraHighRiskPatterns": ["^src/billing/"]
+     "enabledRoles": ["@arch", "@be", "@fe", "@qa"],
+     "highRiskPaths": ["^src/billing/"]
    }
    ```
    - `mainBranch`: default base for diff checks. If it is not `main`, also change `branches:` in `.github/workflows/ci-pr.yml` and `base_ref` in the handoff templates.
@@ -37,7 +38,8 @@ This guide explains how to bootstrap a new project with **AppInHouse-Agents**, r
      | 3. End-to-End | `e2eCommand` | Only with `-E2E` | **FAIL** with `-E2E` (Template Mode: warning) |
 
      When lint fails, build and tests still run, so you see all problems at once. End-to-end tests are skipped when any earlier check failed. `lintCommand` and `e2eCommand` are optional: a config without them works as before. CI runs `preflight.ps1 -Test`, so it includes lint but not end-to-end tests; to run those in CI, add `-E2E` to that line in `ci-pr.yml` and install what they need.
-   - `extraHighRiskPatterns`: regexes for paths that must use the Standard Lane, added to the built-in list (which cannot be reduced here).
+   - `enabledRoles`: roles allowed as task `implementer` (default: `@arch`, `@be`, `@fe`, `@qa`; `@arch` and `@qa` cannot be disabled; `@db` and `@sec` auto-activate when needed).
+   - `highRiskPaths`: regexes for paths that must use the Standard Lane, added to the built-in list (which cannot be reduced here).
    - In `ci-pr.yml`, fill in the `PROJECT TOOLCHAIN` step with whatever the configured commands need.
 4. **Bootstrap, sync & verify baseline health**:
    ```powershell
@@ -53,7 +55,7 @@ This guide explains how to bootstrap a new project with **AppInHouse-Agents**, r
 
 A task runs in the **Fast Lane** (short handoff, no plan) or the **Standard Lane**. Risk decides, not only the number of files: at most 3 low-risk files may be Fast Lane; the database, login, access, security, secrets, and production CI never are. The table agents follow: "Choose the Lane" in [`intake.md`](../../.harness/workflows/intake.md).
 
-> `.harness/scripts/validate-handoff.ps1` automatically rejects `lane: FAST` if `risk_level` is `HIGH`/`CRITICAL`, if actual diff exceeds 3 changed files (excluding handoff & `.harness/state/progress.md`), or if whitelist/actual changed files touch `migration`, `schema`, `auth`, `security`, `secret`, `.github/workflows`, the harness itself (everything in `.harness/` except tasks, plans, progress and the feature list; IDE adapter files, `AGENTS.md`, `docs/project-overview.md`, `docs/tech-stack.md`, `.harness-lock`), or a pattern in `extraHighRiskPatterns`.
+> `.harness/scripts/validate-handoff.ps1` automatically rejects `lane: FAST` if `risk_level` is `HIGH`/`CRITICAL`, if actual diff exceeds 3 changed files (excluding handoff & `.harness/state/progress.md`), or if whitelist/actual changed files touch `migration`, `schema`, `auth`, `security`, `secret`, `.github/workflows`, the harness itself (everything in `.harness/` except tasks, plans, progress and the feature list; IDE adapter files, `AGENTS.md`, `docs/project-overview.md`, `docs/tech-stack.md`, `.harness-lock`), or a pattern in `highRiskPaths`.
 
 ---
 

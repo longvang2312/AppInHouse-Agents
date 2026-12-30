@@ -63,10 +63,22 @@ Write-RepoFile 'docs/inputs/spec-a.md' 'edited'; Write-RepoFile 'docs/inputs/sub
 Remove-Item (Join-Path $work 'docs/inputs/spec-b.md'), (Join-Path $work 'docs/inputs/README.md')
 Assert-Run 'uncommitted docs/inputs/ changes pass preflight' 0 'Preflight PASSED\.' 'preflight.ps1'
 $null = Save-Commit 'user changes specs'
-Assert-Run 'docs/inputs/ changes after review keep the approval valid' 0 '' $validator $ciArgs
+Assert-Run 'docs/inputs/ changes on a task branch warn locally without inputs_confirmed' 0 '\[WARN\].*docs/inputs/ changed next to task files' $validator $localArgs
+Assert-Run 'docs/inputs/ changes on a task branch fail in CI without inputs_confirmed' 1 'docs/inputs/ changed next to task files' $validator $ciArgs
+Edit-RepoFile $handoff '(?m)^inputs_confirmed: null' 'inputs_confirmed: 2026-01-02'
+$null = Save-Commit 'user confirms inputs'
+Assert-Run 'docs/inputs/ changes after review pass in CI with inputs_confirmed' 0 '' $validator $ciArgs
 $null = Invoke-GitQuiet checkout -q -B feat/input-only with-specs
 Write-RepoFile 'docs/inputs/spec-a.md' 'edited'; Remove-Item (Join-Path $work 'docs/inputs/spec-b.md'); $null = Save-Commit 'specs only'
 Assert-Run 'PR with only docs/inputs/ changes needs no handoff' 0 '' $validator @('-BaseRef', 'with-specs', '-CheckGitDiff', '-CheckCommit', '-RequireApproved')
+Write-RepoFile '.harness/state/plans/PLAN-wave1.md' "- T-001: thing`n"; $null = Save-Commit 'specs and plan'
+Assert-Run 'PR with docs/inputs/ and plan files needs no inputs_confirmed' 0 '' $validator @('-BaseRef', 'with-specs', '-CheckGitDiff', '-CheckCommit', '-RequireApproved')
+$null = Invoke-GitQuiet checkout -q -B feat/input-template with-specs
+Write-RepoFile $overview "# <Project Name>`n"; $null = Save-Commit 'template base'
+$null = Invoke-GitQuiet branch -f template-base
+Write-RepoFile 'docs/inputs/spec-a.md' 'edited'; Write-RepoFile 'src/core/a.txt' 'changed'; $null = Save-Commit 'template inputs and code'
+Assert-Run 'Template Mode with docs/inputs/ and code only warns in CI' 0 '\[WARN\].*docs/inputs/ changed next to task files' $validator @('-BaseRef', 'template-base', '-CheckGitDiff', '-CheckCommit', '-RequireApproved')
+$null = Invoke-GitQuiet checkout -q -B feat/input-move with-specs
 $null = Invoke-GitQuiet mv src/core/a.txt docs/inputs/a.txt; $null = Save-Commit 'move code'
 Assert-Run 'moving code into docs/inputs/ still needs a handoff' 1 'without any added or modified handoff' $validator @('-BaseRef', 'with-specs', '-CheckGitDiff', '-CheckCommit', '-RequireApproved')
 

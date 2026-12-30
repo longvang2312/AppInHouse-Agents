@@ -83,6 +83,27 @@ Assert-Run 'a high-risk file needs @sec whatever the risk_level' 1 "Security rev
 Write-Handoff -Status APPROVED -Commit $sha -ExtraWhitelist 'src/auth/**' -Reviewer '@qa + @sec'
 Assert-Run 'a high-risk file reviewed by @sec passes' 0 '' $validator $localArgs
 
+# --- enabledRoles and highRiskPaths (Step 11) ---
+Start-Case
+Write-Handoff
+Edit-RepoFile $handoff '(?m)^implementer: "[^"]*"' 'implementer: "@doc"'
+Assert-Run 'disabled role @doc as implementer fails' 1 "Role '@doc' in implementer '@doc' is not enabled" $validator $localArgs
+Edit-RepoFile $handoff '(?m)^implementer: "[^"]*"' 'implementer: "@db"'
+Assert-Run '@db is allowed even when not in enabledRoles' 0 '' $validator $localArgs
+Edit-RepoFile $handoff '(?m)^implementer: "[^"]*"' 'implementer: "@be / @db"'
+Assert-Run '@be / @db is allowed when @db is not in enabledRoles' 0 '' $validator $localArgs
+Write-RepoFile '.harness/config.json' '{ "mainBranch": "main", "buildCommand": "git --version", "testCommand": "git --version", "enabledRoles": ["@arch", "@be", "@fe", "@qa", "@doc"], "highRiskPaths": [] }'
+Write-Handoff -ExtraWhitelist '.harness/config.json'
+Edit-RepoFile $handoff '(?m)^implementer: "[^"]*"' 'implementer: "@doc"'
+Assert-Run 'enabling @doc in enabledRoles lets it pass' 0 '' $validator $localArgs
+Assert-Run 'status.ps1 prints enabled roles' 0 'Enabled roles: @arch, @be, @fe, @qa, @doc' 'status.ps1'
+Write-Handoff -Template '_TEMPLATE-FAST.md' -ExtraWhitelist 'src/auth/**'
+Assert-Run 'empty highRiskPaths still keeps built-in high-risk patterns' 1 'touches high-risk area' $validator $localArgs
+Write-RepoFile '.harness/config.json' '{ "mainBranch": "main", "enabledRoles": ["@arch", "@be", "@fe", "@qa", "@unknown"] }'
+Assert-Run 'unknown role in enabledRoles fails' 1 "unknown role in enabledRoles: '@unknown'" $validator $localArgs
+Write-RepoFile '.harness/config.json' '{ "mainBranch": "main", "enabledRoles": ["@be", "@fe", "@qa"] }'
+Assert-Run 'disabling @arch in enabledRoles fails' 1 "cannot disable '@arch'" $validator $localArgs
+
 # Last case of this group: it moves 'main'
 Start-Case
 Write-RepoFile 'src/core/a.txt' 'a'; $sha = Save-Commit 'code'

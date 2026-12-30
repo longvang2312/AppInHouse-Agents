@@ -89,6 +89,7 @@ try {
     Assert 'template-only files are not copied' (-not (Test-File $app 'scripts/install-harness.ps1') -and -not (Test-File $app 'scripts/tests/install-tests.ps1') -and -not (Test-File $app 'INSTALL.md'))
     $ignore = Read-Text $app '.gitignore'
     Assert '.gitignore keeps its content and gains only missing entries' ($ignore.StartsWith("node_modules/`r`n.agent/local.config.json`r`n") -and $ignore.Contains('.agent/mcp.local.json') -and [regex]::Matches($ignore, 'local\.config\.json').Count -eq 1 -and -not $ignore.Contains('skills/'))
+    Assert 'the quality template is installed and recorded, without creating a quality document' ((Read-Text $app 'docs/QUALITY-TEMPLATE.md') -eq (Read-Text $template 'docs/QUALITY-TEMPLATE.md') -and (Read-Text $app '.harness-lock') -match '(?m)^[0-9a-f]{40} docs/QUALITY-TEMPLATE\.md$' -and -not (Test-File $app 'docs/QUALITY.md'))
     # The manual merge
     Write-Text $app 'CLAUDE.md' 'my own rules + see AGENTS.md'
     Remove-Item (Join-Path $app 'CLAUDE.md.harness-new')
@@ -111,12 +112,13 @@ try {
     Write-Text $app '.windsurfrules' 'customized, unchanged upstream'
     Write-Text $app 'GEMINI.md' 'customized, changed upstream'
     Write-Text $app 'docs/obsolete-edited.md' 'customized'
+    Write-Text $app 'docs/QUALITY.md' 'my scores'
     Write-Text $app 'AGENTS.md' ((Read-Text $app 'AGENTS.md') -replace "`n", "`r`n")
     Remove-Item (Join-Path $app '.cursor') -Recurse -Force
     Save-Commit $app
 
     Write-Text $template 'scripts/VERSION' "2.6.0`n"
-    foreach ($rel in @('AGENTS.md', 'GEMINI.md', 'harness.config.json', '.cursor/commands/plan-wave.md')) { Write-Text $template $rel ((Read-Text $template $rel) + "new in 2.6`n") }
+    foreach ($rel in @('AGENTS.md', 'GEMINI.md', 'harness.config.json', '.cursor/commands/plan-wave.md', 'docs/QUALITY-TEMPLATE.md')) { Write-Text $template $rel ((Read-Text $template $rel) + "new in 2.6`n") }
     Write-Text $template 'docs/added.md' "new`n"
     Remove-Item (Join-Path $template 'docs/obsolete.md'), (Join-Path $template 'docs/obsolete-edited.md')
     Save-Commit $template
@@ -124,6 +126,7 @@ try {
     Invoke-Script $template 'install-harness.ps1' @('-Target', $app)
     Assert 'update succeeds and records the new version' ($script:code -eq 0 -and (Read-Text $app '.harness-lock').StartsWith("version 2.6.0`n"))
     Assert 'unedited files are updated, even with CRLF line endings' ((Read-Text $app 'AGENTS.md') -eq (Read-Text $template 'AGENTS.md') -and (Test-File $app 'docs/added.md'))
+    Assert 'an update renews the quality template and leaves the scores of the project alone' ((Read-Text $app 'docs/QUALITY-TEMPLATE.md').EndsWith("new in 2.6`n") -and (Read-Text $app 'docs/QUALITY.md') -eq 'my scores')
     Assert 'edited files are kept' ((Read-Text $app '.windsurfrules') -like 'customized*' -and (Read-Text $app 'GEMINI.md') -like 'customized*' -and (Read-Text $app 'CLAUDE.md') -eq 'my own rules + see AGENTS.md')
     Assert '.harness-new appears only where both sides changed' ((Test-File $app 'GEMINI.md.harness-new') -and -not (Test-File $app '.windsurfrules.harness-new') -and -not (Test-File $app 'CLAUDE.md.harness-new'))
     Assert 'project settings are never updated' ((Read-Text $app 'harness.config.json') -eq '{ "buildCommand": "make" }')

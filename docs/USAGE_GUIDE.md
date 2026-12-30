@@ -217,3 +217,46 @@ whitelist:
   - "docs/**"
   - "scripts/**"
 ```
+
+---
+
+## 9. Ongoing Maintenance: Weekly Cleanup & Harness Simplification
+
+Reviews check one task at a time, so small debts between tasks add up. These two routines keep the project and the harness lean. Nothing starts them automatically: the user asks for them, for example with the prompts below.
+
+### Weekly Cleanup Loop
+
+> `@arch Run the weekly cleanup from Section 9 of docs/USAGE_GUIDE.md: only look first, then show me the findings and propose the tasks.`
+
+**1. Look (read-only).** Go through the checklist and note each finding with its path:
+- [ ] **Dead code**: unused files, functions, dependencies, and feature flags. Also search configuration, reflection, routes, and scripts before calling something unused.
+- [ ] **Debug leftovers**: temporary logs, commented-out code, and `TODO`/`FIXME` without an owner or a task. A `TODO` that still matters becomes a task; the rest is deleted.
+- [ ] **Flaky tests**: run the full suite several times on the same commit. Fix the cause; never delete, skip, or weaken a test to get a green run.
+- [ ] **Doc drift**: compare `README.md`, `PROGRESS.md`, `.agent/knowledge/`, and the runbooks with the code (Rule 05). Check that commands and paths in them still exist.
+- [ ] **Repeated review findings**: a mistake found 2 times or more becomes a lint rule or test (Rule 03, item 5).
+- [ ] **Quality Document**: add a row to `docs/QUALITY.md` for each module that changed. If the file does not exist yet, copy it from [`QUALITY-TEMPLATE.md`](QUALITY-TEMPLATE.md).
+
+**2. Choose.** Start with the module that has the lowest grade. Take only what fits into the week; the rest stays under `Top Debt / Next Cleanup Action`.
+
+**3. Clean up.** Cleanup is a normal change, so the normal flow applies:
+- Summary and the user's yes first, then **a separate branch** (e.g. `chore/cleanup-<module>`) and a handoff. Never clean up inside a feature branch.
+- Choose the lane by risk (Section 2): Fast Lane for at most 3 low-risk files, Standard Lane for everything else.
+- One kind of cleanup per task, with no change in behavior. A bug found on the way gets its own task.
+- `docs/QUALITY.md` is not a planning file: add it to the `whitelist`, edit it before `READY_FOR_REVIEW`, and count it as one of the 3 Fast Lane files.
+
+### Harness Simplification
+
+Every rule costs context in each session, and a rule that helped an older model may only slow down a newer one. Review the harness **about once a month, or when you switch to a new model**.
+
+> `@arch Review the harness for simplification per Section 9 of docs/USAGE_GUIDE.md. Propose at most 3 rules to try without, and change nothing yet.`
+
+1. **Find candidates**: rules that repeat another rule, rules that a script, test, or lint already enforces, lessons in `06-lessons-learned.md` that became a check, and advice the model follows anyway. Look at the Always-On files first, because every role reads them.
+2. **Try without one rule at a time**: its own branch and task, with the reason in the commit message. Shorten the text inside a file; do not delete rule files or their entries in a **Read First** section, because `scripts/verify-adapters.ps1` then fails.
+3. **Watch the next 3 to 5 tasks**: did review findings, review rounds, or corrections by the user go up?
+4. **Decide**: worse → bring the rule back with `git revert`. Not worse → keep it out. Note the result in "Small Project-Wide Decisions" in `PROGRESS.md`, so nobody repeats the trial.
+
+**Never switch off, not even as a trial**: asking before changes (Step 0), the protection of `01_Input/`, whitelist and commit binding, the independent review and its 3-round limit, the 5 security gates, the confirmations for push, merge, and installs, and honest evidence (`NOT VERIFIED`).
+
+**Keep in mind**:
+- Harness files are high-risk paths: these tasks need the Standard Lane and a review by `@qa + @sec`.
+- A harness file you edited is no longer updated automatically (Section 8). If a simplification helps every project, propose it for the template repository instead.

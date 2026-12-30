@@ -31,6 +31,7 @@ AppInHouse-Agents/
 │
 ├── docs/                       # [ENGINEERING RECORDS IN GIT]
 │   ├── USAGE_GUIDE.md          # Complete setup & daily prompt playbook
+│   ├── QUALITY-TEMPLATE.md     # Module quality scores over time (copy to docs/QUALITY.md)
 │   ├── architecture/           # ADR-TEMPLATE.md & accepted ADRs
 │   ├── compatibility/          # IDE-ADAPTER-MATRIX.md (per-IDE sync & smoke-test matrix)
 │   ├── handoffs/               # TASK-TEMPLATE.md, MINI-TASK-TEMPLATE.md (YAML + implementer + review_history)

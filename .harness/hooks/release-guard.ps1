@@ -35,6 +35,39 @@ function Resolve-Folder {
     return ''
 }
 
+# 'a/./b' and 'a/x/../b' are 'a/b'
+function Convert-DotPath {
+    param([string]$Text)
+    $Text = $Text -replace '(?<=[\\/])(?:\.[\\/]+)+', ''
+    for ($i = 0; $i -lt 20 -and $Text -match '[\\/]\.\.[\\/]'; $i++) {
+        $shorter = $Text -replace '(?<![^\s\\/"''=>])(?!\.\.[\\/])[^\s\\/"''=>]+[\\/]+\.\.[\\/]+', ''
+        if ($shorter -eq $Text) { break }
+        $Text = $shorter
+    }
+    return $Text
+}
+
+# True when a command replaces, moves or deletes the folder .harness as a whole, or files in it by a wildcard
+function Test-WritesHarnessFolder {
+    param([string]$Command)
+    if ($Command -notmatch '\.harness') { return $false }
+    $folder = '(?:(?<=[\s"''\\/=])|^)\.harness(?:[\\/]+[^\s\\/"'']*[*?][^\s\\/"'']*|[\\/]*)["'']?(?=[\s)]|$)'
+    $change = 'rm|rmdir|rd|del|erase|ri|mv|move|mi|ren|rni|Remove-Item|Move-Item|Rename-Item|tee|truncate|Set-Content|Add-Content|Clear-Content|Out-File'
+    $copy = 'cp|copy|cpi|Copy-Item|ln|install|rsync|robocopy|xcopy'
+    $text = [regex]::Replace($Command, '"[^"]*"|''[^'']*''', { param($m) $m.Value -replace '[;&|{}\r\n]', '_' })
+    foreach ($segment in ($text -split '\r?\n|[;&|{}]')) {
+        if ($segment -notmatch '\.harness') { continue }
+        $words = $segment -replace '^\s*(?:(?:sudo|command|env|exec|time|then|do|else)\s+|\w+=\S*\s+)*', ''
+        if ($words -match "^\(?\s*(?:$change)\s.{0,500}?$folder" -or
+            $words -match "^\(?\s*(?:sed|perl)\s(?:.{0,500}?\s)?(?:-\w*i|--in-place).{0,500}?$folder" -or
+            $words -match "^\(?\s*git\s.{0,500}?\b(?:checkout|restore|rm|mv)\s.{0,500}?$folder" -or
+            $words -match "^\(?\s*(?:$copy)\s.{0,500}?$folder[\s)]*$" -or
+            $words -match "^\(?\s*(?:$copy)\s.{0,500}?-(?:Destination|t)\s+[`"']?$folder" -or
+            $segment -match ">\s*[`"']?[^\s]{0,300}$folder") { return $true }
+    }
+    return $false
+}
+
 # True when a command writes to or deletes .claude/settings.json, settings.local.json or the folder .claude
 function Test-WritesClaudeSettings {
     param([string]$Command)
@@ -70,7 +103,6 @@ function Get-InstallCommand {
     # A document written with cat is text
     $Command = $Command -replace '(?m)^([^\r\n]*\bcat\b[^\r\n]{0,300}?)<<-?\s*["'']?(\w+)["'']?([^\r\n]*)\r?\n(?s:.*?)\n\s*\2\b', '$1 $3'
 
-    . (Join-Path $repoRoot '.harness/scripts/lib/input-guard.ps1') # Expand-ShellCommand
     # Quoted text is an argument, not a command
     $text = [regex]::Replace((Expand-ShellCommand $Command), '"[^"]*"|''[^'']*''', { param($m) $m.Value -replace '[\s;&|(){}<>]', '_' })
     $text = $text -replace '(?m)(^|\s)#\s[^\r\n]*', ' ' -replace '\d?>>?\s*[^\s;&|()]+', ' '
@@ -107,18 +139,20 @@ function Get-InstallCommand {
 try {
     . (Join-Path $repoRoot '.harness/scripts/lib/harness-paths.ps1')
     . (Join-Path $repoRoot '.harness/scripts/lib/harness-common.ps1')
+    . (Join-Path $repoRoot '.harness/scripts/lib/input-guard.ps1') # Expand-ShellCommand, Remove-PathQuotes
     $payload = Read-HookPayload
     if ($null -eq $payload -or $null -eq $payload.tool_input) { exit 0 }
 
     if ($payload.tool_name -in @('Edit', 'Write', 'MultiEdit')) {
-        $path = [string]$payload.tool_input.file_path
+        $file = [string]$payload.tool_input.file_path
+        $path = Convert-DotPath $file
         if ($path -match '(^|[\\/])\.claude[\\/]+(\.[\\/]+)*settings(\.local)?\.json$') {
             Request-Confirmation 'This edit changes the Claude Code settings, which can switch off the harness hooks.'
         }
         if ($path -match "(^|[\\/])$($HarnessPathRegex.Config.Replace('/', '[\\/]+'))$") {
             $text = $payload.tool_input | ConvertTo-Json -Depth 5
             # Write replaces the whole file, so it can also drop the setting
-            if ($payload.tool_name -eq 'Write' -and (Test-Path -LiteralPath $path)) { $text += [System.IO.File]::ReadAllText($path) }
+            if ($payload.tool_name -eq 'Write' -and (Test-Path -LiteralPath $file)) { $text += [System.IO.File]::ReadAllText($file) }
             if ($text -match 'releaseMode|\b(ask|auto)\b') {
                 Request-Confirmation 'This edit touches releaseMode, which decides whether agents may push and merge without asking.'
             }
@@ -136,16 +170,18 @@ try {
 
     $install = Get-InstallCommand $command
     if ($install) { Request-Confirmation "This installs a tool or adds a dependency, which needs the user's consent: $install" }
+    $command = Convert-DotPath (Remove-PathQuotes $command)
     # Inside .harness/ the config and the installer go by short names: 'cd .harness && sed -i ... config.json',
     # 'cp /tmp/config.json .harness/', or a shell that already is in that folder
-    $inHarness = "$($payload.cwd)" -match '[\\/]\.harness([\\/]|$)' -or $command -match '\.harness([\\/]+scripts)?[\\/]*["'']?(?=[\s;&|)]|$)'
+    $inHarness = "$($payload.cwd)" -match '[\\/]\.harness([\\/]|$)' -or $command -match '\.harness([\\/]+scripts)?[\\/]*["'']?(?=[\s;&|)]|$)' -or
+        $command -match '\b(?:cd|pushd|chdir|sl|Set-Location|Push-Location)\s[^;&|\r\n]{0,300}\.harness[\\/]'
     if (-not $inHarness -and $command -notmatch 'git|gh|/merge|harness|\.claude') { exit 0 }
 
     $writes = '>|\bsed\s+(-\S+\s+)*(-\S*i|--in-place)|\b(perl|python\d?|py|node|jq|tee|cp|mv|rm|sc|Copy-Item|Move-Item|Remove-Item|Set-Content|Add-Content|Out-File)\b|WriteAll|\bgit\b.*\b(checkout|restore)\b'
     $config = $HarnessPathRegex.Config.Replace('/', '[\\/]+(?:\.[\\/]+)*')
     $installer = '\.harness[\\/]+scripts[\\/]+install\.ps1\b'
     if ($inHarness) { $config += '|(?<![\w-])config\.json\b'; $installer += '|(?<![\w-])install\.ps1\b' }
-    if (($command -match $config -and $command -match $writes) -or $command -match "(?:$installer)[^;|\r\n]*\s-M") {
+    if (($command -match $config -and $command -match $writes) -or $command -match "(?:$installer)[^;|\r\n]*\s-M" -or (Test-WritesHarnessFolder (Expand-ShellCommand $command))) {
         Request-Confirmation "This command seems to write to $($HarnessPaths.Config), where releaseMode decides whether agents may push and merge without asking."
     }
 
@@ -165,7 +201,6 @@ try {
     # command in two: ${VAR}, {owner}, @{...}, quoted text, and $(...), whose content is checked on its own.
     $apiFileWrite = $false
     $startsRun = $false
-    . (Join-Path $repoRoot '.harness/scripts/lib/input-guard.ps1') # Expand-ShellCommand
     # Comments may contain apostrophes; a # inside quotes is text
     $text = [regex]::Replace(($command -replace '(?m)^\s*#[^\r\n]*', ''), '"[^"]*"|''[^'']*''|\s#\s[^\r\n]*', { param($m) if ($m.Value -match '^["'']') { $m.Value } else { '' } })
     $text = (Expand-ShellCommand $text) -replace '\$?\{\w+\}', 'X' -replace '@\{[^{}]*\}', 'X'

@@ -23,12 +23,44 @@ function ConvertTo-GuardText {
     return [regex]::Replace((Convert-RelativeInput $Text), "(?i)(?:(?<![\w.-])|(?<=[\s`"']-\w*))$folder(?![\w-]|\.\w)", '01_Input')
 }
 
+# Quotes around a part of a path are not part of it: 'docs/"inputs"/a.md', '"docs"/inputs'
+function Remove-PathQuotes {
+    param([string]$Text)
+    $Text = [regex]::Replace($Text, '(?<=[\w.][\\/])(["''])([\w.*-]+)\1(?=[\\/\s;&|)]|$)', '$2')
+    return [regex]::Replace($Text, '(?<=^|\s)(["''])([\w.-]+)\1(?=[\\/][\w."''])', '$2')
+}
+
+# Rewrites forms that hide a path from the patterns below. Paths put together in other ways are a known limit.
+function Convert-GuardSyntax {
+    param([string]$Text)
+    # 'cd "$(git rev-parse --show-toplevel)/docs"': a folder that only the shell knows is taken as the repository root
+    $Text = [regex]::Replace($Text, '(?i)(?<cd>(?<![\w./\\-])(?:cd|pushd|chdir|sl|Set-Location|Push-Location)\s+(?:(?:-(?:Literal)?Path|/d|--)\s+)?["'']?)(?:\$?\((?<in>[^()]*)\)|`(?<in>[^`\r\n]*)`)', {
+        param($m) $m.Groups['cd'].Value + $(if ($m.Groups['in'].Value -match '^\s*mktemp\b') { '/tmp/new' } else { '$GUARD_ROOT' })
+    })
+    # A variable that holds a parent of the folder: 'D=docs; rm $D/inputs/a.md'
+    $parent = ($HarnessPaths.Input -split '/')[0]
+    if ($HarnessPaths.Input.Contains('/') -and $Text -match "=\s*[`"']?(?:\./)?$([regex]::Escape($parent))\b") {
+        foreach ($set in [regex]::Matches($Text, "(?i)(?:^|[\s;&|({])\`$?(\w+)\s*=\s*([`"']?)((?:\./)?$([regex]::Escape($parent))(?:[\\/][\w.-]+)*)[\\/]?\2(?=[\s;&|)}]|$)")) {
+            $Text = [regex]::Replace($Text, "\`$(?:\{$($set.Groups[1].Value)\}|$($set.Groups[1].Value)\b)(?=[\\/])", $set.Groups[3].Value.Replace('$', '$$'))
+        }
+    }
+    # Paths joined in code: os.path.join('docs', 'inputs'), Path('docs') / 'inputs'
+    $join = { param($m) "$($m.Groups['before'].Value)'" + ((@([regex]::Matches($m.Groups['parts'].Value, '"([^"]*)"|''([^'']*)''') | ForEach-Object { "$($_.Groups[1].Value)$($_.Groups[2].Value)" })) -join '/') + "'$($m.Groups['after'].Value)" }
+    $strings = '(?:"[^"\r\n]*"|''[^''\r\n]*'')'
+    $Text = [regex]::Replace($Text, "(?i)\b(?:os\.)?path\.(?:join|resolve)\(\s*(?<parts>$strings(?:\s*,\s*$strings)+)\s*\)", $join)
+    $Text = [regex]::Replace($Text, "(?<before>\bPath\(\s*)(?<parts>$strings(?:\s*,\s*$strings)+)(?<after>\s*\))", $join)
+    $Text = [regex]::Replace($Text, "(?<before>\bPath\(\s*)(?<parts>$strings\s*\)(?:\s*/\s*$strings)+)", { param($m) (& $join $m) + ')' })
+    return Remove-PathQuotes $Text
+}
+
 # A path as seen from the repository root, with '/' and without '.' and '..': 'docs/a.md'; '' = the root itself.
-# A path outside the repository starts with '/'. A leading variable is taken as the root ("$CLAUDE_PROJECT_DIR/docs").
+# A path outside the repository starts with '/'; in another checkout of a project with this harness (a worktree), it is
+# seen from the root of that one. A leading variable is taken as the root ("$CLAUDE_PROJECT_DIR/docs").
+$script:guardCheckouts = @{}
 function Resolve-GuardPath {
     param([string]$Folder, [string]$Path)
     $root = $HarnessRoot.Replace('\', '/').TrimEnd('/')
-    $p = $Path.Replace('"', '').Replace("'", '').Replace('\', '/') -replace '^\$\{?(?:env:)?\w+\}?(?=/)', $root.Replace('$', '$$')
+    $p = $Path.Replace('"', '').Replace("'", '').Replace('\', '/') -replace '(?i)^(?:\$\{?PWD\}?|\$\(pwd\))(?=/|$)', '.' -replace '^\$\{?(?:env:)?\w+\}?(?=/|$)', $root.Replace('$', '$$')
     if ($p -match '^~') { return '/~' }
     if ($root -match '^[A-Za-z]:') { $p = $p -replace '^/(?:mnt/|cygdrive/)?([A-Za-z])(?=/|$)', '$1:' }
     if ($p -notmatch '^(?:/|[A-Za-z]:)') { $p = $(if ($Folder.StartsWith('/')) { $Folder.Substring(1) } else { "$root/$Folder" }) + "/$p" }
@@ -41,6 +73,11 @@ function Resolve-GuardPath {
     $base = $root.TrimStart('/')
     if ($full -ieq $base) { return '' }
     if ($full.StartsWith("$base/", [System.StringComparison]::OrdinalIgnoreCase)) { return $full.Substring($base.Length + 1) }
+    for ($i = $parts.Count; $i -gt 1; $i--) {
+        $other = $(if ($root.StartsWith('/')) { '/' }) + (@($parts)[0..($i - 1)] -join '/')
+        if (-not $script:guardCheckouts.ContainsKey($other)) { $script:guardCheckouts[$other] = $other -notmatch '[*?<>|]' -and [System.IO.File]::Exists("$other/.harness/hooks/protect-input.ps1") }
+        if ($script:guardCheckouts[$other]) { return (@($parts | Select-Object -Skip $i) -join '/') }
+    }
     return "/$(if ($root.StartsWith('/')) { '/' })$full"
 }
 
@@ -100,11 +137,14 @@ function Test-CommandCoversInput {
     $remove = '^(rm|rmdir|rd|del|erase|ri|shred|Remove-Item)$'
     $move = '^(mv|move|mi|ren|rename|rni|Move-Item|Rename-Item)$'
     $edit = '^(sed|perl)$'
+    $write = '^(tee|Tee-Object|truncate|touch|shred|Set-Content|sc|Add-Content|ac|Clear-Content|clc|Out-File)$'
+    $copy = '^(cp|copy|cpi|xcopy|rsync|install|ln|Copy-Item)$'
 
     $text = (Expand-ShellCommand $Command).Replace('{}', '_')
     foreach ($call in [regex]::Matches($text, '(?i)(?:rmtree|rmSync|rmdirSync|removedirs|os\.rename|os\.replace|shutil\.move|renameSync|Directory\]::(?:Delete|Move))\w*\(\s*["'']([^"'']+)["'']')) {
         if (Test-CoversInput '' $call.Groups[1].Value) { return $true }
     }
+    foreach ($target in [regex]::Matches($text, '(?<![\d&=-])>>?\s*["'']?([^\s;&|()"'']*[*?][^\s;&|()"'']*)')) { if (Test-CoversInput '' $target.Groups[1].Value) { return $true } }
     # Separators inside quotes do not end a command; '{a,b}' is a choice of names, '${x}' a variable
     $text = [regex]::Replace($text, '"[^"]*"|''[^'']*''', { param($m) $m.Value -replace '[;&|(){}\r\n]', '_' })
     $text = $text -replace '\$\{(\w+)\}', '$$$1' -replace '\{[^\s{}]*,[^\s{}]*\}', '*' -replace '\\[();]', ' ' -replace '\d?>>?\s*(?:&\d|[^\s;&|()]+)', ' '
@@ -112,9 +152,13 @@ function Test-CommandCoversInput {
     $folder = ''
     $stack = New-Object System.Collections.Stack
     $listed = $false # an earlier stage of this pipeline listed the parent
+    $blocks = New-Object System.Collections.Stack # for each open '{': whether it runs once for each file of the parent
     $loopNames = @('_', 'PSItem')
     foreach ($piece in [regex]::Split($text, '(\r?\n|;|&&|\|\||\||&|[(){}])')) {
+        if ($piece -eq '{') { $blocks.Push($listed -or ($blocks.Count -gt 0 -and $blocks.Peek())); continue }
+        if ($piece -eq '}' -and $blocks.Count -gt 0) { $null = $blocks.Pop() }
         if ($piece -match '^(\r?\n|;|&&|\|\||&|\})$') { $listed = $false; continue }
+        $current = $listed -or ($blocks.Count -gt 0 -and $blocks.Peek()) # '$_' is a file of the parent
         if ($piece -eq '(') { $stack.Push($folder); continue }
         if ($piece -eq ')') { if ($stack.Count -gt 0) { $folder = $stack.Pop() }; continue }
         $words = @([regex]::Matches($piece, '(?:"[^"]*"|''[^'']*''|[^\s"''])+') | ForEach-Object { $_.Value })
@@ -133,7 +177,7 @@ function Test-CommandCoversInput {
         $flags = @($rest | Where-Object { $_ -match '^-' })
         # PowerShell lists: 'Remove-Item src,docs'
         $paths = @($rest | Where-Object { $_ -notmatch '^-' } | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
-        $covers = { param($List) @($List | Where-Object { (Test-CoversInput $folder $_) -or ($_ -match '^["'']?\$(\w+)(\.FullName|\.PSPath)?["'']?$' -and $loopNames -contains $Matches[1] -and ($listed -or $Matches[1] -notin @('_', 'PSItem'))) }).Count -gt 0 }
+        $covers = { param($List) @($List | Where-Object { (Test-CoversInput $folder $_) -or ($_ -match '^["'']?\$(\w+)(\.FullName|\.PSPath)?["'']?$' -and $loopNames -contains $Matches[1] -and ($current -or $Matches[1] -notin @('_', 'PSItem'))) }).Count -gt 0 }
 
         if ($verb -match '^(cd|pushd|chdir|sl|Set-Location|Push-Location)$') {
             if ($verb -in @('pushd', 'Push-Location')) { $stack.Push($folder) }
@@ -150,6 +194,21 @@ function Test-CommandCoversInput {
             if ($named.Success) { $sources = @($sources | Where-Object { $_ -ne $named.Groups[1].Value }) }
             elseif ($sources.Count -gt 1) { $sources = @($sources | Select-Object -SkipLast 1) }
             if ((& $covers $sources) -or ($listed -and $verb -match $move -and $sources.Count -le 1)) { return $true }
+        } elseif ($verb -match $edit) {
+            if ($piece -cmatch '\s(?:-\w*i|--in-place)' -and (& $covers $paths)) { return $true }
+        } elseif ($verb -match $write) {
+            # The parent itself is a folder, so only a wildcard or a loop over its files writes to documents
+            if ($verb -match '^(Clear-Content|clc)$' -and $listed -and $paths.Count -eq 0) { return $true }
+            $targets = $paths
+            if ($verb -match '-Content$|^(sc|ac|clc|Out-File)$') {
+                $named = [regex]::Match($piece, '(?i)\s-(?:(?:Literal|File)?Path)\s+(\S+)')
+                $targets = if ($named.Success) { @($named.Groups[1].Value -split ',') } elseif ($verb -match '^(Clear-Content|clc)$') { $paths } else { @($paths | Select-Object -First 1) }
+            }
+            if (& $covers @($targets | Where-Object { $_ -match '[*?$]' })) { return $true }
+        } elseif ($verb -match $copy -and $piece -match '[*?]') {
+            $named = [regex]::Match($piece, '(?i)\s(?:-Destination|-t|--target-directory)[\s=]+(\S+)')
+            $target = if ($named.Success) { $named.Groups[1].Value } elseif ($paths.Count -gt 1) { $paths[-1] } else { '' }
+            if ($target -match '[*?]' -and (& $covers @($target))) { return $true }
         } elseif ($verb -match '^(chmod|chown)$') {
             if (($flags -cmatch '^(-\w*R\w*|--recursive)$') -and (& $covers $paths)) { return $true }
         } elseif ($verb -eq 'find') {
@@ -207,7 +266,11 @@ function Expand-ShellCommand {
 
 function Test-CommandWritesInput {
     param([string]$Command)
-    $Command = ConvertTo-GuardText $Command
+    # What a 'cd $(...)' runs itself; Convert-GuardSyntax leaves only the folder of it
+    foreach ($inner in [regex]::Matches($Command, '(?i)(?<![\w./\\-])(?:cd|pushd|chdir|sl|Set-Location|Push-Location)\s+["'']?\$?\(([^()]*)\)')) {
+        if (Test-CommandWritesInput $inner.Groups[1].Value) { return $true }
+    }
+    $Command = ConvertTo-GuardText (Convert-GuardSyntax $Command)
     if (Test-CommandCoversInput $Command) { return $true }
     if ($Command -inotmatch '01_Input') { return $false }
 
@@ -328,7 +391,7 @@ function Test-CommandWritesInput {
 function Get-CommandDiscards {
     param([string]$Command)
     # Look inside bash -c "...", then keep other quoted texts such as commit messages out of the way
-    $Command = Expand-ShellCommand (ConvertTo-GuardText $Command)
+    $Command = Expand-ShellCommand (ConvertTo-GuardText (Convert-GuardSyntax $Command))
     $Command = $Command -replace '(["''])([^\s"'']*)\1', '$2' -replace '"[^"\r\n]*"|''[^''\r\n]*''', 'QUOTED'
     $lost = ''
     foreach ($part in ($Command -split '\r?\n|;|&&|\|\||\||(?<![>&\d])&(?![>&\d])|[(){}]')) {

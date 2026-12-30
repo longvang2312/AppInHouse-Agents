@@ -121,6 +121,20 @@ $nestedAllowed = @(
     'rsync -a --delete docs/ backup/', 'rsync -a x/ docs/', 'robocopy docs x /MIR', 'git add docs', 'git diff docs', 'git log -- docs', 'git commit -m "docs: move; rm -rf docs"', 'git checkout -b docs main', 'git checkout docs/new-page', "find docs -not -path 'docs/inputs/*' -name '*.tmp' -delete", 'find docs -path docs/inputs -prune -o -name "*.tmp" -delete', 'Get-ChildItem docs | ForEach-Object { $_.Name }', 'Get-ChildItem docs | ForEach-Object { Remove-Item tmp.txt }'
     'for f in docs/*; do echo "$f"; done', 'chmod a+r docs', 'echo rm -rf docs', 'npm run docs', 'rm -rf build && ls docs'
 )
+# A folder the guard cannot know counts as the root; commands that change files in place reach the documents with a wildcard
+$nestedBlocked += @(
+    'cd "$(git rev-parse --show-toplevel)" && rm -rf docs', 'cd "$(git rev-parse --show-toplevel)/docs" && rm -rf inputs', 'cd $(git rev-parse --show-toplevel) && rm -rf docs', 'cd `git rev-parse --show-toplevel` && rm -rf docs', 'Set-Location (git rev-parse --show-toplevel); Remove-Item docs -Recurse'
+    'cd $PWD; rm -rf docs', 'cd docs; rm -rf $PWD/inputs', 'cd $PSScriptRoot; Remove-Item docs -Recurse', 'cd $ROOT && rm -rf docs', 'cd "$(rm docs/inputs/a.md)"', 'D=docs; rm $D/inputs/a.md', '$d = "docs"; Remove-Item "$d/inputs/a.md"'
+    'sed -i s/a/b/ docs/**/*.md', 'sed --in-place s/a/b/ docs/*/a.md', "perl -pi -e 's/a/b/' docs/*/a.md", 'for f in docs/**/*.md; do sed -i s/a/b/ "$f"; done', 'for f in docs/*/*.md; do truncate -s0 "$f"; done', 'truncate -s0 docs/*/a.md', 'echo x | tee docs/*/a.md', 'echo x > docs/*/a.md', 'Set-Content docs\*\a.md x', 'Clear-Content -Path docs\*\*.md'
+    'Get-ChildItem docs -Recurse | Clear-Content', 'Get-ChildItem docs -Recurse -File | ForEach-Object { (Get-Content $_.FullName) -replace "a","b" | Set-Content $_.FullName }', 'Get-ChildItem docs -Recurse | ForEach-Object { $t = Get-Content $_.FullName; Set-Content $_.FullName $t.Trim() }', 'foreach ($f in Get-ChildItem docs -Recurse) { $t = 1; Set-Content -Path $f.FullName -Value $t }'
+    'cp x docs/in*/', 'Copy-Item x -Destination docs\in*', 'echo x > docs/"inputs"/a.md', 'rm "docs"/inputs/a.md', "rm docs/'inputs'/a.md", 'rm -rf "docs"/"inputs"'
+    "python -c `"import os; open(os.path.join('docs','inputs','a.md'),'w')`"", "python -c `"from pathlib import Path; (Path('docs')/'inputs'/'a.md').unlink()`"", "node -e `"fs.writeFileSync(path.join('docs','inputs','a.md'),'x')`""
+)
+$nestedAllowed += @(
+    'cd "$(mktemp -d)" && rm -rf docs', 'cd "$(git rev-parse --show-toplevel)" && rm -rf build && ls docs', 'cd $PWD; rm -rf build', 'sed -i s/a/b/ docs/*.md', 'sed -i s/a/b/ docs/outputs/*.md', 'sed -n 1p docs/**/*.md', "perl -ne 'print' docs/*/a.md", 'for f in docs/**/*.md; do sed -n 1p "$f"; done', 'truncate -s0 docs/outputs/a.md', 'Set-Content out.txt docs', 'cat docs/*/a.md > out.txt', 'cat docs/*/a.md | tee out.txt'
+    'Get-ChildItem docs -Recurse | Set-Content names.txt', 'Get-ChildItem docs -Recurse | ForEach-Object { $t = Get-Content $_.FullName; Set-Content "out/$($_.Name)" $t }', 'Get-ChildItem docs | ForEach-Object { $n = 1; Move-Item a.tmp b.tmp }', 'cp docs/*/a.md out/', 'cp -t out docs/*/a.md', 'Copy-Item docs\*\a.md -Destination out', 'cat docs/"inputs"/a.md'
+    "python -c `"import os; print(open(os.path.join('docs','inputs','a.md')).read())`"", "python -c `"from pathlib import Path; print((Path('docs')/'inputs'/'a.md').read_text())`"", 'D=docs; cat $D/inputs/a.md', 'D=docs; rm $D/outputs/a.md'
+)
 foreach ($c in $nestedBlocked) { Assert "should block for a nested folder: $c" (Test-CommandWritesInput $c) }
 foreach ($c in $nestedAllowed) { Assert "should allow for a nested folder: $c" (-not (Test-CommandWritesInput $c)) }
 foreach ($c in @('git clean -fd docs', 'git checkout -- docs', 'git checkout docs', 'git restore docs', 'git restore ./docs/', 'git stash push -- docs', 'git stash push -u docs', 'git clean -fd docs/*', 'git add docs && git stash')) { Assert "should count as discarding for a nested folder: $c" ([bool](Get-CommandDiscards $c)) }
@@ -198,10 +212,23 @@ try {
     Assert 'nested: hook blocks a relative path when the shell is in the parent' ((Invoke-Hook 'Bash' @{ command = 'rm -rf inputs' } $nestedHooks $docs) -eq 2)
     Assert 'nested: hook allows other folders of the parent' ((Invoke-Hook 'Bash' @{ command = 'rm -rf outputs/old && cat inputs/a.md' } $nestedHooks $docs) -eq 0)
     Assert 'nested: hook allows the same name elsewhere' ((Invoke-Hook 'Bash' @{ command = 'rm -rf inputs docs' } $nestedHooks (Split-Path -Parent $app)) -eq 0)
+    # Another checkout of a project with this harness, such as a worktree, holds documents of the user as well
+    $other = Join-Path $app 'other'
+    $null = New-Item -ItemType Directory -Force -Path (Join-Path $other '.harness/hooks'), (Join-Path $other 'docs/inputs'), (Join-Path $app 'plain/docs')
+    Copy-Item (Join-Path $hooks 'protect-input.ps1') (Join-Path $other '.harness/hooks')
+    foreach ($c in @('cd ../other && rm -rf docs', 'rm -rf ../other/docs', 'cd ../other/docs && rm -rf inputs')) { Assert "nested: hook blocks it in another checkout: $c" ((Invoke-Hook 'Bash' @{ command = $c } $nestedHooks $nested) -eq 2) }
+    foreach ($c in @('cd ../plain && rm -rf docs', 'cd ../other && rm -rf build && ls docs')) { Assert "nested: hook allows: $c" ((Invoke-Hook 'Bash' @{ command = $c } $nestedHooks $nested) -eq 0) }
     Assert 'nested: hook allows git restore of the parent while nothing is lost' ((Invoke-Hook 'Bash' @{ command = 'git clean -fd docs' } $nestedHooks $nested) -eq 0)
     [System.IO.File]::WriteAllText((Join-Path $nested 'docs/inputs/new.md'), 'x')
     Assert 'nested: hook blocks git clean of the parent while it holds a new document' ((Invoke-Hook 'Bash' @{ command = 'git clean -fd docs' } $nestedHooks $nested) -eq 2)
     Assert 'nested: hook allows git clean that spares the folder' ((Invoke-Hook 'Bash' @{ command = 'git clean -fd -e docs/inputs docs' } $nestedHooks $nested) -eq 0)
+
+    # Without the library that knows the rules nothing was checked, so the user decides
+    Remove-Item (Join-Path $nested '.harness/scripts/lib/input-guard.ps1')
+    foreach ($call in @('{"tool_name":"Bash","tool_input":{"command":"rm -rf docs"}}', '{"tool_name":"Write","tool_input":{"file_path":"docs/inputs/a.md"}}')) {
+        $answer = $call | & $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $nestedHooks 'protect-input.ps1') | Out-String
+        Assert "hook asks when input-guard.ps1 is missing: $call" ($LASTEXITCODE -eq 0 -and $answer -match '"permissionDecision":"ask"')
+    }
 
     # An update keeps a harness-common.ps1 that the project has edited, so the guard may meet an older one without paths
     $library = Join-Path $app '.harness/scripts/lib/harness-common.ps1'

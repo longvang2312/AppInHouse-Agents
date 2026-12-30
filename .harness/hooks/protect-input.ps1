@@ -3,7 +3,8 @@
     PreToolUse Hook: blocks agent tool calls that write to docs/inputs/ (the user's own folder; agents only read it).
     Parses the JSON hook payload from stdin (Claude Code hook format). Exits with code 2 to block.
     Asks the user when the payload cannot be read, because nothing was checked then.
-    This hook is the only automatic guard: users may change docs/inputs/ freely, and Git/CI cannot tell who did.
+    First of two layers: users may change docs/inputs/ freely, and Git cannot tell who did. The second one,
+    validate-handoff.ps1, wants 'inputs_confirmed' when such a change comes with other work.
     Compatible with Windows PowerShell 5.1 and PowerShell 7+ (pwsh).
 #>
 $ErrorActionPreference = 'SilentlyContinue'
@@ -16,6 +17,7 @@ $unchecked = ''
 try { $payload = Read-HookPayload } catch { $unchecked = 'could not read this tool call' }
 # Without its paths the guard would recognize nothing and let everything through
 if (-not $HarnessPathRegex.Input) { $unchecked = 'could not load .harness/scripts/lib/harness-paths.ps1' }
+if (-not (Get-Command Test-CommandWritesInput -ErrorAction SilentlyContinue)) { $unchecked = 'could not load .harness/scripts/lib/input-guard.ps1' }
 if ($unchecked) {
     $folder = if ($HarnessPaths.Input) { $HarnessPaths.Input } else { 'docs/inputs' }
     $decision = @{ hookEventName = 'PreToolUse'; permissionDecision = 'ask'; permissionDecisionReason = "[harness] The guard of $folder/ $unchecked, so it was not checked." }

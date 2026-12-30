@@ -76,6 +76,7 @@ AppInHouse-Agents/
    ```powershell
    powershell -ExecutionPolicy Bypass -File scripts\init.ps1
    ```
+   Before you replace `<Project Name>` and leave Template Mode, go through the 4 readiness points at the end of `.agent/knowledge/02-tech-stack.md`.
 
 To update a project later, pull this template and run the same install command again.
 

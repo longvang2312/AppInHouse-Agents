@@ -883,7 +883,7 @@ try {
         Assert-Run "init in Template Mode names what is not set: $($case[2])" 0 "(?s)\[TODO\] Fill in .*\[TODO\] Not set in harness\.config\.json: $($case[2])\..*initialization complete" 'init.ps1'
     }
     Write-RepoFile 'harness.config.json' '{ "buildCommand": "git --version", "testCommand": "git --version" }'
-    Assert-Run 'init does not mention commands that are set' 0 '(?s)^(?!.*Not set in harness).*\[TODO\] Fill in .*initialization complete' 'init.ps1'
+    Assert-Run 'init does not mention commands that are set' 0 '(?s)^(?!.*Not set in harness)(?!.*\[TODO\] Fill in [^\r\n]*(build|test)Command).*\[TODO\] Fill in .*initialization complete' 'init.ps1'
     Write-RepoFile $overview "# Demo`n"
     $null = Save-Commit 'configured project'
     $null = Invoke-GitQuiet branch -f main HEAD

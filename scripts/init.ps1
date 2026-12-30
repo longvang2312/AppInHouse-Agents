@@ -55,7 +55,7 @@ if ((Test-Path $overview) -and ((Get-Content -Path $overview -Raw -Encoding UTF8
 $config = Get-HarnessConfig -Root $repoRoot
 $missing = @(@('buildCommand', 'testCommand') | Where-Object { -not $config[$_] })
 if ($missing.Count -gt 0) {
-    Write-Host "`n[TODO] Not set in harness.config.json: $($missing -join ', '). Outside Template Mode, 'preflight.ps1 -Test' fails without it." -ForegroundColor Yellow
+    Write-Host "`n[TODO] Not set in harness.config.json: $($missing -join ', '). Outside Template Mode, preflight fails without buildCommand, and with -Test also without testCommand." -ForegroundColor Yellow
 }
 
 Write-Host "`nWorkspace initialization complete." -ForegroundColor Green

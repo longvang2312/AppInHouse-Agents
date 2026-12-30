@@ -48,85 +48,6 @@ function Get-RoleIdentities {
     return $names
 }
 
-function Parse-HandoffFrontmatter {
-    param([string]$Content)
-    if ($Content -notmatch '(?s)\A---\r?\n(.*?)\r?\n---') {
-        return $null
-    }
-
-    $meta = @{
-        verification   = @{ commit = ''; preflight = '' }
-        review_history = (New-Object System.Collections.Generic.List[hashtable])
-        owned_paths    = (New-Object System.Collections.Generic.List[string])
-    }
-
-    $yamlBlock = $Matches[1]
-    $lines = $yamlBlock -split '\r?\n'
-    $section = ''
-    $currentReview = $null
-
-    foreach ($line in $lines) {
-        if ([string]::IsNullOrWhiteSpace($line) -or $line.TrimStart().StartsWith('#')) {
-            continue
-        }
-
-        if ($line -match '^([a-zA-Z0-9_]+)\s*:\s*(.*)$') {
-            $key = $Matches[1].Trim()
-            $rawVal = $Matches[2].Trim()
-            $currentReview = $null
-
-            if ($key -eq 'owned_paths') {
-                $section = 'owned_paths'
-            } elseif ($key -eq 'whitelist') {
-                # Renamed in 3.0.0 and not read: the validator reports it, and its patterns authorize nothing
-                $section = 'whitelist_removed'
-                $meta['whitelist_removed'] = $true
-            } elseif ($key -eq 'verification') {
-                $section = 'verification'
-            } elseif ($key -eq 'review_history') {
-                $section = 'review_history'
-            } else {
-                $section = ''
-                $meta[$key] = Clean-YamlScalar -Val $rawVal
-            }
-            continue
-        }
-
-        if ($section -eq 'owned_paths' -and $line -match '^\s*-\s*(.+)$') {
-            $item = Clean-YamlScalar -Val $Matches[1]
-            if (-not [string]::IsNullOrWhiteSpace($item)) {
-                $meta['owned_paths'].Add($item.Replace('\', '/'))
-            }
-            continue
-        }
-
-        if ($section -eq 'verification' -and $line -match '^\s+([a-zA-Z0-9_]+)\s*:\s*(.*)$') {
-            $subKey = $Matches[1].Trim()
-            $meta['verification'][$subKey] = Clean-YamlScalar -Val $Matches[2]
-            continue
-        }
-
-        if ($section -eq 'review_history') {
-            if ($line -match '^\s*-\s*([a-zA-Z0-9_]+)\s*:\s*(.*)$') {
-                $currentReview = @{}
-                $currentReview[$Matches[1].Trim()] = Clean-YamlScalar -Val $Matches[2]
-                $meta['review_history'].Add($currentReview)
-                continue
-            }
-            if ($null -ne $currentReview -and $line -match '^\s+([a-zA-Z0-9_]+)\s*:\s*(.*)$') {
-                $currentReview[$Matches[1].Trim()] = Clean-YamlScalar -Val $Matches[2]
-                continue
-            }
-        }
-    }
-
-    if ([string]::IsNullOrWhiteSpace($meta['verification']['preflight']) -and $meta.ContainsKey('preflight')) {
-        $meta['verification']['preflight'] = $meta['preflight']
-    }
-
-    return $meta
-}
-
 function Test-GlobMatch {
     param([string]$FilePath, [string]$Pattern)
     $normFile = $FilePath.Replace('\', '/').TrimStart('./')
@@ -416,10 +337,9 @@ function Test-BaseLacksConfirmation {
     return ($LASTEXITCODE -eq 0 -and $text -notmatch '(?m)^requirements_confirmed\s*:')
 }
 
-# Ids of the features in the feature list; $null when there is no list or it cannot be read (the list itself is checked by verify-features.ps1)
+# Ids of the features in the feature list; $null when it cannot be read (the list itself is checked by verify-features.ps1)
 function Get-FeatureIds {
     $listPath = Join-Path $repoRoot $HarnessPaths.Features
-    if (-not (Test-Path -LiteralPath $listPath)) { return $null }
     try { $items = ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($listPath)) -ErrorAction Stop } catch { return $null }
     $ids = @()
     foreach ($item in $items) { if ($item.id) { $ids += "$($item.id)" } }
@@ -435,9 +355,10 @@ function Get-OtherBranchTaskIds {
     $refs = @(Invoke-GitQuiet -C $repoRoot for-each-ref '--format=%(refname)' refs/heads refs/remotes | Where-Object { $_ -and $_ -notmatch '/HEAD$' })
     for ($i = 0; $i -lt $refs.Count; $i += 150) {
         $part = @($refs[$i..([Math]::Min($i + 149, $refs.Count - 1))])
-        $hits = @(Invoke-GitQuiet -C $repoRoot grep -E '^task_id\s*:' @part '--' $HarnessPaths.Handoffs)
+        # '.?' stands for a quote: Windows PowerShell drops a '"' in an argument for git
+        $hits = @(Invoke-GitQuiet -C $repoRoot grep -E '^.?task_id.?\s*:' @part '--' $HarnessPaths.Handoffs)
         foreach ($hit in $hits) {
-            if ($hit -match '^([^:]+):([^:]+):task_id\s*:\s*(.*)$') {
+            if ($hit -match '^([^:]+):([^:]+):["'']?task_id["'']?\s*:\s*(.*)$') {
                 $r = $Matches[1]; $p = $Matches[2].Trim('"').Replace('\', '/'); $id = Clean-YamlScalar -Val $Matches[3]
                 if ($p -notmatch '\.md$' -or $p -match $HarnessTemplateRegex -or [string]::IsNullOrWhiteSpace($id)) { continue }
                 $list.Add([pscustomobject]@{ Ref = $r; Path = $p; TaskId = $id })
@@ -531,7 +452,9 @@ foreach ($ph in $parsedHandoffs) {
 
     # enabledRoles check on active non-closed tasks (@db is always allowed per agreed assumption; @sec auto-activates on high-risk)
     if ($isActive -and -not $isClosed -and -not [string]::IsNullOrWhiteSpace($implementer)) {
-        foreach ($roleId in @(Get-RoleIdentities $implementer)) {
+        $roleIds = @(Get-RoleIdentities $implementer)
+        if ($roleIds.Count -eq 0) { $errors.Add("implementer '$implementer' names no role. Write the role that does the work, e.g. '@be'.") }
+        foreach ($roleId in $roleIds) {
             if ($roleId -eq '@db') { continue }
             if ($config.enabledRoles -notcontains $roleId) {
                 $errors.Add("Role '$roleId' in implementer '$implementer' is not enabled in $($HarnessPaths.Config). Add '$roleId' to 'enabledRoles' to use it on tasks.")
@@ -539,9 +462,9 @@ foreach ($ph in $parsedHandoffs) {
         }
     }
 
-    # Format of the date the user confirmed changes in docs/inputs/ (the check that needs it comes in a later step)
-    if ($meta.ContainsKey('inputs_confirmed') -and -not [string]::IsNullOrWhiteSpace($meta['inputs_confirmed']) -and $meta['inputs_confirmed'] -notmatch '^\d{4}-\d{2}-\d{2}$') {
-        $errors.Add("inputs_confirmed '$($meta['inputs_confirmed'])' must be a date as YYYY-MM-DD, or null.")
+    # Format of the date the user confirmed changes in docs/inputs/ (used by Layer 2 in 2c)
+    if ($isActive -and $meta.ContainsKey('inputs_confirmed') -and -not [string]::IsNullOrWhiteSpace($meta['inputs_confirmed']) -and -not (Test-IsoDate $meta['inputs_confirmed'])) {
+        $errors.Add("inputs_confirmed '$($meta['inputs_confirmed'])' must be a date that exists as YYYY-MM-DD, or null.")
     }
 
     # The feature this task belongs to: null when none. Only tasks in the diff are held to it.
@@ -550,8 +473,10 @@ foreach ($ph in $parsedHandoffs) {
             $errors.Add("Missing field 'feature': write 'feature: null' when the task belongs to no feature of $($HarnessPaths.Features).")
         } elseif (-not [string]::IsNullOrWhiteSpace($meta['feature'])) {
             $known = Get-FeatureIds
-            if ($null -eq $known) {
+            if (-not (Test-Path -LiteralPath (Join-Path $repoRoot $HarnessPaths.Features))) {
                 $errors.Add("feature '$($meta['feature'])': $($HarnessPaths.Features) does not exist. Create it from $($HarnessPaths.FeaturesExample), or write 'feature: null'.")
+            } elseif ($null -eq $known) {
+                $errors.Add("feature '$($meta['feature'])': $($HarnessPaths.Features) is not valid JSON. Run $($HarnessPaths.Scripts)/verify-features.ps1 to see what is wrong.")
             } elseif ($known -notcontains $meta['feature']) {
                 $errors.Add("feature '$($meta['feature'])' is not in $($HarnessPaths.Features) (known: $($known -join ', ')).")
             }
@@ -560,30 +485,29 @@ foreach ($ph in $parsedHandoffs) {
 
     # Handoffs created before this field existed do not have the key and are accepted
     # A task may be dropped before the user ever confirmed it
-    if ($meta.ContainsKey('requirements_confirmed') -and $status -notin @('PENDING', 'CANCELLED') -and $meta['requirements_confirmed'] -notmatch '^\d{4}-\d{2}-\d{2}$') {
+    if ($meta.ContainsKey('requirements_confirmed') -and $status -notin @('PENDING', 'CANCELLED') -and ($meta['requirements_confirmed'] -notmatch '^\d{4}-\d{2}-\d{2}$' -or ($isActive -and -not (Test-IsoDate $meta['requirements_confirmed'])))) {
         $errors.Add("Status '$status' requires 'requirements_confirmed: YYYY-MM-DD' (the date the user confirmed the request summary, see $($HarnessPaths.Intake)).")
     } elseif (-not $meta.ContainsKey('requirements_confirmed') -and $status -ne 'CANCELLED' -and $isActive -and -not (Test-BaseLacksConfirmation $ph.RelPath)) {
         $errors.Add("This handoff requires 'requirements_confirmed: YYYY-MM-DD' (the date the user confirmed the request summary; 'null' while PENDING).")
     }
 
-    if ($meta.ContainsKey('whitelist_removed')) {
-        $errors.Add("The key 'whitelist' was renamed to 'owned_paths' in 3.0.0 and is no longer read, so it authorizes nothing. Rename the key; the patterns stay the same.")
+    $owned = $meta['owned_paths']
+    # A finished task with patterns that were read stays valid, whatever stands next to them
+    if ($isActive -or $meta['whitelist_removed'] -or $owned.Count -eq 0) {
+        foreach ($problem in @(Get-OwnedPathsProblems $meta)) { $errors.Add($problem) }
     }
-    $wl = $meta['owned_paths']
-    if ($null -eq $wl -or $wl.Count -eq 0) {
-        if (-not $meta.ContainsKey('whitelist_removed')) { $errors.Add("owned_paths cannot be empty.") }
-    } elseif ($isActive -and -not $isClosed) {
-        foreach ($p in $wl) {
+    if ($isActive -and -not $isClosed) {
+        foreach ($p in $owned) {
             if ($p -match '^[./]*([^/]*\*\*|[^/]*\*[^/]*/|\*$)') { $errors.Add("owned_paths pattern '$p' is too broad: start it with a folder or file name.") }
         }
     }
 
-    # Risk-Based Fast Lane Gate (static whitelist + risk check)
+    # Risk-Based Fast Lane Gate (static owned_paths + risk check)
     if ($lane -eq 'FAST') {
         if ($risk -in @('HIGH', 'CRITICAL')) {
             $errors.Add("Fast Lane is forbidden for risk_level '$risk'. Must use lane: STANDARD.")
         }
-        foreach ($p in $wl) {
+        foreach ($p in $owned) {
             # Test-GlobMatch ignores leading '.' and '/', so './.harness/x' and 'harness/x' name the same file
             $bare = $p.Replace('\', '/').TrimStart('./')
             if (@($p, $bare, ".$bare" | Where-Object { $_ -imatch $highRiskRegex }).Count -gt 0 -or @($HarnessHighRiskSamples | Where-Object { Test-GlobMatch -FilePath $_ -Pattern $p }).Count -gt 0) {
@@ -784,7 +708,7 @@ function Get-HoldStart {
     return $start
 }
 
-# 2. Diff-scoped checks: Commit-Binding, Whitelist & Fast Lane diff checks
+# 2. Diff-scoped checks: Commit-Binding, owned_paths & Fast Lane diff checks
 if ($hasGit -and ($CheckGitDiff -or $CheckCommit) -and $globalErrors.Count -eq 0) {
     # 2a. docs/inputs/ belongs to the user and may change freely: record input paths for Layer 2 (2c), then leave them out of owned_paths checks.
     # For a file moved into or out of it, the path outside docs/inputs/ is still checked.
@@ -854,7 +778,7 @@ if ($hasGit -and ($CheckGitDiff -or $CheckCommit) -and $globalErrors.Count -eq 0
 
         # Layer 2 for docs/inputs/: warn locally, fail in CI unless an authorizing task has inputs_confirmed (Template Mode: warn only)
         if ($inputChanges.Count -gt 0 -and -not $planningOnly) {
-            $inputsConfirmed = @($authorizing | Where-Object { $_.Meta['inputs_confirmed'] -match '^\d{4}-\d{2}-\d{2}$' }).Count -gt 0
+            $inputsConfirmed = @($authorizing | Where-Object { Test-IsoDate $_.Meta['inputs_confirmed'] }).Count -gt 0
             if (-not $inputsConfirmed) {
                 $inputList = ($inputChanges | Select-Object -Unique) -join ', '
                 $msg = "$($HarnessPaths.Input)/ changed next to task files ($inputList). Agents never write to $($HarnessPaths.Input)/; ask the user to confirm those changes are theirs and record 'inputs_confirmed: YYYY-MM-DD' in the task handoff."
@@ -875,7 +799,7 @@ if ($hasGit -and ($CheckGitDiff -or $CheckCommit) -and $globalErrors.Count -eq 0
                 $globalErrors.Add("Diff has $($nonInputChanges.Count) changed file(s) without any added or modified handoff in $($HarnessPaths.Handoffs)/.")
             }
         } elseif ($activeHandoffs.Count -gt 0) {
-            # Every changed non-input file must match the whitelist of at least one authorizing handoff.
+            # Every changed non-input file must match the owned_paths of at least one authorizing handoff.
             # .harness/state/progress.md and the active handoff files themselves are always allowed.
             foreach ($ce in $nonInputChanges) {
                 $pathsToCheck = @($ce.Path)

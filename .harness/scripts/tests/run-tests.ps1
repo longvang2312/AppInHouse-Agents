@@ -126,7 +126,7 @@ function Start-Case {
 
 # Fills in the shipped template, so the tests also cover the template's own format and comments
 function Write-Handoff {
-    param([string]$Status = 'IN_PROGRESS', [string]$Commit = '', [string]$Reviewer = '@qa', [string]$ExtraWhitelist = '', [string]$Template = '_TEMPLATE-STANDARD.md', [string]$Confirmed = '2026-01-01', [string]$Id = 'T-001', [string]$Feature = '', [string]$InputsConfirmed = '', [switch]$Jump)
+    param([string]$Status = 'IN_PROGRESS', [string]$Commit = '', [string]$Reviewer = '@qa', [string]$ExtraOwnedPath = '', [string]$Template = '_TEMPLATE-STANDARD.md', [string]$Confirmed = '2026-01-01', [string]$Id = 'T-001', [string]$Feature = '', [string]$InputsConfirmed = '', [switch]$Jump)
     # The gates want every status committed on its own: do that here, unless the test is about skipping
     if (-not $Jump -and $Status -in @('REVIEW_PASSED', 'APPROVED')) {
         foreach ($step in @('IN_PROGRESS', 'READY_FOR_REVIEW') + @(if ($Status -eq 'APPROVED') { 'REVIEW_PASSED' })) {
@@ -142,7 +142,7 @@ function Write-Handoff {
     if ($Confirmed) { $text = $text -replace '(?m)^requirements_confirmed: null', "requirements_confirmed: $Confirmed" }
     if ($Feature) { $text = $text -replace '(?m)^feature: null', "feature: $Feature" }
     if ($InputsConfirmed) { $text = $text -replace '(?m)^inputs_confirmed: null', "inputs_confirmed: $InputsConfirmed" }
-    if ($ExtraWhitelist) { $text = $text -replace '(?m)^owned_paths:$', "owned_paths:`n  - `"$ExtraWhitelist`"" }
+    if ($ExtraOwnedPath) { $text = $text -replace '(?m)^owned_paths:$', "owned_paths:`n  - `"$ExtraOwnedPath`"" }
     if ($Commit) {
         $text = $text -replace '(?m)^  commit: null$', "  commit: $Commit" -replace '(?m)^  preflight: NOT_RUN$', '  preflight: PASSED'
     }
@@ -230,8 +230,11 @@ try {
     foreach ($kv in @(@('user.name', 'harness-test'), @('user.email', 'test@example.invalid'), @('core.autocrlf', 'false'), @('commit.gpgsign', 'false'))) {
         $null = Invoke-GitQuiet config $kv[0] $kv[1]
     }
-    # Drop real handoffs so the cases do not depend on project state
+    # Drop real handoffs and the feature list so the cases do not depend on project state
     Get-ChildItem -Path '.harness/state/tasks' -Recurse -File | Where-Object { $_.Name -notmatch $HarnessTemplateRegex } | Remove-Item -Force
+    if (Test-Path $HarnessPaths.Features) { Remove-Item $HarnessPaths.Features -Force }
+    # The template ships a progress.md without tasks, which the cases check as it is. A project has its own.
+    if (-not (Test-Path '.harness/scripts/install.ps1')) { & (Join-Path $work '.harness/scripts/status.ps1') -UpdateProgress *> $null }
     Write-RepoFile $overview "# Demo`n"
     Write-RepoFile '.harness/config.json' '{ "mainBranch": "main", "buildCommand": "git --version", "testCommand": "git --version", "highRiskPaths": ["^src/billing/"] }'
     $null = Save-Commit 'base'

@@ -146,14 +146,16 @@ if (Test-Path $lockPath) {
         }
     }
     if (-not $oldVersion) { Stop-Install "$lockName is damaged (no version line). Restore it from Git." }
-    if ($oldVersion -match '^\d+(\.\d+)+$' -and [version]$oldVersion -lt [version]'3.0.0') {
+    if ($oldVersion -match '^\D*(\d+)' -and [int64]$Matches[1] -lt 3) {
         Stop-Install "Target has harness $oldVersion (2.x). Upgrading from 2.x to 3.x is not supported; install 3.0.0 fresh or remove the old harness first."
     }
     if ($oldVersion -match '^\d+(\.\d+)+$' -and $version -match '^\d+(\.\d+)+$' -and [version]$oldVersion -gt [version]$version) {
         Stop-Install "Target already has harness $oldVersion, newer than this checkout ($version). Pull the template first."
     }
-} elseif (Test-Path -LiteralPath (Join-Path $Target 'scripts\validate-handoff.ps1')) {
-    Stop-Install "Target appears to have harness 2.x (found scripts/validate-handoff.ps1). Upgrading from 2.x to 3.x is not supported."
+} else {
+    foreach ($oldFile in @('scripts/validate-handoff.ps1', 'harness.config.json')) {
+        if (Test-Path -LiteralPath (Join-Path $Target $oldFile)) { Stop-Install "Target appears to have harness 2.x (found $oldFile). Upgrading from 2.x to 3.x is not supported." }
+    }
 }
 
 $action = if ($oldVersion) { "Update $oldVersion -> $version" } else { "Install $version" }

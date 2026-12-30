@@ -11,16 +11,16 @@ Assert-Run 'handoff status works before the first commit' 0 'T-001' 'status.ps1'
 # --- Fast Lane risk paths ---
 foreach ($riskPath in @('.harness/scripts/preflight.ps1', '.harness/state/tasks/_TEMPLATE-STANDARD.md', 'GEMINI.md', '.windsurfrules', '.cursor/rules/x.mdc', '.github/prompts/x.prompt.md', '.harness-lock', 'src/billing/invoice.txt', '.harness/hooks/stop-check.ps1', '.harness/config.json', '.harness/**', './.harness/**', 'harness/scripts/**', '.harness/state/**', '.harness/state/tasks/**', '.harness/state/tasks/_TEMPLATE-FAST.md', '.harness/rules/core.md', '.harness/workflows/intake.md', '.harness/observability/failure-log.md', 'docs/project-overview.md', 'docs/tech-stack.md', 'docs/**', 'docs/*.md')) {
     Start-Case
-    Write-Handoff -Template '_TEMPLATE-FAST.md' -ExtraWhitelist $riskPath
+    Write-Handoff -Template '_TEMPLATE-FAST.md' -ExtraOwnedPath $riskPath
     Assert-Run "Fast Lane rejects $riskPath" 1 'touches high-risk area' $validator
 }
 
 Start-Case
-Write-Handoff -Template '_TEMPLATE-FAST.md' -ExtraWhitelist '.harness/state/progress.md'
+Write-Handoff -Template '_TEMPLATE-FAST.md' -ExtraOwnedPath '.harness/state/progress.md'
 Assert-Run 'Fast Lane accepts the state files of the project in .harness/' 0 '' $validator
 foreach ($plainPath in @('docs/api-contract.md', 'docs/outputs/**')) {
     Start-Case
-    Write-Handoff -Template '_TEMPLATE-FAST.md' -ExtraWhitelist $plainPath
+    Write-Handoff -Template '_TEMPLATE-FAST.md' -ExtraOwnedPath $plainPath
     Assert-Run "Fast Lane accepts $plainPath" 0 '' $validator
 }
 

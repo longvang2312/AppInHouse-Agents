@@ -57,6 +57,120 @@ function Get-HandoffStatus {
     return (Clean-YamlScalar -Val $Matches[1])
 }
 
+# Reads the YAML frontmatter of a handoff; $null when there is none. Only plain keys are read: a quoted key counts as missing.
+function Parse-HandoffFrontmatter {
+    param([string]$Content)
+    if ($Content -notmatch '(?s)\A---\r?\n(.*?)\r?\n---') {
+        return $null
+    }
+
+    $meta = @{
+        verification   = @{ commit = ''; preflight = '' }
+        review_history = (New-Object System.Collections.Generic.List[hashtable])
+        owned_paths    = (New-Object System.Collections.Generic.List[string])
+        owned_unread   = (New-Object System.Collections.Generic.List[string])
+    }
+
+    $yamlBlock = $Matches[1]
+    $lines = $yamlBlock -split '\r?\n'
+    $section = ''
+    $currentReview = $null
+
+    foreach ($line in $lines) {
+        if ([string]::IsNullOrWhiteSpace($line) -or $line.TrimStart().StartsWith('#')) {
+            continue
+        }
+
+        # Renamed in 3.0.0 and not read: the validator reports it, and its patterns authorize nothing
+        if ($line -match '^\s*["'']?whitelist["'']?\s*:') {
+            $section = 'whitelist_removed'
+            $meta['whitelist_removed'] = $true
+            continue
+        }
+
+        if ($line -match '^([a-zA-Z0-9_]+)\s*:\s*(.*)$') {
+            $key = $Matches[1].Trim()
+            $rawVal = $Matches[2].Trim()
+            $currentReview = $null
+
+            if ($key -eq 'owned_paths') {
+                $section = 'owned_paths'
+                if ((Clean-YamlScalar -Val $rawVal) -notin @('', '[]')) { $section = 'owned_unread'; $meta['owned_unread'].Add($line.Trim()) }
+            } elseif ($key -eq 'verification') {
+                $section = 'verification'
+            } elseif ($key -eq 'review_history') {
+                $section = 'review_history'
+            } else {
+                $section = ''
+                $meta[$key] = Clean-YamlScalar -Val $rawVal
+            }
+            continue
+        }
+
+        if ($section -eq 'owned_paths' -and $line -match '^\s*-\s*(.+)$') {
+            $item = Clean-YamlScalar -Val $Matches[1]
+            if (-not [string]::IsNullOrWhiteSpace($item)) {
+                $meta['owned_paths'].Add($item.Replace('\', '/'))
+            }
+            continue
+        }
+
+        if ($section -eq 'verification' -and $line -match '^\s+([a-zA-Z0-9_]+)\s*:\s*(.*)$') {
+            $subKey = $Matches[1].Trim()
+            $meta['verification'][$subKey] = Clean-YamlScalar -Val $Matches[2]
+            continue
+        }
+
+        if ($section -eq 'review_history') {
+            if ($line -match '^\s*-\s*([a-zA-Z0-9_]+)\s*:\s*(.*)$') {
+                $currentReview = @{}
+                $currentReview[$Matches[1].Trim()] = Clean-YamlScalar -Val $Matches[2]
+                $meta['review_history'].Add($currentReview)
+                continue
+            }
+            if ($null -ne $currentReview -and $line -match '^\s+([a-zA-Z0-9_]+)\s*:\s*(.*)$') {
+                $currentReview[$Matches[1].Trim()] = Clean-YamlScalar -Val $Matches[2]
+                continue
+            }
+        }
+
+        # Nothing above reads this line. In or after owned_paths it must not pass silently: the patterns below it may belong
+        # to something else, so they authorize nothing. Elsewhere a key in the first column ends the section.
+        if ($section -in @('owned_paths', 'owned_unread')) {
+            $section = 'owned_unread'
+            $meta['owned_unread'].Add($line.Trim())
+        } elseif ($line -match '^[^\s-]') {
+            $section = ''
+        }
+    }
+
+    if ([string]::IsNullOrWhiteSpace($meta['verification']['preflight']) -and $meta.ContainsKey('preflight')) {
+        $meta['verification']['preflight'] = $meta['preflight']
+    }
+
+    return $meta
+}
+
+# Why the owned_paths of a parsed handoff cannot be used; nothing when they can
+function Get-OwnedPathsProblems {
+    param([hashtable]$Meta)
+    if ($Meta['whitelist_removed']) {
+        "The key 'whitelist' was renamed to 'owned_paths' in 3.0.0 and is no longer read, so it authorizes nothing. Rename the key; the patterns stay the same."
+    }
+    if ($Meta['owned_unread'].Count -gt 0) {
+        "owned_paths: '$($Meta['owned_unread'] -join "', '")' cannot be read, so it authorizes nothing. Write one pattern per line as '  - `"src/module/**`"' and start other keys in the first column, without quotes."
+    } elseif ($Meta['owned_paths'].Count -eq 0 -and -not $Meta['whitelist_removed']) {
+        'owned_paths cannot be empty.'
+    }
+}
+
+# True for a date that exists, as YYYY-MM-DD
+function Test-IsoDate {
+    param([string]$Val)
+    $date = [datetime]::MinValue
+    return [datetime]::TryParseExact($Val, 'yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::None, [ref]$date)
+}
+
 # Checkboxes of a handoff. Done and Open: '- [x] **AC1**' at the start of a line, anywhere in the file.
 # OtherOpen: every other box inside an Acceptance Criteria section that is not checked, e.g. indented, not bold, with
 # another bullet, '[~]', or '[TODO] **AC2**'. Outside that section other boxes are notes, e.g. in a session checkpoint.

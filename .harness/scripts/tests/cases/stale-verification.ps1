@@ -65,7 +65,9 @@ Assert-Run 'uncommitted docs/inputs/ changes pass preflight' 0 'Preflight PASSED
 $null = Save-Commit 'user changes specs'
 Assert-Run 'docs/inputs/ changes on a task branch warn locally without inputs_confirmed' 0 '\[WARN\].*docs/inputs/ changed next to task files' $validator $localArgs
 Assert-Run 'docs/inputs/ changes on a task branch fail in CI without inputs_confirmed' 1 'docs/inputs/ changed next to task files' $validator $ciArgs
-Edit-RepoFile $handoff '(?m)^inputs_confirmed: null' 'inputs_confirmed: 2026-01-02'
+Edit-RepoFile $handoff '(?m)^inputs_confirmed: null' 'inputs_confirmed: 9999-99-99'
+Assert-Run 'an impossible date does not confirm docs/inputs/ changes' 1 'docs/inputs/ changed next to task files' $validator $ciArgs
+Edit-RepoFile $handoff '(?m)^inputs_confirmed: 9999-99-99' 'inputs_confirmed: 2026-01-02'
 $null = Save-Commit 'user confirms inputs'
 Assert-Run 'docs/inputs/ changes after review pass in CI with inputs_confirmed' 0 '' $validator $ciArgs
 $null = Invoke-GitQuiet checkout -q -B feat/input-only with-specs

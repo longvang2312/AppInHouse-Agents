@@ -1,8 +1,8 @@
 <#
 .SYNOPSIS
     Creates an isolated Git worktree for a parallel task: ../<repo>-<task_id> on branch feat/<task-file-stem>.
-    Checks that the task file is committed, warns if docs/inputs/ has uncommitted files, refuses if owned_paths
-    overlap with another open task, and runs sync-adapters.ps1 -Sync in the new worktree.
+    Checks that the task file is committed and part of the new branch, warns if docs/inputs/ has uncommitted files,
+    refuses if owned_paths overlap with another open task (PENDING included) or cannot be read, and runs sync-adapters.ps1 -Sync in the new worktree.
     Never removes any worktree.
     Compatible with Windows PowerShell 5.1 and PowerShell 7+ (pwsh).
 
@@ -28,27 +28,6 @@ function Stop-Spawn {
     param([string]$Message)
     Write-Host "[FAIL] $Message" -ForegroundColor Red
     exit 1
-}
-
-function Get-TaskMeta {
-    param([string]$Text)
-    if ($Text -notmatch '(?s)\A---\r?\n(.*?)\r?\n---') { return $null }
-    $meta = @{ owned_paths = (New-Object System.Collections.Generic.List[string]) }
-    $inOwned = $false
-    foreach ($line in ($Matches[1] -split '\r?\n')) {
-        if ([string]::IsNullOrWhiteSpace($line) -or $line.TrimStart().StartsWith('#')) { continue }
-        if ($line -match '^([a-zA-Z0-9_]+)\s*:\s*(.*)$') {
-            $k = $Matches[1].Trim()
-            if ($k -eq 'owned_paths') { $inOwned = $true }
-            else { $inOwned = $false; $meta[$k] = Clean-YamlScalar -Val $Matches[2] }
-            continue
-        }
-        if ($inOwned -and $line -match '^\s*-\s*(.+)$') {
-            $item = Clean-YamlScalar -Val $Matches[1]
-            if (-not [string]::IsNullOrWhiteSpace($item)) { $meta['owned_paths'].Add($item.Replace('\', '/')) }
-        }
-    }
-    return $meta
 }
 
 # What a pattern certainly covers: the text before its first wildcard. Open = the wildcard cuts a file or folder name
@@ -82,7 +61,7 @@ $targetMeta = $null
 $allLocal = @()
 foreach ($f in @(Get-ChildItem -Path $handoffsRoot -Recurse -Filter '*.md' | Where-Object { $_.Name -notmatch $HarnessTemplateRegex } | Sort-Object FullName)) {
     $rel = $f.FullName.Substring($repoRoot.Length + 1).Replace('\', '/')
-    $meta = Get-TaskMeta ([System.IO.File]::ReadAllText($f.FullName))
+    $meta = Parse-HandoffFrontmatter ([System.IO.File]::ReadAllText($f.FullName))
     if ($null -eq $meta) { continue }
     $obj = [pscustomobject]@{ File = $f; RelPath = $rel; Meta = $meta }
     $allLocal += $obj
@@ -113,28 +92,38 @@ if ($dirtyInputs.Count -gt 0) {
     Write-Host "[WARN] $($HarnessPaths.Input)/ has $($dirtyInputs.Count) uncommitted file(s); they will not be present in the new worktree." -ForegroundColor Yellow
 }
 
-# 4. Refuse if owned_paths overlap with any other open task (local or on other branches)
+# 4. Refuse if owned_paths overlap with any other open task (local or on other branches). PENDING counts: tasks are planned
+# and committed together, so the next one to start is still PENDING.
+$openStatuses = @('PENDING') + $HarnessHoldingStatuses
 $myPrefixes = @(Get-PatternPrefixes -Patterns $targetMeta['owned_paths'] -TaskRelPath $targetFile.RelPath)
 $openOthers = New-Object System.Collections.Generic.List[object]
 foreach ($item in $allLocal) {
     if ($item.RelPath -ieq $targetFile.RelPath -or $item.Meta['task_id'] -ieq $taskId -or $item.Meta['task_id'] -ieq $targetMeta['supersedes']) { continue }
-    if ($item.Meta['status'] -in $HarnessHoldingStatuses) {
+    if ($item.Meta['status'] -in $openStatuses) {
         $openOthers.Add([pscustomobject]@{ TaskId = $item.Meta['task_id']; Status = $item.Meta['status']; Where = 'this branch'; RelPath = $item.RelPath; Meta = $item.Meta })
     }
 }
 $refs = @(Invoke-GitQuiet -C $repoRoot for-each-ref --no-merged HEAD '--format=%(refname)' refs/heads refs/remotes | Where-Object { $_ -and $_ -notmatch '/HEAD$' })
 foreach ($ref in $refs) {
-    $hits = @(Invoke-GitQuiet -C $repoRoot grep -l -E "^status: *.?($($HarnessHoldingStatuses -join '|'))" $ref '--' $HarnessPaths.Handoffs | Where-Object { $_ -match '\.md$' -and $_ -notmatch $HarnessTemplateRegex })
+    $hits = @(Invoke-GitQuiet -C $repoRoot grep -l -E "^status: *.?($($openStatuses -join '|'))" $ref '--' $HarnessPaths.Handoffs | Where-Object { $_ -match '\.md$' -and $_ -notmatch $HarnessTemplateRegex })
     foreach ($hit in $hits) {
         $r, $p = $hit -split ':', 2
         if ($p -ieq $targetFile.RelPath) { continue }
         $txt = @(Invoke-GitQuiet -C $repoRoot show "${r}:$p") -join "`n"
-        $om = Get-TaskMeta $txt
+        $om = Parse-HandoffFrontmatter $txt
         if ($null -eq $om -or $om['task_id'] -ieq $taskId -or $om['task_id'] -ieq $targetMeta['supersedes']) { continue }
+        # Other branches keep the PENDING copy of a task that this branch already knows
+        if ($om['status'] -eq 'PENDING' -and @($allLocal | Where-Object { $_.Meta['task_id'] -ieq $om['task_id'] }).Count -gt 0) { continue }
         $branchLabel = $r -replace '^refs/(heads|remotes)/', ''
         $openOthers.Add([pscustomobject]@{ TaskId = $om['task_id']; Status = $om['status']; Where = "branch '$branchLabel'"; RelPath = $p; Meta = $om })
     }
 }
+
+# Patterns that cannot be read would look like 'no overlap'
+$unreadable = @(foreach ($item in @([pscustomobject]@{ TaskId = $taskId; RelPath = $targetFile.RelPath; Meta = $targetMeta }) + $openOthers.ToArray()) {
+    foreach ($problem in @(Get-OwnedPathsProblems $item.Meta)) { "$($item.TaskId) ($($item.RelPath)): $problem" }
+})
+if ($unreadable.Count -gt 0) { Stop-Spawn "Cannot compare owned_paths: $(($unreadable | Select-Object -Unique) -join ' ')" }
 
 $overlaps = New-Object System.Collections.Generic.List[string]
 foreach ($other in $openOthers) {
@@ -149,7 +138,7 @@ foreach ($other in $openOthers) {
     }
 }
 if ($overlaps.Count -gt 0) {
-    Stop-Spawn "owned_paths of $taskId overlap with open task(s): $(($overlaps | Select-Object -Unique) -join '; ')."
+    Stop-Spawn "owned_paths of $taskId overlap with open task(s): $(($overlaps | Select-Object -Unique) -join '; '). Narrow the patterns with @arch, or do these tasks one after the other on normal branches."
 }
 
 # 5. Create worktree at ../<repo>-<task_id> on branch feat/<stem>
@@ -166,6 +155,11 @@ if ($LASTEXITCODE -eq 0) { Stop-Spawn "Branch '$branch' already exists." }
 $startRef = if (-not [string]::IsNullOrWhiteSpace($BaseRef)) { $BaseRef } else { 'HEAD' }
 $null = Invoke-GitQuiet -C $repoRoot rev-parse --verify "$startRef^{commit}"
 if ($LASTEXITCODE -ne 0) { Stop-Spawn "Base ref '$startRef' does not exist in Git." }
+$taskBlob = "$(Invoke-GitQuiet -C $repoRoot rev-parse --verify "HEAD:$($targetFile.RelPath)")"
+$baseBlob = "$(Invoke-GitQuiet -C $repoRoot rev-parse --verify "${startRef}:$($targetFile.RelPath)")"
+if (-not $taskBlob -or $baseBlob -ne $taskBlob) {
+    Stop-Spawn "Base ref '$startRef' does not have the current version of '$($targetFile.RelPath)', so the new worktree would not either. Merge the plan into '$startRef' first, or leave out -BaseRef."
+}
 
 $null = Invoke-GitQuiet -C $repoRoot worktree add -b $branch $targetDir $startRef
 if ($LASTEXITCODE -ne 0) { Stop-Spawn "git worktree add failed for branch '$branch' at '$targetDir'." }

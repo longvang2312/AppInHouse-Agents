@@ -65,6 +65,8 @@ $null = Invoke-GitQuiet branch -f configured-main main
 $null = Invoke-GitQuiet checkout -q -f main
 Invoke-Hook 'request-intake.ps1'
 Assert-That 'the intake hook does not mention the template repository in a project' ($script:hookOutput -notmatch 'TEMPLATE repository')
+# Only the template repository has the installer
+Write-RepoFile '.harness/scripts/install.ps1' '# installer'
 Write-RepoFile $overview '<Project Name>'; $null = Save-Commit 'template mode'
 Invoke-Hook 'request-intake.ps1'
 Assert-That 'the intake hook asks to keep the template repository clean' ($script:hookOutput -match 'TEMPLATE repository')

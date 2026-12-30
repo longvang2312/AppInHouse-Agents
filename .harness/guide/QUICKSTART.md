@@ -80,7 +80,7 @@ The example below builds a login feature as task `T-001`. The quoted lines are w
 
 Create `docs/inputs/login.md` and write what you want in plain words: who uses it, what they can do, and which cases must show an error. Put documents, images, or sample files in `docs/inputs/` too, then commit.
 
-This is your folder: add, edit, and delete files at any time. Agents may only read it.
+This is your folder: add, edit, and delete files at any time. Agents may only read it. If you change it on a branch that also holds code, the AI asks whether those changes are yours and writes the date of your answer into the handoff (`inputs_confirmed`); without it, CI fails. Changes on a branch of their own need nothing.
 
 ### Step 2: Plan
 
@@ -150,9 +150,7 @@ After the review passed, do not change code or `README.md` any more. If you do, 
 
 Try the feature yourself. If it is what you wanted, type one after the other:
 
-> `@arch` Verify all ACs, sign `APPROVED` in Section 6, run `.harness/scripts/status.ps1 -UpdateProgress`, and commit both.
-
-> @arch Check the acceptance criteria and sign APPROVED for T-001, then commit.
+> @arch Check the acceptance criteria, sign APPROVED for T-001, run .harness/scripts/status.ps1 -UpdateProgress, and commit both files.
 
 > @ops Run preflight, push the branch and open a PR.
 
@@ -162,7 +160,7 @@ Merge when CI is green, then go to the next task. In `auto` mode, `@ops` merges 
 
 For text changes, CSS, or small bugs, **at most 3 files**. Skip Steps 1 and 2 and type instead:
 
-> @arch Create a MINI-TASK to change the color of the Save button.
+> @arch Create a Fast Lane task to change the color of the Save button.
 
 Then continue with Steps 3, 4, and 5.
 
@@ -172,7 +170,7 @@ Do not take the short way for anything that touches the database, login and perm
 
 Instead of giving orders step by step, you can give a goal: the AI plans, writes code, and reviews on its own; you only answer when asked and approve at the end. This suits tasks with clear requirements. For large or vague work, approve the plan first (Step 2), then use a goal.
 
-1. Write the requirements in `docs/inputs/login.md`, commit, then create the branch `feat/login`.
+1. Write the requirements in `docs/inputs/login.md`, commit them on the main branch (or merge them first), then create the branch `feat/login`.
 2. Allow the AI to run commands on its own (auto mode in Claude Code); otherwise it still stops to ask for permission.
 3. Paste the text below, with your file name and task ID:
 
@@ -218,7 +216,7 @@ Do not let two AIs change the same folder at the same time. Wait until one is do
 
 You need none of this for daily work. Details are in [USAGE_GUIDE.md](USAGE_GUIDE.md):
 
-- **Two or three tasks at once** ([Section 12](USAGE_GUIDE.md#12-parallel-tasks-with-git-worktrees)): `git worktree add ../<project>-task2 -b feat/task2` creates a second folder with its own branch. Start only as many tasks as you can review thoroughly.
+- **Two or three tasks at once** ([Section 12](USAGE_GUIDE.md#12-parallel-tasks-with-git-worktrees)): `.harness/scripts/spawn-worktree.ps1 -Task T-002` creates a second folder with its own branch, and refuses when the two tasks share files. Start only as many tasks as you can review thoroughly.
 - **Feature list** ([Section 11](USAGE_GUIDE.md#11-optional-machine-readable-feature-list)): `.harness/state/feature_list.json` holds one verification command per feature, and `.harness/scripts/verify-features.ps1` checks the list and runs the commands. It holds no status: a command that passes does not mean that the task was reviewed or approved.
 - **Goal or schedule** ([Section 13](USAGE_GUIDE.md#13-goal-vs-scheduled-automations)): `/goal` does one task until it is done; a schedule repeats a check. Read the 4 risks there before you let anything run for long.
 - **Does the repo explain itself?** ([Section 10](USAGE_GUIDE.md#10-fresh-session-test)): ask a new session 5 questions.

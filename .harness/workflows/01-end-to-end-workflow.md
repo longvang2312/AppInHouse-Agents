@@ -13,7 +13,7 @@ flowchart TD
     R -- "Round 3 still fails" --> BLOCK["BLOCKED_RESCOPE\nStop → reconsider requirement & approach with the user"]
     BLOCK -- "New approach: old task FAILED,\nnew handoff, rounds from 0" --> Q
     BLOCK -- "Dropped" --> CANCEL["CANCELLED"]
-    PASS --> DOC["6. @doc updates .harness/state/progress.md\n@arch signs APPROVED (Section 6)\n@ops runs Preflight -CleanExit & opens PR"]
+    PASS --> DOC["6. @arch signs APPROVED (Section 6)\nand runs status.ps1 -UpdateProgress\n@ops runs Preflight -CleanExit & opens PR"]
     DOC --> OUT["7. docs/outputs/\nPublish human-facing deliverables (guides/, reports/)"]
 ```
 

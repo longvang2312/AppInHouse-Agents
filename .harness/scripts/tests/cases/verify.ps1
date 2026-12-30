@@ -14,8 +14,8 @@ Assert-Run 'quick with E2E is refused' 1 'cannot be used together' $all @('-Quic
 Assert-Run 'E2E reaches preflight' 1 'e2eCommand is not configured[\s\S]*Verification FAILED: preflight\.ps1\.' $all @('-E2E')
 Assert-Run 'an unknown base fails in every script that uses it' 1 'Verification FAILED: validate-handoff\.ps1, preflight\.ps1\.' $all @('-BaseRef', 'nope')
 
-Write-RepoFile 'src/other/b.txt' 'outside the whitelist'
-Assert-Run 'quick finds a file outside the whitelist' 1 'src/other/b\.txt[\s\S]*Verification FAILED: validate-handoff\.ps1\.' $all @('-Quick')
+Write-RepoFile 'src/other/b.txt' 'outside the owned_paths'
+Assert-Run 'quick finds a file outside the owned_paths' 1 'src/other/b\.txt[\s\S]*Verification FAILED: validate-handoff\.ps1\.' $all @('-Quick')
 Write-RepoFile '.harness/state/feature_list.json' '{ not json'
 Edit-RepoFile '.harness/config.json' '"testCommand": "git --version"' '"testCommand": "exit 3"'
 Remove-Item (Join-Path $work 'GEMINI.md')

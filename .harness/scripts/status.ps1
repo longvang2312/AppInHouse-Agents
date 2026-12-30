@@ -94,7 +94,8 @@ foreach ($f in $files) {
         $status = 'INVALID'
     }
 
-    if ($raw -match '(?m)^#\s+(.+)$') {
+    # The heading, not a comment in the YAML
+    if (($raw -replace '(?s)\A---\r?\n.*?\r?\n---', '') -match '(?m)^#\s+(.+)$') {
         $heading = $Matches[1].Trim()
         if ($heading -match "^$([regex]::Escape($taskId))\s*:\s*(.+)$") { $heading = $Matches[1].Trim() }
         if (-not [string]::IsNullOrWhiteSpace($heading)) { $title = $heading }

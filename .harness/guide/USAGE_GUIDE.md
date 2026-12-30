@@ -67,7 +67,7 @@ Type the request in plain words, for example `I want users to be able to export 
 The prompts below are for running each step yourself.
 
 ### Step A — Plan a Wave (Standard Lane)
-1. Drop your raw requirements/specs into `docs/inputs/` *(your folder: edit it whenever you like; agents only read it)*.
+1. Drop your raw requirements/specs into `docs/inputs/` *(your folder: edit it whenever you like; agents only read it)*. When you change it on a task branch, the agent asks whether the changes are yours and records the date as `inputs_confirmed` in the handoff; CI fails without it.
 2. Prompt `@arch`:
    > `@arch Read .harness/state/progress.md and docs/inputs/<spec>.md. Inspect the live codebase, create a Wave plan at .harness/state/plans/PLAN-wave1.md (plus an ADR in docs/decisions/ if needed), and create the first Task Handoff (T-001) in .harness/state/tasks/ using _TEMPLATE-STANDARD.md.`
 
@@ -356,7 +356,7 @@ Two agents in one folder overwrite each other's files and switch each other's br
    ```powershell
    powershell -ExecutionPolicy Bypass -File .harness\scripts\spawn-worktree.ps1 -Task T-002
    ```
-   This creates `../<project>-T-002` on the branch `feat/<name of the task file>` and the skill copies for each AI tool. It refuses when the owned_paths overlap with a task in progress. Files in `docs/inputs/` that are not committed are not in the new folder.
+   This creates `../<project>-T-002` on the branch `feat/<name of the task file>` and the skill copies for each AI tool. It refuses when the owned_paths overlap with another open task, also one that is still `PENDING`, or cannot be read. Do overlapping tasks one after the other, on normal branches. Files in `docs/inputs/` that are not committed are not in the new folder.
 3. **Prepare the new folder.** Files that Git ignores are not in it: restore the dependencies and add local settings first, then run `.harness\scripts\init.ps1` there (it checks the setup and runs the build). Two running apps also need different ports and test databases.
 4. **Open each folder in its own window** with its own agent session. Each task follows the normal flow with its own handoff and independent review.
 5. **Merge one task at a time.** Then merge the main branch into the other task branches and run `.harness\scripts\preflight.ps1 -Test` again.
@@ -369,7 +369,7 @@ Two checks work together:
 
 | Check | Compares | When |
 | :--- | :--- | :--- |
-| `spawn-worktree.ps1 -Task <id>` | The owned_paths patterns of the task with those of tasks in progress | Before the work starts |
+| `spawn-worktree.ps1 -Task <id>` | The owned_paths patterns of the task with those of all open tasks, `PENDING` included | Before the work starts |
 | `validate-handoff.ps1 -CheckGitDiff` | Files the task changed with the owned_paths of tasks in progress, also on other local and fetched branches. The task that started first keeps the file | During the work, before each status commit |
 
 Both checks see only **committed** handoffs of other branches, so commit `IN_PROGRESS` before editing code. On another computer, push the branch and fetch it here first. Neither check finds tasks that change different files but depend on each other, such as an API and its caller: do those one after the other.

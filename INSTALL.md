@@ -96,6 +96,11 @@ From this step on, work in the project folder (`cd D:\Projects\MyApp`).
 **`docs/project-overview.md` and `docs/tech-stack.md`**: fill in the goal, the modules, and the tech stack of the project. In `tech-stack.md`, also fill in **Environment & Startup Readiness**: version pins, the command that installs dependencies from scratch, and the command that starts the dev server.
 
 > **Keep the text `<Project Name>` in `project-overview.md` until the installation PR is merged.** While it is there, the harness runs in Template Mode and only warns when a PR has no handoff. If you replace it too early, CI blocks the installation PR itself.
+>
+> **If the project already had its own `docs/project-overview.md`**, the script keeps it and warns that Template Mode is off. Then CI blocks the installation PR unless you do one of these:
+>
+> - Before the PR: put the text `<Project Name>` into the title of your `docs/project-overview.md` on the main branch first, in a commit or PR of its own, then merge the main branch into the installation branch. Remove the text again in the first task (Step 7).
+> - Or give the installation PR its own handoff: Standard Lane, the `owned_paths` for an update from section 8 of [.harness/guide/USAGE_GUIDE.md](.harness/guide/USAGE_GUIDE.md), reviewed by `@qa + @sec`, and `APPROVED`. If the installer added `docs/inputs/README.md`, the handoff also needs `inputs_confirmed` with the date you confirmed that file.
 
 ## Step 6: Check and Commit
 
@@ -139,7 +144,7 @@ Files you changed are kept. Then do Step 4 and Step 6 again. The update PR needs
 
 An update does not change the `ask`/`auto` mode in use. To change it, edit the `releaseMode` line in `.harness/config.json`, or add `-Mode` to the command above.
 
-> **No migration from 2.x:** `install.ps1` refuses repositories that have harness 2.x installed (`.harness-lock` < `3.0.0` or `scripts/validate-handoff.ps1`) without modifying any file. Install 3.0.0 fresh into a clean repository or remove the old 2.x harness first.
+> **No migration from 2.x:** `install.ps1` refuses repositories that have harness 2.x installed (`.harness-lock` below version 3, `scripts/validate-handoff.ps1`, or `harness.config.json`) without modifying any file. Install 3.0.0 fresh into a clean repository or remove the old 2.x harness first.
 
 ## Undo
 
@@ -166,4 +171,4 @@ git clean -fd
 | `Target already has harness ..., newer than this checkout` | Your template is out of date, run `git pull` in the template folder |
 | `does not reference expected contract pattern 'AGENTS\.md'` | The named file does not mention `AGENTS.md` yet, see Step 4 |
 | `buildCommand is not configured` | Fill in `buildCommand` in `.harness/config.json` |
-| `Diff has ... changed file(s) without any added or modified handoff` | The PR has no handoff. If this is the installation PR, see the note about `<Project Name>` in Step 5 |
+| `Diff has ... changed file(s) without any added or modified handoff` | The PR has no handoff. If this is the installation PR, see the two notes about `<Project Name>` in Step 5 |

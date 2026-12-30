@@ -5,7 +5,7 @@
 foreach ($template in @('_TEMPLATE-STANDARD.md', '_TEMPLATE-FAST.md')) {
     Start-Case
     Write-RepoFile 'src/core/a.txt' 'a'; $sha = Save-Commit 'code'
-    Write-Handoff -Status REVIEW_PASSED -Commit $sha -Template $template -ExtraWhitelist 'src/core/**'; $null = Save-Commit 'review'
+    Write-Handoff -Status REVIEW_PASSED -Commit $sha -Template $template -ExtraOwnedPath 'src/core/**'; $null = Save-Commit 'review'
     Assert-Run "${template}: all ACs checked passes" 0 'PASSED validation' $validator $localArgs
     $filled = [System.IO.File]::ReadAllText((Join-Path $work $handoff))
     foreach ($line in @('- [ ] AC9: not bold', '  - [ ] **AC9**: indented', '* [ ] **AC9**: star', '1. [ ] AC9: numbered', '- [] AC9: no space', '- [~] **AC9**: partly', '> - [ ] AC9: quoted', '[ ] AC9: no bullet', '- [TODO] **AC9**: text in the box', '- - [ ] AC9: nested', "- ``````bash`n  # comment`n  ## comment`n  ```````n- [ ] AC9: after a code block in a list", "1. ``````bash`n   x`n   ```````n- [ ] AC9: after a code block in a numbered list", "``````bash`nnot closed`n- [ ] AC9: after an open code block", "``````bash`n# a comment, not a heading`nnpm start`n```````n- [ ] AC9: after a code block", "### Details`n- [ ] AC9: below a subheading")) {

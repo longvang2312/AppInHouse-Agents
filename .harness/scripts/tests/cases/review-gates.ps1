@@ -33,8 +33,8 @@ Assert-Run 'README edit after review is stale' 1 'Stale verification' $validator
 
 Start-Case
 Write-RepoFile 'src/core/a.txt' 'a'; Write-RepoFile 'README.md' 'edit'; $sha = Save-Commit 'code + readme'
-Write-Handoff -Status APPROVED -Commit $sha -ExtraWhitelist 'README.md'; $null = Save-Commit 'approve'
-Assert-Run 'whitelisted README edit before review merges' 0 '' $validator $ciArgs
+Write-Handoff -Status APPROVED -Commit $sha -ExtraOwnedPath 'README.md'; $null = Save-Commit 'approve'
+Assert-Run 'a README edit in owned_paths before review merges' 0 '' $validator $ciArgs
 
 # --- Planning-only pull requests ---
 Start-Case
@@ -58,7 +58,7 @@ Start-Case
 foreach ($n in 1..5) { Write-RepoFile "src/core/$n.txt" 'a' }
 $sha = Save-Commit 'five files'
 Write-Handoff -Status APPROVED -Commit $sha
-Write-Handoff -Id T-002 -Template '_TEMPLATE-FAST.md' -ExtraWhitelist 'src/core/**' -Status PENDING -Confirmed ''; $null = Save-Commit 'approve + next fast'
+Write-Handoff -Id T-002 -Template '_TEMPLATE-FAST.md' -ExtraOwnedPath 'src/core/**' -Status PENDING -Confirmed ''; $null = Save-Commit 'approve + next fast'
 Assert-Run 'a prepared Fast Lane task is not charged with the files of the approved one' 0 '' $validator $ciArgs
 
 Edit-RepoFile '.harness/state/tasks/T-002-demo.md' '(?m)^requirements_confirmed: null' 'requirements_confirmed: 2026-01-01'
@@ -78,9 +78,9 @@ Edit-RepoFile $handoff '(?m)^risk_level: .*$' 'risk_level: HIGH'
 Assert-Run 'HIGH risk needs @sec' 1 'Security review missing: risk_level HIGH' $validator $localArgs
 Start-Case
 Write-RepoFile 'src/auth/login.txt' 'a'; $sha = Save-Commit 'auth'
-Write-Handoff -Status APPROVED -Commit $sha -ExtraWhitelist 'src/auth/**'
+Write-Handoff -Status APPROVED -Commit $sha -ExtraOwnedPath 'src/auth/**'
 Assert-Run 'a high-risk file needs @sec whatever the risk_level' 1 "Security review missing: high-risk file 'src/auth/login.txt'" $validator $localArgs
-Write-Handoff -Status APPROVED -Commit $sha -ExtraWhitelist 'src/auth/**' -Reviewer '@qa + @sec'
+Write-Handoff -Status APPROVED -Commit $sha -ExtraOwnedPath 'src/auth/**' -Reviewer '@qa + @sec'
 Assert-Run 'a high-risk file reviewed by @sec passes' 0 '' $validator $localArgs
 
 # --- enabledRoles and highRiskPaths (Step 11) ---
@@ -92,12 +92,14 @@ Edit-RepoFile $handoff '(?m)^implementer: "[^"]*"' 'implementer: "@db"'
 Assert-Run '@db is allowed even when not in enabledRoles' 0 '' $validator $localArgs
 Edit-RepoFile $handoff '(?m)^implementer: "[^"]*"' 'implementer: "@be / @db"'
 Assert-Run '@be / @db is allowed when @db is not in enabledRoles' 0 '' $validator $localArgs
+Edit-RepoFile $handoff '(?m)^implementer: "[^"]*"' 'implementer: ","'
+Assert-Run 'an implementer that names no role fails' 1 "implementer ',' names no role" $validator $localArgs
 Write-RepoFile '.harness/config.json' '{ "mainBranch": "main", "buildCommand": "git --version", "testCommand": "git --version", "enabledRoles": ["@arch", "@be", "@fe", "@qa", "@doc"], "highRiskPaths": [] }'
-Write-Handoff -ExtraWhitelist '.harness/config.json'
+Write-Handoff -ExtraOwnedPath '.harness/config.json'
 Edit-RepoFile $handoff '(?m)^implementer: "[^"]*"' 'implementer: "@doc"'
 Assert-Run 'enabling @doc in enabledRoles lets it pass' 0 '' $validator $localArgs
 Assert-Run 'status.ps1 prints enabled roles' 0 'Enabled roles: @arch, @be, @fe, @qa, @doc' 'status.ps1'
-Write-Handoff -Template '_TEMPLATE-FAST.md' -ExtraWhitelist 'src/auth/**'
+Write-Handoff -Template '_TEMPLATE-FAST.md' -ExtraOwnedPath 'src/auth/**'
 Assert-Run 'empty highRiskPaths still keeps built-in high-risk patterns' 1 'touches high-risk area' $validator $localArgs
 Write-RepoFile '.harness/config.json' '{ "mainBranch": "main", "enabledRoles": ["@arch", "@be", "@fe", "@qa", "@unknown"] }'
 Assert-Run 'unknown role in enabledRoles fails' 1 "unknown role in enabledRoles: '@unknown'" $validator $localArgs

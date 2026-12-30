@@ -8,13 +8,13 @@ Write-Handoff; $null = Save-Commit 'first task starts'
 Remove-Item Env:GIT_AUTHOR_DATE
 $null = Invoke-GitQuiet branch -f feat/first
 Start-Case
-Write-Handoff -Id T-002 -ExtraWhitelist 'src/other/**'; Write-RepoFile 'src/other/b.txt' 'b'; $null = Save-Commit 'second task starts'
+Write-Handoff -Id T-002 -ExtraOwnedPath 'src/other/**'; Write-RepoFile 'src/other/b.txt' 'b'; $null = Save-Commit 'second task starts'
 Assert-Run 'tasks on two branches may change different files' 0 '' $validator $localArgs
 Write-RepoFile 'src/core/a.txt' 'a'
 Assert-Run 'a file held by a task on another branch is blocked' 1 "File conflict: src/core/a\.txt belongs to T-001 \(IN_PROGRESS, branch 'feat/first'\)" $validator $localArgs
 $null = Save-Commit 'second task edits'; $null = Invoke-GitQuiet branch -f feat/second
 $sha = Invoke-GitQuiet rev-parse HEAD
-Write-Handoff -Id T-002 -ExtraWhitelist 'src/other/**' -Status APPROVED -Commit $sha; $null = Save-Commit 'approved anyway'
+Write-Handoff -Id T-002 -ExtraOwnedPath 'src/other/**' -Status APPROVED -Commit $sha; $null = Save-Commit 'approved anyway'
 Assert-Run 'signing APPROVED does not get around the conflict' 1 'File conflict: src/core/a\.txt' $validator $localArgs
 Assert-Run 'nor does the merge gate' 1 'File conflict: src/core/a\.txt' $validator $ciArgs
 $null = Invoke-GitQuiet reset -q --hard feat/second
@@ -84,6 +84,15 @@ Move-Item (Join-Path $work '.harness/state/tasks/T-010-demo.md') (Join-Path $wor
 Assert-Run 'duplicate task_id in another file on another branch fails' 1 "Duplicate task_id 'T-010': also used by '\.harness/state/tasks/T-010-demo\.md' on branch 'feat/t010-first'" $validator $localArgs
 Remove-Item (Join-Path $work '.harness/state/tasks/T-010-other.md')
 $null = Invoke-GitQuiet checkout -q feat/t010-first
+Edit-RepoFile '.harness/state/tasks/T-010-demo.md' '(?m)^task_id: ' '"task_id": '
+$null = Save-Commit 'quoted key'
+$null = Invoke-GitQuiet checkout -q feat/case
+Write-Handoff -Id T-010
+Move-Item (Join-Path $work '.harness/state/tasks/T-010-demo.md') (Join-Path $work '.harness/state/tasks/T-010-other.md')
+Assert-Run 'a quoted task_id key on another branch counts too' 1 "Duplicate task_id 'T-010'.*on branch 'feat/t010-first'" $validator $localArgs
+$null = Invoke-GitQuiet branch -f feat/t010-first feat/t010-first~1
+Remove-Item (Join-Path $work '.harness/state/tasks/T-010-other.md')
+$null = Invoke-GitQuiet checkout -q feat/t010-first
 $null = Invoke-GitQuiet mv '.harness/state/tasks/T-010-demo.md' '.harness/state/tasks/T-010-renamed.md'
 $null = Save-Commit 'renamed t-010'
 Assert-Run 'renamed task file is not flagged as duplicate of its old name' 0 '' $validator $localArgs
@@ -93,10 +102,10 @@ $null = Invoke-GitQuiet branch -q -D with-unsigned
 
 # --- spawn-worktree.ps1 (Point N, Trap 23) ---
 Start-Case
-Write-Handoff -Id T-020 -Status PENDING -Confirmed '' -ExtraWhitelist 'src/orders/**'
+Write-Handoff -Id T-020 -Status PENDING -Confirmed '' -ExtraOwnedPath 'src/orders/**'
 Assert-Run 'spawn-worktree refuses an uncommitted task file' 1 'is not committed yet' 'spawn-worktree.ps1' @('-Task', 'T-020')
 $null = Save-Commit 'commit T-020'
-Write-Handoff -Id T-021 -Status IN_PROGRESS -ExtraWhitelist 'src/orders/api/**'
+Write-Handoff -Id T-021 -Status IN_PROGRESS -ExtraOwnedPath 'src/orders/api/**'
 $null = Save-Commit 'commit T-021 overlapping'
 Assert-Run 'spawn-worktree refuses overlapping owned_paths with an open task' 1 'overlap with open task' 'spawn-worktree.ps1' @('-Task', 'T-020')
 # Patterns are compared, not files. A base ref that does not exist stops the script right after this check, without a worktree
@@ -114,8 +123,51 @@ foreach ($case in @(
     if (@(Invoke-GitQuiet status --porcelain).Count -gt 0) { $null = Save-Commit 'other owned_paths' }
     Assert-Run "spawn-worktree: '$($case[0])' and '$($case[1])' $(if ($case[2]) { 'overlap' } else { 'do not overlap' })" 1 $(if ($case[2]) { 'overlap with open task' } else { "Base ref 'no-such-ref' does not exist" }) 'spawn-worktree.ps1' @('-Task', 'T-020', '-BaseRef', 'no-such-ref')
 }
-Edit-RepoFile '.harness/state/tasks/T-021-demo.md' '(?m)^status: .*$' 'status: PENDING'
-$null = Save-Commit 'release T-021'
+# Tasks are planned as PENDING and committed together: they count as open too
+$other = '.harness/state/tasks/T-021-demo.md'
+Write-Handoff -Id T-020 -Status PENDING -Confirmed '' -ExtraOwnedPath 'src/orders/**'
+Write-Handoff -Id T-021 -Status PENDING -Confirmed '' -ExtraOwnedPath 'src/orders/api/**'
+$null = Save-Commit 'plan both'
+Assert-Run 'spawn-worktree: a PENDING task is open too' 1 'overlap with open task\(s\): T-021 \(PENDING' 'spawn-worktree.ps1' @('-Task', 'T-020')
+foreach ($status in @('APPROVED', 'CANCELLED')) {
+    Edit-RepoFile $other '(?m)^status: .*$' "status: $status"; $null = Save-Commit $status
+    Assert-Run "spawn-worktree: a task that is $status is not open" 1 "Base ref 'no-such-ref' does not exist" 'spawn-worktree.ps1' @('-Task', 'T-020', '-BaseRef', 'no-such-ref')
+}
+# A PENDING copy of this branch's finished task on an older branch is outdated; a new task there is not
+$null = Invoke-GitQuiet branch -f feat/old HEAD~2
+$null = Invoke-GitQuiet checkout -q feat/old
+Write-RepoFile 'src/core/x.txt' 'x'; $null = Save-Commit 'other work'
+$null = Invoke-GitQuiet checkout -q feat/case
+Assert-Run 'spawn-worktree: an outdated PENDING copy on another branch is ignored' 1 "Base ref 'no-such-ref' does not exist" 'spawn-worktree.ps1' @('-Task', 'T-020', '-BaseRef', 'no-such-ref')
+$null = Invoke-GitQuiet checkout -q feat/old
+Write-Handoff -Id T-022 -Status PENDING -Confirmed '' -ExtraOwnedPath 'src/orders/b.txt'; $null = Save-Commit 'planned there'
+$null = Invoke-GitQuiet checkout -q feat/case
+Assert-Run 'spawn-worktree: a PENDING task on another branch is open too' 1 "T-022 \(PENDING, branch 'feat/old'\)" 'spawn-worktree.ps1' @('-Task', 'T-020')
+$null = Invoke-GitQuiet branch -q -D feat/old
+
+# owned_paths that cannot be read must not look like 'no overlap'
+Write-Handoff -Id T-020 -Status PENDING -Confirmed '' -ExtraOwnedPath 'src/orders/**'
+Write-Handoff -Id T-021 -ExtraOwnedPath 'src/orders/api/**'; $null = Save-Commit 'both open'
+foreach ($id in @('T-020', 'T-021')) {
+    $file = ".harness/state/tasks/$id-demo.md"
+    $good = [System.IO.File]::ReadAllText((Join-Path $work $file))
+    foreach ($bad in @('whitelist:', '"whitelist":', 'owned_paths: ["src/orders/**"]', 'owned_paths: []')) {
+        Edit-RepoFile $file $(if ($bad -match '\[') { '(?ms)^owned_paths:.*?^---$' } else { '(?m)^owned_paths:$' }) $(if ($bad -match '\[') { "$bad`n---" } else { $bad })
+        $null = Save-Commit 'bad owned_paths'
+        Assert-Run "spawn-worktree stops when $id has '$bad'" 1 "Cannot compare owned_paths: $id" 'spawn-worktree.ps1' @('-Task', 'T-020')
+        Write-RepoFile $file $good
+    }
+}
+$null = Save-Commit 'good owned_paths'
+
+# The new worktree must contain this version of the task file
+Edit-RepoFile $other '(?m)^status: .*$' 'status: CANCELLED'; $null = Save-Commit 'drop T-021'
+Assert-Run 'spawn-worktree: a base without the task file is refused' 1 "'main' does not have the current version of '\.harness/state/tasks/T-020-demo\.md'" 'spawn-worktree.ps1' @('-Task', 'T-020', '-BaseRef', 'main')
+$null = Invoke-GitQuiet branch -f with-older-task
+Edit-RepoFile '.harness/state/tasks/T-020-demo.md' '(?m)^created: .*$' 'created: 2026-01-01'; $null = Save-Commit 'newer task'
+Assert-Run 'spawn-worktree: a base with an older version of the task file is refused' 1 "'with-older-task' does not have the current version" 'spawn-worktree.ps1' @('-Task', 'T-020', '-BaseRef', 'with-older-task')
+Assert-That 'a refused spawn-worktree leaves no branch behind' (@(Invoke-GitQuiet branch --list 'feat/T-02*').Count -eq 0)
+$null = Invoke-GitQuiet branch -q -D with-older-task
 Write-RepoFile 'docs/inputs/uncommitted.md' 'draft'
 $prevEap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
 $spawnOut = (& $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $work '.harness/scripts/spawn-worktree.ps1') -Task 'T-020' 2>&1 | Out-String)

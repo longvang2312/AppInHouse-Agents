@@ -33,6 +33,11 @@ jobs:
         run: |
           ./.harness/scripts/status.ps1 -CheckProgress -Strict
 
+      - name: Check Feature List (optional file)
+        shell: pwsh
+        run: |
+          ./.harness/scripts/verify-features.ps1
+
       # One harness script per step: a later script would overwrite the exit code of an earlier one
       - name: Show Handoff Status
         if: always()

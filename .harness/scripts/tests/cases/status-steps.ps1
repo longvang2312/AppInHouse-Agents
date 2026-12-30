@@ -30,7 +30,7 @@ Assert-Run 'an old handoff keeps its status when it gets YAML' 0 '' $validator @
 # --- Auto-generated progress.md ---
 Start-Case
 $progressFile = Join-Path $work '.harness/state/progress.md'
-Assert-Run 'shipped progress.md matches empty task folder strictly' 0 'is up to date' 'status.ps1' @('-CheckProgress', '-Strict')
+Assert-Run 'progress.md matches an empty task folder strictly' 0 'is up to date' 'status.ps1' @('-CheckProgress', '-Strict')
 Write-Handoff -Id T-002 -Status PENDING -Confirmed ''
 Write-Handoff -Id T-001 -Feature 'F01'
 Assert-Run 'drifted progress.md warns locally' 0 '\[WARN\].*out of sync.*status\.ps1 -UpdateProgress' 'status.ps1' @('-CheckProgress')
@@ -42,4 +42,10 @@ Assert-Run 'second -UpdateProgress run is idempotent' 0 '\[UPDATE\]' 'status.ps1
 $secondBytes = [System.IO.File]::ReadAllBytes($progressFile)
 Assert-That 'two -UpdateProgress runs produce byte-for-byte identical output' (($firstBytes.Length -eq $secondBytes.Length) -and (-not (Compare-Object $firstBytes $secondBytes)))
 $progText = [System.IO.File]::ReadAllText($progressFile)
+foreach ($template in @('_TEMPLATE-STANDARD.md', '_TEMPLATE-FAST.md')) {
+    Write-Handoff -Id T-003 -Template $template
+    Edit-RepoFile '.harness/state/tasks/T-003-demo.md' '(?m)^# T-003: .*$' '# T-003: Export orders'
+    Assert-Run "the title comes from the heading, not from a comment in the YAML ($template)" 0 'Wrote' 'status.ps1' @('-UpdateProgress')
+    Assert-That "the title of a task from $template is in progress.md" ([System.IO.File]::ReadAllText($progressFile) -match '\| T-003 \| Export orders \|' -and [System.IO.File]::ReadAllText($progressFile) -notmatch 'Append an entry')
+}
 Assert-That 'progress.md lists tasks sorted by ID without timestamps' ($progText.IndexOf('| T-001 |') -gt 0 -and $progText.IndexOf('| T-001 |') -lt $progText.IndexOf('| T-002 |') -and $progText -match '\| T-001 \|.*\| F01 \| @be \| IN_PROGRESS \|')

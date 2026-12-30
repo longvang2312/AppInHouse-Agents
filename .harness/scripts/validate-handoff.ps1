@@ -426,6 +426,37 @@ function Get-FeatureIds {
     return , $ids
 }
 
+# Task IDs across other branches on this machine (local + fetched): returns list of @{ Ref; Path; TaskId }
+$script:otherBranchTaskIds = $null
+function Get-OtherBranchTaskIds {
+    if ($null -ne $script:otherBranchTaskIds) { return , $script:otherBranchTaskIds }
+    $list = New-Object System.Collections.Generic.List[object]
+    if (-not $hasGit) { $script:otherBranchTaskIds = $list; return , $list }
+    $refs = @(Invoke-GitQuiet -C $repoRoot for-each-ref '--format=%(refname)' refs/heads refs/remotes | Where-Object { $_ -and $_ -notmatch '/HEAD$' })
+    for ($i = 0; $i -lt $refs.Count; $i += 150) {
+        $part = @($refs[$i..([Math]::Min($i + 149, $refs.Count - 1))])
+        $hits = @(Invoke-GitQuiet -C $repoRoot grep -E '^task_id\s*:' @part '--' $HarnessPaths.Handoffs)
+        foreach ($hit in $hits) {
+            if ($hit -match '^([^:]+):([^:]+):task_id\s*:\s*(.*)$') {
+                $r = $Matches[1]; $p = $Matches[2].Trim('"').Replace('\', '/'); $id = Clean-YamlScalar -Val $Matches[3]
+                if ($p -notmatch '\.md$' -or $p -match $HarnessTemplateRegex -or [string]::IsNullOrWhiteSpace($id)) { continue }
+                $list.Add([pscustomobject]@{ Ref = $r; Path = $p; TaskId = $id })
+            }
+        }
+    }
+    $script:otherBranchTaskIds = $list
+    return , $list
+}
+
+# True when $OtherPath is an earlier or later rename of $RelPath in Git history (Trap 25)
+function Test-SameRenamedTask {
+    param([string]$RelPath, [string]$OtherRef, [string]$OtherPath)
+    $histHere = @(Invoke-GitQuiet -C $repoRoot log --follow --name-only '--format=' HEAD '--' $RelPath | Where-Object { $_ } | ForEach-Object { $_.Trim('"').Replace('\', '/') })
+    if ($histHere -contains $OtherPath) { return $true }
+    $histThere = @(Invoke-GitQuiet -C $repoRoot log --follow --name-only '--format=' $OtherRef '--' $OtherPath | Where-Object { $_ } | ForEach-Object { $_.Trim('"').Replace('\', '/') })
+    return ($histThere -contains $RelPath)
+}
+
 # Rules marked with $isActive apply only to handoffs in the diff, so finished ones from older versions stay valid
 
 # 1. Schema, State Machine, Maker-Checker, Review History, Circuit Breaker on ALL handoffs
@@ -475,6 +506,28 @@ foreach ($ph in $parsedHandoffs) {
     if ($risk -and ($validRisks -notcontains $risk)) { $errors.Add("Invalid risk_level '$risk'.") }
     if ($verdict -and ($validVerdicts -notcontains $verdict)) { $errors.Add("Invalid review_verdict '$verdict'.") }
     if ($preflight -and ($validPreflight -notcontains $preflight)) { $errors.Add("Invalid verification.preflight '$preflight'.") }
+
+    # Filename must start with task_id, and task_id must be unique across different files (also on other branches; Trap 25 allows renames)
+    if ($isActive -and -not [string]::IsNullOrWhiteSpace($meta['task_id'])) {
+        $tid = $meta['task_id']
+        $fileName = [System.IO.Path]::GetFileName($ph.RelPath)
+        if ($fileName -inotmatch "^$([regex]::Escape($tid))(-|\.)") {
+            $errors.Add("Task file name '$fileName' must start with task_id '$tid'.")
+        }
+        $localDups = @($allHandoffs | Where-Object { $_.RelPath -ine $ph.RelPath -and $null -ne $_.Meta -and $_.Meta['task_id'] -ieq $tid })
+        foreach ($dup in $localDups) {
+            $errors.Add("Duplicate task_id '$tid': also used by '$($dup.RelPath)' on this branch.")
+        }
+        $reportedRefs = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
+        foreach ($other in (Get-OtherBranchTaskIds)) {
+            if ($other.TaskId -ine $tid -or $other.Path -ieq $ph.RelPath) { continue }
+            if ($reportedRefs.Contains($other.Path)) { continue }
+            if (Test-SameRenamedTask -RelPath $ph.RelPath -OtherRef $other.Ref -OtherPath $other.Path) { continue }
+            [void]$reportedRefs.Add($other.Path)
+            $branchLabel = $other.Ref -replace '^refs/(heads|remotes)/', ''
+            $errors.Add("Duplicate task_id '$tid': also used by '$($other.Path)' on branch '$branchLabel'.")
+        }
+    }
 
     # enabledRoles check on active non-closed tasks (@db is always allowed per agreed assumption; @sec auto-activates on high-risk)
     if ($isActive -and -not $isClosed -and -not [string]::IsNullOrWhiteSpace($implementer)) {

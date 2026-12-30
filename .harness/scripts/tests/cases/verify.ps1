@@ -7,7 +7,8 @@ $null = Invoke-GitQuiet add -A
 & (Join-Path $work '.harness/scripts/sync-adapters.ps1') -Sync *> $null
 Write-RepoFile 'src/core/a.txt' 'a'; $sha = Save-Commit 'code'
 Write-Handoff -Status READY_FOR_REVIEW -Commit $sha; $null = Save-Commit 'ready'
-Assert-Run 'a clean task passes all 4 checks, in order' 0 'All IDE adapters PASSED[\s\S]*Preflight PASSED\.[\s\S]*Verification PASSED \(4 of 4 checks\)' $all
+Assert-Run 'a clean task passes all 5 checks, in order' 0 'All IDE adapters PASSED[\s\S]*Preflight PASSED\.[\s\S]*Verification PASSED \(5 of 5 checks\)' $all
+Assert-Run 'RequireApproved fails on READY_FOR_REVIEW and drifted progress.md' 1 'Verification FAILED: status\.ps1, validate-handoff\.ps1\.' $all @('-RequireApproved')
 Assert-Run 'quick runs the handoff check only' 0 '\A(?![\s\S]*Preflight)[\s\S]*Verification PASSED \(1 of 1 checks\)' $all @('-Quick')
 Assert-Run 'quick with E2E is refused' 1 'cannot be used together' $all @('-Quick', '-E2E')
 Assert-Run 'E2E reaches preflight' 1 'e2eCommand is not configured[\s\S]*Verification FAILED: preflight\.ps1\.' $all @('-E2E')

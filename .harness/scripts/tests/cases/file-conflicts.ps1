@@ -69,3 +69,43 @@ Write-Handoff -Status REVIEW_PASSED -Commit (Invoke-GitQuiet rev-parse HEAD); $n
 $null = Invoke-GitQuiet branch -f with-unsigned
 Write-Handoff -Id T-002; Write-RepoFile 'src/core/a.txt' 'b'
 Assert-Run 'an old task merged as REVIEW_PASSED holds nothing' 0 '' $validator @('-BaseRef', 'with-unsigned', '-CheckGitDiff', '-CheckCommit')
+
+# --- Duplicate task_id and filename check (Point P, Trap 25) ---
+Start-Case
+Write-Handoff -Id T-010
+Move-Item (Join-Path $work '.harness/state/tasks/T-010-demo.md') (Join-Path $work '.harness/state/tasks/wrong-name.md')
+Assert-Run 'task filename not starting with task_id fails' 1 "Task file name 'wrong-name\.md' must start with task_id 'T-010'" $validator $localArgs
+Move-Item (Join-Path $work '.harness/state/tasks/wrong-name.md') (Join-Path $work '.harness/state/tasks/T-010-demo.md')
+$null = Save-Commit 't-010 on first branch'
+$null = Invoke-GitQuiet branch -f feat/t010-first
+Start-Case
+Write-Handoff -Id T-010
+Move-Item (Join-Path $work '.harness/state/tasks/T-010-demo.md') (Join-Path $work '.harness/state/tasks/T-010-other.md')
+Assert-Run 'duplicate task_id in another file on another branch fails' 1 "Duplicate task_id 'T-010': also used by '\.harness/state/tasks/T-010-demo\.md' on branch 'feat/t010-first'" $validator $localArgs
+Remove-Item (Join-Path $work '.harness/state/tasks/T-010-other.md')
+$null = Invoke-GitQuiet checkout -q feat/t010-first
+$null = Invoke-GitQuiet mv '.harness/state/tasks/T-010-demo.md' '.harness/state/tasks/T-010-renamed.md'
+$null = Save-Commit 'renamed t-010'
+Assert-Run 'renamed task file is not flagged as duplicate of its old name' 0 '' $validator $localArgs
+$null = Invoke-GitQuiet checkout -q main
+$null = Invoke-GitQuiet branch -q -D feat/t010-first
+$null = Invoke-GitQuiet branch -q -D with-unsigned
+
+# --- spawn-worktree.ps1 (Point N, Trap 23) ---
+Start-Case
+Write-Handoff -Id T-020 -Status PENDING -Confirmed '' -ExtraWhitelist 'src/orders/**'
+Assert-Run 'spawn-worktree refuses an uncommitted task file' 1 'is not committed yet' 'spawn-worktree.ps1' @('-Task', 'T-020')
+$null = Save-Commit 'commit T-020'
+Write-Handoff -Id T-021 -Status IN_PROGRESS -ExtraWhitelist 'src/orders/api/**'
+$null = Save-Commit 'commit T-021 overlapping'
+Assert-Run 'spawn-worktree refuses overlapping owned_paths with an open task' 1 'overlap with open task' 'spawn-worktree.ps1' @('-Task', 'T-020')
+Edit-RepoFile '.harness/state/tasks/T-021-demo.md' '(?m)^status: .*$' 'status: PENDING'
+$null = Save-Commit 'release T-021'
+Write-RepoFile 'docs/inputs/uncommitted.md' 'draft'
+$prevEap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+$spawnOut = (& $psExe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $work '.harness/scripts/spawn-worktree.ps1') -Task 'T-020' 2>&1 | Out-String)
+$spawnCode = $LASTEXITCODE
+$ErrorActionPreference = $prevEap
+$wtDir = Join-Path (Split-Path -Parent $work) ("$(Split-Path -Leaf $work)-T-020")
+Assert-That 'spawn-worktree creates worktree, syncs adapters, and warns on uncommitted docs/inputs/' ($spawnCode -eq 0 -and $spawnOut -match '\[WARN\].*docs/inputs/' -and (Test-Path (Join-Path $wtDir '.harness/state/tasks/T-020-demo.md')) -and (Test-Path (Join-Path $wtDir '.claude/skills/01-orchestrator-architect/SKILL.md')))
+if (Test-Path $wtDir) { $null = Invoke-GitQuiet -C $work worktree remove --force $wtDir }
